@@ -17,7 +17,8 @@ public class ObjectiveViewModelMapperTests
             Progress: 50m, ActualHours: null, AllocatedHours: 20m, CompletedHours: 10m,
             IsActive: true, IsAchieved: false, AchievedAt: null,
             CreatedAt: DateTimeOffset.UtcNow, UpdatedAt: null,
-            OwnerName: "Arun Kumar", ReportingManagerName: "Diya Perera", IsOwner: true);
+            OwnerName: "Arun Kumar", ReportingManagerName: "Diya Perera", IsOwner: true,
+            Assets: []);
 
         var viewModel = response.ToViewModel();
 

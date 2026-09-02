@@ -1,6 +1,10 @@
 using Moq;
+using ONEVO.Application.Common.Constants;
+using ONEVO.Application.Common.Models;
+using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
+using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetObjectiveById;
 using ONEVO.Application.Features.WorkManagement.Objectives.RepositoryInterfaces;
@@ -31,9 +35,10 @@ public class GetObjectiveByIdQueryHandlerTests
         Title = "Default", OwnerId = Guid.NewGuid(), StartDate = new DateOnly(2026, 1, 1), EndDate = new DateOnly(2026, 6, 1), CreatedAt = DateTimeOffset.UtcNow
     };
 
-    private (GetObjectiveByIdQueryHandler Handler, Mock<IProjectMemberRepository> Members) BuildHandler(
+    private (GetObjectiveByIdQueryHandler Handler, Mock<IProjectMemberRepository> Members, Mock<IEntityAssetRepository> EntityAssets) BuildHandler(
         Objective? target, List<string> permissions, bool hasAncestorOrSelfMembership,
-        Guid? callerId = null, IReadOnlyDictionary<Guid, string>? names = null)
+        Guid? callerId = null, IReadOnlyDictionary<Guid, string>? names = null,
+        IReadOnlyList<EntityAssetWithFile>? assets = null)
     {
         var resolvedCallerId = callerId ?? UserId;
 
@@ -59,14 +64,24 @@ public class GetObjectiveByIdQueryHandlerTests
         var permissionResolver = new Mock<IPermissionResolver>();
         permissionResolver.Setup(x => x.ResolveAsync(It.IsAny<Guid>(), TenantId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(permissions);
 
-        var handler = new GetObjectiveByIdQueryHandler(currentUser.Object, identity.Object, objectives.Object, members.Object, permissionResolver.Object);
-        return (handler, members);
+        var entityAssets = new Mock<IEntityAssetRepository>();
+        entityAssets.Setup(x => x.ListByOwnerAsync(TenantId, EntityAssetOwnerTypes.Objective, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(assets ?? new List<EntityAssetWithFile>());
+
+        var fileStorage = new Mock<IFileStorageService>();
+        fileStorage.Setup(x => x.GetSignedUrlAsync(TenantId, It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<string>.Success("https://signed.example/file"));
+
+        var handler = new GetObjectiveByIdQueryHandler(
+            currentUser.Object, identity.Object, objectives.Object, members.Object, permissionResolver.Object,
+            entityAssets.Object, fileStorage.Object);
+        return (handler, members, entityAssets);
     }
 
     [Fact]
     public async Task Handle_HasReadPermission_SucceedsWithoutCheckingMembership()
     {
-        var (handler, members) = BuildHandler(Target(), ["projects:read"], hasAncestorOrSelfMembership: false);
+        var (handler, members, _) = BuildHandler(Target(), ["projects:read"], hasAncestorOrSelfMembership: false);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -77,7 +92,7 @@ public class GetObjectiveByIdQueryHandlerTests
     [Fact]
     public async Task Handle_NoPermissionButAncestorOrSelfMembership_Succeeds()
     {
-        var (handler, _) = BuildHandler(Target(), [], hasAncestorOrSelfMembership: true);
+        var (handler, _, _) = BuildHandler(Target(), [], hasAncestorOrSelfMembership: true);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -87,7 +102,7 @@ public class GetObjectiveByIdQueryHandlerTests
     [Fact]
     public async Task Handle_MembershipCheckIncludesTargetAndAncestorIds()
     {
-        var (handler, members) = BuildHandler(Target(), [], hasAncestorOrSelfMembership: true);
+        var (handler, members, _) = BuildHandler(Target(), [], hasAncestorOrSelfMembership: true);
 
         await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -98,7 +113,7 @@ public class GetObjectiveByIdQueryHandlerTests
     [Fact]
     public async Task Handle_NoPermissionAndNoMembership_ReturnsForbidden()
     {
-        var (handler, _) = BuildHandler(Target(), [], hasAncestorOrSelfMembership: false);
+        var (handler, _, _) = BuildHandler(Target(), [], hasAncestorOrSelfMembership: false);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -109,7 +124,7 @@ public class GetObjectiveByIdQueryHandlerTests
     [Fact]
     public async Task Handle_InactiveObjective_ReturnsNotFound()
     {
-        var (handler, _) = BuildHandler(Target(isActive: false), ["projects:read"], hasAncestorOrSelfMembership: false);
+        var (handler, _, _) = BuildHandler(Target(isActive: false), ["projects:read"], hasAncestorOrSelfMembership: false);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -120,7 +135,7 @@ public class GetObjectiveByIdQueryHandlerTests
     [Fact]
     public async Task Handle_NotFound_ReturnsNotFound()
     {
-        var (handler, _) = BuildHandler(null, ["projects:read"], hasAncestorOrSelfMembership: false);
+        var (handler, _, _) = BuildHandler(null, ["projects:read"], hasAncestorOrSelfMembership: false);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -144,7 +159,7 @@ public class GetObjectiveByIdQueryHandlerTests
             [ownerId] = "Jane Doe",
             [managerId] = "John Smith"
         };
-        var (handler, _) = BuildHandler(target, ["projects:read"], hasAncestorOrSelfMembership: false, names: names);
+        var (handler, _, _) = BuildHandler(target, ["projects:read"], hasAncestorOrSelfMembership: false, names: names);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -157,7 +172,7 @@ public class GetObjectiveByIdQueryHandlerTests
     public async Task Handle_IsOwnerTrue_WhenCallerIsTheOwner()
     {
         var target = Target(ownerId: EmployeeId);
-        var (handler, _) = BuildHandler(target, ["projects:read"], hasAncestorOrSelfMembership: false);
+        var (handler, _, _) = BuildHandler(target, ["projects:read"], hasAncestorOrSelfMembership: false);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
@@ -168,10 +183,25 @@ public class GetObjectiveByIdQueryHandlerTests
     public async Task Handle_IsOwnerFalse_WhenCallerIsNotTheOwner()
     {
         var target = Target();
-        var (handler, _) = BuildHandler(target, ["projects:read"], hasAncestorOrSelfMembership: false);
+        var (handler, _, _) = BuildHandler(target, ["projects:read"], hasAncestorOrSelfMembership: false);
 
         var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
 
         Assert.False(result.Value!.IsOwner);
+    }
+
+    [Fact]
+    public async Task Handle_ObjectiveHasAssets_ReturnsThemWithSignedUrls()
+    {
+        var asset = new EntityAssetWithFile(Guid.NewGuid(), Guid.NewGuid(), "plan.pdf", 2048, "application/pdf", DateTimeOffset.UtcNow);
+        var (handler, _, entityAssets) = BuildHandler(Target(), ["projects:read"], hasAncestorOrSelfMembership: false, assets: [asset]);
+
+        var result = await handler.Handle(new GetObjectiveByIdQuery(ObjectiveId), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(result.Value!.Assets);
+        Assert.Equal("plan.pdf", result.Value.Assets[0].FileName);
+        Assert.Equal("https://signed.example/file", result.Value.Assets[0].DownloadUrl);
+        entityAssets.Verify(x => x.ListByOwnerAsync(TenantId, EntityAssetOwnerTypes.Objective, ObjectiveId, It.IsAny<CancellationToken>()), Times.Once);
     }
 }
