@@ -16,6 +16,7 @@ using ONEVO.Application.Features.WorkManagement.Objectives.Commands.EditObjectiv
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.RemoveObjectiveMember;
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.TransferObjectiveHead;
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.UnachieveObjective;
+using ONEVO.Application.Features.WorkManagement.Objectives.Commands.UploadObjectiveAsset;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetMyObjectiveHistory;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetMyProjectMilestones;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetObjectiveById;
@@ -150,6 +151,22 @@ public class ObjectivesController : ControllerBase
 
         return result.IsSuccess
             ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    [HttpPost("{id:guid}/assets")]
+    [RequirePermission("projects:access")]
+    public async Task<IActionResult> UploadAsset(Guid id, [FromForm] UploadObjectiveAssetRequest request, CancellationToken ct)
+    {
+        if (request.File is not { Length: > 0 })
+            return Problem("A file is required.", statusCode: 400);
+
+        await using var stream = request.File.OpenReadStream();
+        var command = new UploadObjectiveAssetCommand(id, request.File.FileName, request.File.ContentType, stream);
+        var result = await _mediator.Send(command, ct);
+
+        return result.IsSuccess
+            ? Ok(result.Value!.ToViewModel())
             : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
