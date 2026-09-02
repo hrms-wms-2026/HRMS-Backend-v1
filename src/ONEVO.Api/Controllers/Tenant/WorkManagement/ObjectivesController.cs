@@ -16,6 +16,7 @@ using ONEVO.Application.Features.WorkManagement.Objectives.Commands.EditObjectiv
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.RemoveObjectiveMember;
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.TransferObjectiveHead;
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.UnachieveObjective;
+using ONEVO.Application.Features.WorkManagement.Objectives.Commands.DeleteObjectiveAsset;
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.UploadObjectiveAsset;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetMyObjectiveHistory;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetMyProjectMilestones;
@@ -168,6 +169,14 @@ public class ObjectivesController : ControllerBase
         return result.IsSuccess
             ? Ok(result.Value!.ToViewModel())
             : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    [HttpDelete("{id:guid}/assets/{assetId:guid}")]
+    [RequirePermission("projects:access")]
+    public async Task<IActionResult> DeleteAsset(Guid id, Guid assetId, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new DeleteObjectiveAssetCommand(id, assetId), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
     /// <summary>Accepts a pending invitation. Caller must be the invited employee. Member invites create membership; leader invites reassign the milestone's head. No module-level projects:access gate: the invitee may not have that permission yet.</summary>
