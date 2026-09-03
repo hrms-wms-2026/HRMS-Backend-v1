@@ -34,11 +34,18 @@ public class EfEntityAssetRepository : IEntityAssetRepository
     public async Task<IReadOnlyList<EntityAssetWithFile>> ListByOwnerAsync(
         Guid tenantId, string ownerType, Guid ownerId, CancellationToken ct = default)
     {
+        // OrderBy must run before the Join's projection is materialized into the
+        // EntityAssetWithFile record: EF Core cannot translate an OrderBy that reads a
+        // property off an already-constructed record (it would need to reconstruct the
+        // record inside the ORDER BY clause), so the join's result is kept as an anonymous
+        // type until after ordering, and the record is only constructed in the final Select.
         return await _db.EntityAssets.AsNoTracking()
             .Where(a => a.TenantId == tenantId && a.OwnerType == ownerType && a.OwnerId == ownerId)
             .Join(_db.FileRecords.AsNoTracking(), a => a.FileRecordId, f => f.Id,
-                (a, f) => new EntityAssetWithFile(a.Id, f.Id, f.OriginalFileName, f.FileSizeBytes, f.ContentType, a.CreatedAt))
-            .OrderBy(x => x.CreatedAt)
+                (a, f) => new { Asset = a, File = f })
+            .OrderBy(x => x.Asset.CreatedAt)
+            .Select(x => new EntityAssetWithFile(
+                x.Asset.Id, x.File.Id, x.File.OriginalFileName, x.File.FileSizeBytes, x.File.ContentType, x.Asset.CreatedAt))
             .ToListAsync(ct);
     }
 
