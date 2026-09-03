@@ -1,6 +1,10 @@
 using Moq;
+using ONEVO.Application.Common.Constants;
+using ONEVO.Application.Common.Models;
+using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
+using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Objectives.Queries.GetObjectiveSubtree;
 using ONEVO.Application.Features.WorkManagement.Objectives.RepositoryInterfaces;
@@ -32,7 +36,8 @@ public class GetObjectiveSubtreeQueryHandlerTests
 
     private (GetObjectiveSubtreeQueryHandler Handler, Mock<IObjectiveRepository> Objectives) BuildHandler(
         Objective? objective, IReadOnlyList<Objective>? all = null, Guid? callerId = null,
-        bool hasReadPermission = true, bool hasMembershipOnAncestor = true, IReadOnlyDictionary<Guid, string>? names = null)
+        bool hasReadPermission = true, bool hasMembershipOnAncestor = true, IReadOnlyDictionary<Guid, string>? names = null,
+        IReadOnlyList<EntityAssetWithFile>? parentAssets = null)
     {
         var resolvedCallerUserId = callerId ?? HeadUserId;
         var resolvedCallerEmployeeId = resolvedCallerUserId == OtherUserId ? OtherEmployeeId : HeadEmployeeId;
@@ -67,7 +72,17 @@ public class GetObjectiveSubtreeQueryHandlerTests
         permissionResolver.Setup(x => x.ResolveAsync(It.IsAny<Guid>(), TenantId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(hasReadPermission ? new List<string> { "projects:read" } : new List<string>());
 
-        var handler = new GetObjectiveSubtreeQueryHandler(currentUser.Object, identity.Object, objectives.Object, members.Object, permissionResolver.Object);
+        var entityAssets = new Mock<IEntityAssetRepository>();
+        entityAssets.Setup(x => x.ListByOwnerAsync(TenantId, EntityAssetOwnerTypes.Objective, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(parentAssets ?? new List<EntityAssetWithFile>());
+
+        var fileStorage = new Mock<IFileStorageService>();
+        fileStorage.Setup(x => x.GetSignedUrlAsync(TenantId, It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<string>.Success("https://signed.example/file"));
+
+        var handler = new GetObjectiveSubtreeQueryHandler(
+            currentUser.Object, identity.Object, objectives.Object, members.Object, permissionResolver.Object,
+            entityAssets.Object, fileStorage.Object);
         return (handler, objectives);
     }
 
@@ -207,6 +222,23 @@ public class GetObjectiveSubtreeQueryHandlerTests
         var result = await handler.Handle(new GetObjectiveSubtreeQuery(ObjectiveId), CancellationToken.None);
 
         Assert.True(result.Value!.Objective.IsOwner);
+    }
+
+    [Fact]
+    public async Task Handle_ParentHasAssets_ReturnsThemWithSignedUrls()
+    {
+        var parent = Node(ParentId, parentId: null, ownerId: HeadEmployeeId, isDefault: true);
+        var objective = Node(ObjectiveId, parentId: ParentId, ownerId: HeadEmployeeId);
+        var asset = new EntityAssetWithFile(Guid.NewGuid(), Guid.NewGuid(), "plan.pdf", 2048, "application/pdf", DateTimeOffset.UtcNow);
+
+        var (handler, _) = BuildHandler(objective, all: [parent, objective], parentAssets: [asset]);
+
+        var result = await handler.Handle(new GetObjectiveSubtreeQuery(ObjectiveId), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var returnedAsset = Assert.Single(result.Value!.ParentObjective!.Assets);
+        Assert.Equal("plan.pdf", returnedAsset.FileName);
+        Assert.Equal("https://signed.example/file", returnedAsset.DownloadUrl);
     }
 
     [Fact]

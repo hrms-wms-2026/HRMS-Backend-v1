@@ -1,8 +1,10 @@
 using System.Text.Json;
 using MediatR;
+using ONEVO.Application.Common.Constants;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.ObjectiveChangeRequests.DTOs;
 using ONEVO.Application.Features.WorkManagement.ObjectiveChangeRequests.RepositoryInterfaces;
@@ -23,10 +25,13 @@ public class EditObjectiveCommandHandler : IRequestHandler<EditObjectiveCommand,
     private readonly IObjectiveChangeRequestRepository _changeRequests;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMilestoneMembershipCoordinator _membership;
+    private readonly IEntityAssetRepository _entityAssets;
+    private readonly IFileStorageService _fileStorage;
 
     public EditObjectiveCommandHandler(
         ICurrentUser currentUser, ICallerIdentityResolver identity, IObjectiveRepository objectives,
-        IObjectiveChangeRequestRepository changeRequests, IUnitOfWork unitOfWork, IMilestoneMembershipCoordinator membership)
+        IObjectiveChangeRequestRepository changeRequests, IUnitOfWork unitOfWork, IMilestoneMembershipCoordinator membership,
+        IEntityAssetRepository entityAssets, IFileStorageService fileStorage)
     {
         _currentUser = currentUser;
         _identity = identity;
@@ -34,6 +39,8 @@ public class EditObjectiveCommandHandler : IRequestHandler<EditObjectiveCommand,
         _changeRequests = changeRequests;
         _unitOfWork = unitOfWork;
         _membership = membership;
+        _entityAssets = entityAssets;
+        _fileStorage = fileStorage;
     }
 
     public async Task<Result<ObjectiveEditOutcomeResponse>> Handle(EditObjectiveCommand request, CancellationToken ct)
@@ -96,8 +103,18 @@ public class EditObjectiveCommandHandler : IRequestHandler<EditObjectiveCommand,
             _objectives.Update(objective);
             await _unitOfWork.SaveChangesAsync(ct);
 
+            var assetRows = await _entityAssets.ListByOwnerAsync(tenantId, EntityAssetOwnerTypes.Objective, objective.Id, ct);
+            var assets = new List<ObjectiveAssetResponse>(assetRows.Count);
+            foreach (var row in assetRows)
+            {
+                var urlResult = await _fileStorage.GetSignedUrlAsync(tenantId, row.FileRecordId, TimeSpan.FromMinutes(15), ct);
+                assets.Add(new ObjectiveAssetResponse(
+                    row.Id, row.OriginalFileName, row.FileSizeBytes, row.ContentType, row.CreatedAt,
+                    urlResult.IsSuccess ? urlResult.Value! : string.Empty));
+            }
+
             return Result<ObjectiveEditOutcomeResponse>.Success(
-                new ObjectiveEditOutcomeResponse(Applied: true, ObjectiveMapper.ToDetail(objective), PendingRequest: null));
+                new ObjectiveEditOutcomeResponse(Applied: true, ObjectiveMapper.ToDetail(objective, assets: assets), PendingRequest: null));
         }
 
         var payload = new EditObjectiveRequestPayload(request.Title.Trim(), request.Description?.Trim(), request.StartDate, request.EndDate, request.AllocatedHours);

@@ -1,7 +1,9 @@
 using Moq;
+using ONEVO.Application.Common.Constants;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.ObjectiveChangeRequests.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Objectives.Commands.EditObjective;
@@ -42,7 +44,8 @@ public class EditObjectiveCommandHandlerTests
     };
 
     private (EditObjectiveCommandHandler Handler, Mock<IObjectiveRepository> Objectives, Mock<IObjectiveChangeRequestRepository> Requests, Mock<IMilestoneMembershipCoordinator> Membership) BuildHandler(
-        Objective? objective, Objective? parent, bool hasPending = false, Guid? callerId = null, bool? callerIsEffectiveManager = null)
+        Objective? objective, Objective? parent, bool hasPending = false, Guid? callerId = null, bool? callerIsEffectiveManager = null,
+        IReadOnlyList<EntityAssetWithFile>? assets = null)
     {
         var resolvedCallerUserId = callerId ?? HeadUserId;
         var resolvedCallerEmployeeId = resolvedCallerUserId == OtherUserId ? OtherEmployeeId : HeadEmployeeId;
@@ -75,7 +78,17 @@ public class EditObjectiveCommandHandlerTests
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var handler = new EditObjectiveCommandHandler(currentUser.Object, identity.Object, objectives.Object, requests.Object, unitOfWork.Object, membership.Object);
+        var entityAssets = new Mock<IEntityAssetRepository>();
+        entityAssets.Setup(x => x.ListByOwnerAsync(TenantId, EntityAssetOwnerTypes.Objective, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(assets ?? new List<EntityAssetWithFile>());
+
+        var fileStorage = new Mock<IFileStorageService>();
+        fileStorage.Setup(x => x.GetSignedUrlAsync(TenantId, It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<string>.Success("https://signed.example/file"));
+
+        var handler = new EditObjectiveCommandHandler(
+            currentUser.Object, identity.Object, objectives.Object, requests.Object, unitOfWork.Object, membership.Object,
+            entityAssets.Object, fileStorage.Object);
         return (handler, objectives, requests, membership);
     }
 
@@ -208,6 +221,21 @@ public class EditObjectiveCommandHandlerTests
         Assert.Equal(409, result.StatusCode);
         objectives.Verify(x => x.Update(It.IsAny<Objective>()), Times.Never);
         requests.Verify(x => x.AddAsync(It.IsAny<Domain.Features.WorkManagement.ObjectiveChangeRequests.Entities.ObjectiveChangeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ObjectiveHasAssets_AppliedResponseIncludesThemWithSignedUrls()
+    {
+        var asset = new EntityAssetWithFile(Guid.NewGuid(), Guid.NewGuid(), "plan.pdf", 2048, "application/pdf", DateTimeOffset.UtcNow);
+        var (handler, _, _, _) = BuildHandler(SubObjective(createdById: OtherUserId), ParentObjective(), assets: [asset]);
+
+        var result = await handler.Handle(ValidCommand(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.Applied);
+        var returnedAsset = Assert.Single(result.Value.Objective!.Assets);
+        Assert.Equal("plan.pdf", returnedAsset.FileName);
+        Assert.Equal("https://signed.example/file", returnedAsset.DownloadUrl);
     }
 
     [Fact]
