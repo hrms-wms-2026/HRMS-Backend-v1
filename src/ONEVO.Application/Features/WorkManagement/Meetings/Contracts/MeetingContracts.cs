@@ -31,7 +31,8 @@ public static class MeetingRoles
 public sealed record CreateMeetingRequest(
     Guid? ProjectId, Guid? ObjectiveId, string Title, string? Description, string? Location, bool IsPrivate,
     DateTimeOffset Start, int DurationMinutes, bool IsAllDay, string Timezone, string? RecurrenceRule,
-    IReadOnlyList<Guid> ParticipantEmployeeIds, IReadOnlyList<string> GuestEmails, string? Platform)
+    IReadOnlyList<Guid> ParticipantEmployeeIds, IReadOnlyList<string> GuestEmails, string? Platform,
+    Guid? OrganizerEmployeeId = null)
 {
     // A client that leaves a list out sends null; it means "nobody", not a server error.
     public IReadOnlyList<Guid> ParticipantEmployeeIds { get; init; } = ParticipantEmployeeIds ?? [];
@@ -120,7 +121,7 @@ public sealed record MeetingOccurrenceResponse(
     DateTimeOffset EndAt, bool IsAllDay, string Timezone, string Title, string? Description, string? Location,
     bool IsPrivate, string Status, bool IsDetached, int Revision, int SeriesRevision, string? RecurrenceRule,
     MeetingPlacementView Placement, MeetingPersonRef Organizer, string MyRole, string? MyResponse,
-    IReadOnlyList<MeetingAttendeeView> Attendees, bool CanEdit);
+    IReadOnlyList<MeetingAttendeeView> Attendees, bool CanEdit, string? ScheduledByName = null);
 
 public sealed record MeetingListItem(
     Guid TaskId, string ShortId, Guid SeriesId, DateTimeOffset OriginalStart, DateTimeOffset StartAt,
