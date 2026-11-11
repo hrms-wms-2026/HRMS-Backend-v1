@@ -12,12 +12,16 @@ public static class PlannerErrorCodes
     public const string InvalidTime = "planner_invalid_time";
     public const string NotFound = "planner_not_found";
     public const string InvalidRange = "planner_invalid_range";
+    /// <summary>A move or remove sent an expectedVersion the block no longer has: someone else wrote it first.</summary>
+    public const string BlockChanged = "planner_block_changed";
 }
 
 /// <param name="TaskId">A task assigned to the caller that is not a meeting.</param>
 public sealed record CreatePlannedBlockRequest(Guid TaskId, DateTimeOffset StartAt, DateTimeOffset EndAt);
 
-public sealed record MovePlannedBlockRequest(DateTimeOffset StartAt, DateTimeOffset EndAt);
+/// <param name="ExpectedVersion">The block's Version as the client last saw it; a different stored version is refused (409).
+/// Optional, so an older client keeps working.</param>
+public sealed record MovePlannedBlockRequest(DateTimeOffset StartAt, DateTimeOffset EndAt, string? ExpectedVersion = null);
 
 /// <param name="ActualMinutes">The task's clocked minutes on that day (the same for every block of one task).</param>
 /// <param name="StillAssigned">False once the task is no longer assigned to the employee; the block stays.</param>
@@ -51,8 +55,11 @@ public sealed record PlannerWorkWindow(TimeOnly WorkStart, TimeOnly WorkEnd, int
 /// <param name="ProjectId">For opening the task on its project board.</param>
 /// <param name="ProjectName">Shown under the block's title.</param>
 /// <param name="ActualMinutes">The employee's clocked minutes on that task inside that day (as in v1).</param>
+/// <param name="PlannedByName">Who wrote the block, when it was not the employee whose block it is (their meeting delegate).</param>
+/// <param name="Version">The block's last write (UpdatedAt, else CreatedAt) as ISO-8601 "O": sent back as expectedVersion.</param>
 public sealed record PlannerRangeBlockView(Guid Id, Guid TaskId, Guid ProjectId, string ProjectName, string TaskTitle, DateTimeOffset StartAt,
-    DateTimeOffset EndAt, int PlannedMinutes, int ActualMinutes, bool StillAssigned, string CategoryName, string CategoryKind, string? CategoryIcon = null);
+    DateTimeOffset EndAt, int PlannedMinutes, int ActualMinutes, bool StillAssigned, string CategoryName, string CategoryKind, string? CategoryIcon = null,
+    string? PlannedByName = null, string Version = "");
 
 /// <param name="Editable">The caller's own day from today up to the planning horizon.</param>
 /// <param name="WorkWindow">Null when the legal entity has no usable schedule.</param>

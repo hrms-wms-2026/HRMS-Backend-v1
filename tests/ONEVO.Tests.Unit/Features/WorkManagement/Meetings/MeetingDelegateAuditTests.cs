@@ -147,4 +147,55 @@ public sealed class MeetingDelegateAuditTests
         Assert.Equal((DelegateUser, "meeting.cancelled_for_principal"), (row.UserId, row.Action));
         Assert.Equal(series.OrganizerEmployeeId, Json(row.NewValuesJson)["actingForEmployeeId"]!.GetValue<Guid>());
     }
+
+    [Fact]
+    public async Task RecordDelegation_Granted_RecordsCanPlanTasks()
+    {
+        var grant = new MeetingDelegate
+        {
+            Id = Guid.NewGuid(), TenantId = Tenant, PrincipalEmployeeId = Guid.NewGuid(), DelegateEmployeeId = Guid.NewGuid(),
+            CanPlanTasks = true,
+        };
+
+        await Sut().RecordDelegationAsync(grant, MeetingAuditActions.DelegateGranted, CancellationToken.None);
+
+        Assert.True(Json(Assert.Single(_rows).NewValuesJson)["canPlanTasks"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task RecordDelegationChange_RecordsTheOldAndNewCanPlanTasks()
+    {
+        var grant = new MeetingDelegate
+        {
+            Id = Guid.NewGuid(), TenantId = Tenant, PrincipalEmployeeId = Guid.NewGuid(), DelegateEmployeeId = Guid.NewGuid(),
+            CanPlanTasks = true,
+        };
+
+        await Sut().RecordDelegationChangeAsync(grant, oldCanPlanTasks: false, CancellationToken.None);
+
+        var row = Assert.Single(_rows);
+        Assert.Equal(("meeting_delegate.updated", "MeetingDelegate", grant.Id), (row.Action, row.ResourceType, row.ResourceId));
+        Assert.True(Json(row.NewValuesJson)["canPlanTasks"]!.GetValue<bool>());
+        Assert.False(Json(row.OldValuesJson)["canPlanTasks"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task RecordBlockForPrincipal_RecordsTheDelegateAsActor_OnBehalfOfThePrincipal()
+    {
+        var principal = Guid.NewGuid();
+        var block = Guid.NewGuid();
+        var start = Now.AddDays(1);
+
+        await Sut().RecordBlockForPrincipalAsync(Tenant, principal, block, MeetingAuditActions.BlockMoved,
+            new { startAt = start.AddHours(2), endAt = start.AddHours(3) }, new { startAt = start, endAt = start.AddHours(1) },
+            CancellationToken.None);
+
+        var row = Assert.Single(_rows);
+        Assert.Equal((Tenant, DelegateUser, "planner.block_moved_for_principal", "PlannedTaskBlock", (Guid?)block),
+            (row.TenantId, row.UserId, row.Action, row.ResourceType, row.ResourceId));
+        var next = Json(row.NewValuesJson);
+        Assert.Equal(principal, next["actingForEmployeeId"]!.GetValue<Guid>());
+        Assert.Equal(start.AddHours(2), next["startAt"]!.GetValue<DateTimeOffset>());
+        Assert.Equal(start, Json(row.OldValuesJson)["startAt"]!.GetValue<DateTimeOffset>());
+    }
 }

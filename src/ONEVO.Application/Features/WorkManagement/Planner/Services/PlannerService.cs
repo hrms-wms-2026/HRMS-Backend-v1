@@ -36,10 +36,15 @@ public sealed class PlannerService : IPlannerBlockWriter
     private readonly IUnitOfWork _unitOfWork;
     private readonly IDateTimeProvider _clock;
     private readonly IOptions<PlannerOptions> _options;
+    private readonly IPlannerDelegateNotifier? _delegateNotifier;
+    private readonly IMeetingDelegateAudit? _delegateAudit;
 
     public PlannerService(IPlannerRepository planner, IMeetingRepository meetings, ICalendarTimezoneResolver timezones,
-        IEmployeeRepository employees, IUnitOfWork unitOfWork, IDateTimeProvider clock, IOptions<PlannerOptions> options)
+        IEmployeeRepository employees, IUnitOfWork unitOfWork, IDateTimeProvider clock, IOptions<PlannerOptions> options,
+        IPlannerDelegateNotifier? delegateNotifier = null, IMeetingDelegateAudit? delegateAudit = null)
     {
+        _delegateNotifier = delegateNotifier;
+        _delegateAudit = delegateAudit;
         _planner = planner;
         _meetings = meetings;
         _timezones = timezones;
@@ -72,8 +77,9 @@ public sealed class PlannerService : IPlannerBlockWriter
 
     /// <summary>The caller's own days from <paramref name="from"/> to <paramref name="to"/> for the calendar grid: blocks, the
     /// work window and whether each day can still change. One read per concern for the whole range.</summary>
+    /// <param name="readOnly">A meeting-only delegate's view of the principal's days: no day is editable.</param>
     public async Task<Result<PlannerRangeResponse>> GetRangeAsync(Guid tenantId, Guid callerEmployeeId, DateOnly from, DateOnly to,
-        CancellationToken ct)
+        CancellationToken ct, bool readOnly = false)
     {
         if (!_options.Value.Enabled)
             return Disabled<PlannerRangeResponse>();
@@ -92,6 +98,7 @@ public sealed class PlannerService : IPlannerBlockWriter
         var sessions = await _planner.ListSessionsAsync(tenantId, callerEmployeeId, start, end, ct);
         var legalEntity = await _planner.GetEmployeeLegalEntityAsync(tenantId, callerEmployeeId, ct);
         var blocksByDay = blocks.ToLookup(b => DayOf(b.StartAt, zone.Value.Info));
+        var plannedBy = await PlannedByNamesAsync(tenantId, callerEmployeeId, blocks, ct);
 
         var days = new List<PlannerRangeDay>(to.DayNumber - from.DayNumber + 1);
         for (var day = from; day <= to; day = day.AddDays(1))
@@ -104,10 +111,11 @@ public sealed class PlannerService : IPlannerBlockWriter
                     dayStart, dayEnd, now);
                 return new PlannerRangeBlockView(b.Id, b.TaskId, task?.ProjectId ?? Guid.Empty, task?.ProjectName ?? string.Empty, task?.Title ?? string.Empty,
                     b.StartAt, b.EndAt, (int)(b.EndAt - b.StartAt).TotalMinutes, actual, task?.AssignedToEmployee ?? false,
-                    task?.CategoryName ?? string.Empty, task?.CategoryKind ?? TaskCategoryKinds.Task, task?.CategoryIcon);
+                    task?.CategoryName ?? string.Empty, task?.CategoryKind ?? TaskCategoryKinds.Task, task?.CategoryIcon,
+                    plannedBy.GetValueOrDefault(b.CreatedById), VersionOf(b));
             }).ToList();
             var window = PlannerWorkWindows.For(legalEntity, day);
-            days.Add(new PlannerRangeDay(day, DayCheck(day, today) is null, window, views, views.Sum(v => v.PlannedMinutes),
+            days.Add(new PlannerRangeDay(day, !readOnly && DayCheck(day, today) is null, window, views, views.Sum(v => v.PlannedMinutes),
                 window?.WorkingMinutes ?? 0));
         }
         return Result<PlannerRangeResponse>.Success(new PlannerRangeResponse(zone.Value.Id, today, days));
@@ -130,8 +138,10 @@ public sealed class PlannerService : IPlannerBlockWriter
         return Result<PlannerFocusResponse>.Success(PlannerFocus.Build(rows, blocks, today, zone.Value.Info));
     }
 
+    /// <param name="actingDelegateEmployeeId">The principal's planning delegate writing this, when it is not the employee
+    /// themselves: the principal is notified.</param>
     public Task<Result<PlannerDayResponse>> CreateBlockAsync(Guid tenantId, Guid callerEmployeeId, CreatePlannedBlockRequest request,
-        CancellationToken ct)
+        CancellationToken ct, Guid? actingDelegateEmployeeId = null)
         => _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
         {
             // Under the plan lock, so a second device's write checks for overlap only after this one is in.
@@ -143,11 +153,14 @@ public sealed class PlannerService : IPlannerBlockWriter
             if (task is null || task.IsMeeting || !task.AssignedToEmployee)
                 return Result<PlannerDayResponse>.Failure("Only a task assigned to you can be planned.", 400, PlannerErrorCodes.TaskNotPlannable);
 
-            _planner.AddBlock(new PlannedTaskBlock
+            var created = new PlannedTaskBlock
             {
                 Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = callerEmployeeId, TaskId = request.TaskId,
                 StartAt = request.StartAt.ToUniversalTime(), EndAt = request.EndAt.ToUniversalTime(), CreatedById = callerEmployeeId,
-            });
+            };
+            _planner.AddBlock(created);
+            await DelegatedWriteAsync(tenantId, callerEmployeeId, actingDelegateEmployeeId, PlannerDelegateActions.Planned, created,
+                task.Title, null, null, innerCt);
             await _unitOfWork.SaveChangesAsync(innerCt);
             return Result<PlannerDayResponse>.Success(await ComposeDayOfAsync(tenantId, callerEmployeeId, request.StartAt, check.Zone, innerCt));
         }, ct);
@@ -166,7 +179,7 @@ public sealed class PlannerService : IPlannerBlockWriter
     }
 
     public async Task<Result<PlannerDayResponse>> MoveBlockAsync(Guid tenantId, Guid callerEmployeeId, Guid blockId,
-        MovePlannedBlockRequest request, CancellationToken ct)
+        MovePlannedBlockRequest request, CancellationToken ct, Guid? actingDelegateEmployeeId = null)
     {
         if (!_options.Value.Enabled)
             return Disabled<PlannerDayResponse>();
@@ -176,6 +189,9 @@ public sealed class PlannerService : IPlannerBlockWriter
             var block = await _planner.GetBlockTrackedAsync(tenantId, callerEmployeeId, blockId, innerCt);
             if (block is null)
                 return NotFound<PlannerDayResponse>();
+            // Under the plan lock: of two writers holding the same version, only the first gets past this.
+            if (IsStale(block, request.ExpectedVersion))
+                return BlockChanged<PlannerDayResponse>();
             var check = await CheckWriteAsync(tenantId, callerEmployeeId, request.StartAt, request.EndAt, blockId, innerCt);
             if (check.Failure is { } failure && check.Zone == default)
                 return failure;
@@ -185,31 +201,89 @@ public sealed class PlannerService : IPlannerBlockWriter
             if (check.Failure is { } writeFailure)
                 return writeFailure;
 
+            var (oldStart, oldEnd) = (block.StartAt, block.EndAt);
             block.StartAt = request.StartAt.ToUniversalTime();
             block.EndAt = request.EndAt.ToUniversalTime();
             block.UpdatedAt = _clock.UtcNow;
+            await DelegatedWriteAsync(tenantId, callerEmployeeId, actingDelegateEmployeeId, PlannerDelegateActions.Moved, block,
+                null, oldStart, oldEnd, innerCt);
             await _unitOfWork.SaveChangesAsync(innerCt);
             return Result<PlannerDayResponse>.Success(await ComposeDayOfAsync(tenantId, callerEmployeeId, request.StartAt, check.Zone, innerCt));
         }, ct);
     }
 
-    public async Task<Result<PlannerDayResponse>> DeleteBlockAsync(Guid tenantId, Guid callerEmployeeId, Guid blockId, CancellationToken ct)
+    /// <param name="expectedVersion">The block's Version as the client last saw it; a different stored version is refused (409).</param>
+    public async Task<Result<PlannerDayResponse>> DeleteBlockAsync(Guid tenantId, Guid callerEmployeeId, Guid blockId, CancellationToken ct,
+        string? expectedVersion = null, Guid? actingDelegateEmployeeId = null)
     {
         if (!_options.Value.Enabled)
             return Disabled<PlannerDayResponse>();
-        var block = await _planner.GetBlockTrackedAsync(tenantId, callerEmployeeId, blockId, ct);
-        if (block is null)
-            return NotFound<PlannerDayResponse>();
-        var zone = await ZoneOfAsync(tenantId, callerEmployeeId, ct);
-        if (zone is null)
-            return NotFound<PlannerDayResponse>();
-        if (DayCheck(DayOf(block.StartAt, zone.Value.Info), TodayIn(zone.Value.Info)) is { } locked)
-            return locked;
+        // Under the plan lock, like a move, so a remove and another writer's move cannot both pass the version check.
+        return await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
+        {
+            await _planner.LockPlanAsync(tenantId, callerEmployeeId, innerCt);
+            var block = await _planner.GetBlockTrackedAsync(tenantId, callerEmployeeId, blockId, innerCt);
+            if (block is null)
+                return NotFound<PlannerDayResponse>();
+            if (IsStale(block, expectedVersion))
+                return BlockChanged<PlannerDayResponse>();
+            var zone = await ZoneOfAsync(tenantId, callerEmployeeId, innerCt);
+            if (zone is null)
+                return NotFound<PlannerDayResponse>();
+            if (DayCheck(DayOf(block.StartAt, zone.Value.Info), TodayIn(zone.Value.Info)) is { } locked)
+                return locked;
 
-        _planner.RemoveBlock(block);
-        await _unitOfWork.SaveChangesAsync(ct);
-        return Result<PlannerDayResponse>.Success(await ComposeDayOfAsync(tenantId, callerEmployeeId, block.StartAt, zone.Value, ct));
+            _planner.RemoveBlock(block);
+            await DelegatedWriteAsync(tenantId, callerEmployeeId, actingDelegateEmployeeId, PlannerDelegateActions.Removed, block,
+                null, null, null, innerCt);
+            await _unitOfWork.SaveChangesAsync(innerCt);
+            return Result<PlannerDayResponse>.Success(await ComposeDayOfAsync(tenantId, callerEmployeeId, block.StartAt, zone.Value, innerCt));
+        }, ct);
     }
+
+    /// <summary>A write a planning delegate made on the principal's planner: one audit row and one notice to the principal,
+    /// both added to this unit of work, so they exist only if the write commits. Nothing for the employee's own writes.
+    /// <paramref name="oldStart"/>/<paramref name="oldEnd"/> are the times before a move.</summary>
+    private async Task DelegatedWriteAsync(Guid tenantId, Guid employeeId, Guid? actingDelegateEmployeeId, string action,
+        PlannedTaskBlock block, string? taskTitle, DateTimeOffset? oldStart, DateTimeOffset? oldEnd, CancellationToken ct)
+    {
+        if (actingDelegateEmployeeId is not Guid delegateId || delegateId == employeeId)
+            return;
+        if (_delegateAudit is not null)
+        {
+            var (auditAction, next, old) = action switch
+            {
+                PlannerDelegateActions.Planned => (MeetingAuditActions.BlockPlanned,
+                    (object)new { taskId = block.TaskId, startAt = block.StartAt, endAt = block.EndAt }, (object?)null),
+                PlannerDelegateActions.Moved => (MeetingAuditActions.BlockMoved,
+                    new { startAt = block.StartAt, endAt = block.EndAt }, new { startAt = oldStart, endAt = oldEnd }),
+                _ => (MeetingAuditActions.BlockRemoved,
+                    new { }, new { taskId = block.TaskId, startAt = block.StartAt, endAt = block.EndAt }),
+            };
+            await _delegateAudit.RecordBlockForPrincipalAsync(tenantId, employeeId, block.Id, auditAction, next, old, ct);
+        }
+        if (_delegateNotifier is not null)
+        {
+            taskTitle ??= (await _planner.GetTasksAsync(tenantId, employeeId, [block.TaskId], ct)).GetValueOrDefault(block.TaskId)?.Title
+                ?? string.Empty;
+            await _delegateNotifier.BlockWrittenAsync(tenantId, employeeId, delegateId, action, block.Id, taskTitle, block.StartAt,
+                block.EndAt, ct);
+        }
+    }
+
+    /// <summary>True when the client sent a version and the block has moved on since (or the version is not one).</summary>
+    private static bool IsStale(PlannedTaskBlock block, string? expectedVersion)
+    {
+        if (expectedVersion is null)
+            return false;
+        if (!DateTimeOffset.TryParse(expectedVersion, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var expected))
+            return true;
+        return (block.UpdatedAt ?? block.CreatedAt).UtcTicks != expected.UtcTicks;
+    }
+
+    private static Result<T> BlockChanged<T>() => Result<T>.Failure(
+        "This block was changed by someone else. Refresh and try again.", 409, PlannerErrorCodes.BlockChanged);
 
     private readonly record struct WriteCheck(Zone Zone, Result<PlannerDayResponse>? Failure);
 
@@ -292,6 +366,25 @@ public sealed class PlannerService : IPlannerBlockWriter
             due.Select(t => new PlannerDueTaskView(t.TaskId, t.Title, t.DueDate, t.EstimatedHours)).ToList(),
             new PlannerTotals(planned, actual), attendance is null ? 0
                 : PlannerActuals.AttendanceMinutes(attendance.ActualStart, attendance.ActualEnd, attendance.WorkedMinutes, attendance.BreakMinutes, now));
+    }
+
+    /// <summary>A block's version: its last write as ISO-8601 "O". A move or remove may send it back as expectedVersion.</summary>
+    internal static string VersionOf(PlannedTaskBlock block)
+        => (block.UpdatedAt ?? block.CreatedAt).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Writer name by user id, for blocks someone other than the employee wrote (CreatedById is the writer's user id).</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> PlannedByNamesAsync(Guid tenantId, Guid employeeId,
+        IReadOnlyList<PlannedTaskBlock> blocks, CancellationToken ct)
+    {
+        if (blocks.Count == 0)
+            return new Dictionary<Guid, string>();
+        var owner = (await _employees.ListByIdsAsync(tenantId, [employeeId], ct)).GetValueOrDefault(employeeId);
+        var writers = blocks.Select(b => b.CreatedById).Where(id => id != Guid.Empty && id != owner?.UserId).Distinct().ToList();
+        if (writers.Count == 0)
+            return new Dictionary<Guid, string>();
+        return (await _employees.GetByUserIdsAsync(tenantId, writers, ct))
+            .GroupBy(e => e.UserId)
+            .ToDictionary(g => g.Key, g => $"{g.First().FirstName} {g.First().LastName}".Trim());
     }
 
     private Task<Zone?> ZoneOfAsync(Guid tenantId, Guid employeeId, CancellationToken ct)
