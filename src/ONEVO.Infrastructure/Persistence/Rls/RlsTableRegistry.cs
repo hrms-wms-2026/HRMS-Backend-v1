@@ -8,7 +8,28 @@ namespace ONEVO.Infrastructure.Persistence.Rls;
 /// </summary>
 public static class RlsTableRegistry
 {
-    public static IReadOnlyDictionary<string, RlsPredicate> Tables { get; } =
+    /// <summary>
+    /// Tables created after the SQL Server baseline. Their own migration calls RlsSql.CreatePolicy,
+    /// because on a fresh database the baseline AddRowLevelSecurity migration runs before they exist.
+    /// </summary>
+    public static IReadOnlyDictionary<string, RlsPredicate> AddedAfterBaseline { get; } =
+        new Dictionary<string, RlsPredicate>(StringComparer.Ordinal)
+        {
+            // 20261110091829_AddMeetingDelegates
+            ["meeting_delegates"] = RlsPredicate.Tenant,
+            // 20261112072239_AddPlatformSupport
+            ["support_tickets"] = RlsPredicate.Tenant,
+            ["support_ticket_comments"] = RlsPredicate.Tenant,
+            ["support_ticket_attachments"] = RlsPredicate.Tenant,
+        };
+
+    /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>
+    public static IReadOnlyDictionary<string, RlsPredicate> Tables => AllTables;
+
+    /// <summary>The tables the baseline AddRowLevelSecurity migration covers. Never add to this list.</summary>
+    public static IReadOnlyDictionary<string, RlsPredicate> Baseline => BaselineTables;
+
+    private static readonly IReadOnlyDictionary<string, RlsPredicate> BaselineTables =
         new Dictionary<string, RlsPredicate>(StringComparer.Ordinal)
         {
             ["billing_audit_logs"] = RlsPredicate.PlatformShared,
@@ -104,7 +125,6 @@ public static class RlsTableRegistry
             ["location_change_requests"] = RlsPredicate.Tenant,
             ["management_coverage_records"] = RlsPredicate.Tenant,
             ["meeting_action_items"] = RlsPredicate.Tenant,
-            ["meeting_delegates"] = RlsPredicate.Tenant,
             ["meeting_attendance_sessions"] = RlsPredicate.Tenant,
             ["meeting_details"] = RlsPredicate.Tenant,
             ["meeting_occurrence_attendees"] = RlsPredicate.Tenant,
@@ -188,14 +208,7 @@ public static class RlsTableRegistry
             ["work_area_change_requests"] = RlsPredicate.TenantStrict,
         };
 
-    /// <summary>
-    /// Tables added after 20261108000000_AddRowLevelSecurity: the migration that creates each one also creates its
-    /// policy. Add a new table here and to <see cref="Tables"/>, and call RlsSql.CreatePolicy in its migration.
-    /// </summary>
-    public static IReadOnlySet<string> PolicyCreatedByOwnMigration { get; } =
-        new HashSet<string>(StringComparer.Ordinal) { "meeting_delegates" };
-
-    /// <summary>The tables the baseline migration covers: every table that existed when it was written.</summary>
-    public static IEnumerable<KeyValuePair<string, RlsPredicate>> BaselineTables =>
-        Tables.Where(t => !PolicyCreatedByOwnMigration.Contains(t.Key));
+    // Declared after BaselineTables and AddedAfterBaseline: static initializers run in textual order.
+    private static readonly IReadOnlyDictionary<string, RlsPredicate> AllTables =
+        BaselineTables.Concat(AddedAfterBaseline).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
 }
