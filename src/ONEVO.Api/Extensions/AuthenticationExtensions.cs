@@ -102,9 +102,7 @@ internal static class AuthenticationExtensions
                     var awaitingMfa = ONEVO.Api.Auth.AdminAuthorizationPolicies.IsAwaitingMfaEnrollment(context.HttpContext.User);
                     return context.Response.WriteAsJsonAsync(new
                     {
-                        type = awaitingMfa
-                            ? ONEVO.Api.Errors.ProblemTypes.For("mfa_enrollment_required")
-                            : ONEVO.Api.Errors.ProblemTypes.For("forbidden"),
+                        type = ONEVO.Api.Errors.ProblemTypes.For(awaitingMfa ? "mfa_enrollment_required" : "forbidden"),
                         title = "Forbidden",
                         status = 403,
                         detail = awaitingMfa
