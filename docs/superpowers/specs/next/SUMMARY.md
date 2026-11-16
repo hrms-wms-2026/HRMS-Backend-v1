@@ -2,10 +2,11 @@
 
 **Purpose:** Approved designs whose implementation isn't finished yet — either the plan is still `pending`, or no plan has been written. Stays flat, no date subfolders (the date-split is `finished/`-only).
 
-**Last updated:** 2026-09-22
+**Last updated:** 2026-11-16
 
 ## Files
 
+- `2026-11-16-azure-devops-dashboard-tree-integration-design.md` — status: product direction approved 2026-11-16 (DEC-023/DEC-026), implementation plans not written. Azure DevOps remains the engineering source of truth; selected projects feed a tenant-scoped read-only projection used by Crownus dashboards and the Work tree. Uses Microsoft Entra ID, Service Hooks plus reconciliation, explicit hierarchy/identity mapping, source and stale-data indicators, and no Phase 1 write-back.
 - `2026-11-07-sqlserver-migration-design.md` — status: approved 2026-11-07, plan in `plans/next/2026-11-07-sqlserver-migration/` pending.
 - `2026-09-22-centralized-file-upload-design.md` — status: approved 2026-09-22 (chat brainstorm), no plan written yet. Fixes the profile-photo bug (`GetMyProfileQueryHandler` hard-codes `AvatarUrl = null`, frontend patches a raw file ID into `<img src>`) as an isolated Phase 0, then adds a generic `POST/DELETE/GET /api/v1/files/{id}` upload primitive on top of the existing `IFileStorageService`/`file_records`, extends `entity_assets` (currently Project/Objective/Task only) to Employee + Legal Entity, and fixes `monitoring_face_scans`' string-duplicated storage key. Companion: `Hrms--Web-application---front-end---v1/docs/superpowers/specs/next/2026-09-22-centralized-file-upload-design.md`.
 - `2026-09-09-leave-hourly-ledger-design.md` — status: approved 2026-09-09, plan implemented on `feat/leave-hourly-ledger`. Employee leave ledger becomes decimal hours; HR types/policies stay in days; 1 day = legal-entity work start→end minus break; requests are StartAt/EndAt. Companion: `Hrms--Web-application---front-end---v1/docs/superpowers/specs/next/2026-09-09-leave-hourly-ledger-design.md`.
