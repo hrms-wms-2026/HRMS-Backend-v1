@@ -15,6 +15,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ONEVO.Api.RateLimiting;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Domain.Features.SharedPlatform.RateLimiting;
+using ONEVO.Infrastructure.Services.SharedPlatform.RateLimiting;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.Api.RateLimiting;
@@ -265,6 +267,69 @@ public sealed class ApiRateLimitingTests
     }
 
     [Fact]
+    public async Task Rejection_is_counted_for_the_right_tenant_and_kind()
+    {
+        await using var app = await StartAsync(new()
+        {
+            ["RateLimiting:SignedIn:TokenLimit"] = "2",
+            ["RateLimiting:SignedIn:TokensPerPeriod"] = "1",
+            ["RateLimiting:SignedIn:ReplenishmentPeriodSeconds"] = "60",
+        });
+        var client = app.GetTestClient();
+        var user = Guid.NewGuid();
+
+        for (var i = 0; i < 2; i++)
+            (await SendAsync(client, "/api/v1/ping", OfficeIp, user: user)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SendAsync(client, "/api/v1/ping", OfficeIp, user: user)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+
+        var counts = app.Services.GetRequiredService<IRateLimitRejectionStats>().Read(60).Counts;
+        counts.Should().ContainSingle().Which.Should().Be(new RateLimitRejectionCount(TenantA, "User", 1));
+    }
+
+    [Fact]
+    public async Task Anonymous_and_admin_rejections_are_counted_with_no_tenant()
+    {
+        await using var app = await StartAsync(new()
+        {
+            ["RateLimiting:Anonymous:PermitLimit"] = "1",
+            ["RateLimiting:AdminSignedIn:TokenLimit"] = "1",
+            ["RateLimiting:AdminSignedIn:TokensPerPeriod"] = "1",
+            ["RateLimiting:AdminSignedIn:ReplenishmentPeriodSeconds"] = "60",
+        });
+        var client = app.GetTestClient();
+        var admin = Guid.NewGuid();
+
+        await SendAsync(client, "/api/v1/ping", OfficeIp);
+        (await SendAsync(client, "/api/v1/ping", OfficeIp)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        await SendAsync(client, "/admin/v1/ping", OfficeIp, admin: admin);
+        (await SendAsync(client, "/admin/v1/ping", OfficeIp, admin: admin)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+
+        var counts = app.Services.GetRequiredService<IRateLimitRejectionStats>().Read(60).Counts;
+        counts.Should().BeEquivalentTo(new[]
+        {
+            new RateLimitRejectionCount(null, "Anonymous", 1),
+            new RateLimitRejectionCount(null, "Admin", 1),
+        });
+    }
+
+    [Fact]
+    public async Task Pre_authentication_rejection_is_counted_with_no_tenant()
+    {
+        await using var app = await StartAsync(new()
+        {
+            ["RateLimiting:PreAuthentication:PermitLimit"] = "1",
+        });
+        var client = app.GetTestClient();
+
+        await SendAsync(client, "/api/v1/ping", OfficeIp, device: Guid.NewGuid());
+        (await SendAsync(client, "/api/v1/ping", OfficeIp, device: Guid.NewGuid())).StatusCode
+            .Should().Be(HttpStatusCode.TooManyRequests);
+
+        var counts = app.Services.GetRequiredService<IRateLimitRejectionStats>().Read(60).Counts;
+        counts.Should().ContainSingle().Which.Should().Be(new RateLimitRejectionCount(null, "PreAuthentication", 1));
+    }
+
+    [Fact]
     public void PartitionKeys_CarryTheSettingsVersion()
     {
         var user = Guid.NewGuid();
@@ -277,7 +342,50 @@ public sealed class ApiRateLimitingTests
 
     // ── host ────────────────────────────────────────────────────────────────────
 
-    private static async Task<WebApplication> StartAsync(Dictionary<string, string?>? settings = null)
+    [Fact]
+    public async Task DatabaseOverride_AppliesToThatTenantRightAfterInvalidate_AndKeepsOtherTenantsCounters()
+    {
+        var loader = new DatabaseRateLimitSettingsProviderTests.FakeLoader();
+        await using var app = await StartAsync(new()
+        {
+            ["RateLimiting:SignedIn:TokenLimit"] = "5",
+            ["RateLimiting:SignedIn:TokensPerPeriod"] = "1",
+            ["RateLimiting:SignedIn:ReplenishmentPeriodSeconds"] = "60",
+        }, services =>
+        {
+            services.AddDatabaseRateLimitSettings();
+            services.AddSingleton<IRateLimitOverrideLoader>(loader);
+        });
+        var client = app.GetTestClient();
+        var tenantB = Guid.NewGuid();
+        var alice = Guid.NewGuid();
+        var bob = Guid.NewGuid();
+        app.Services.GetRequiredService<IRateLimitSettingsProvider>().Should().BeOfType<DatabaseRateLimitSettingsProvider>();
+
+        for (var i = 0; i < 3; i++)
+        {
+            (await SendAsync(client, "/api/v1/ping", OfficeIp, user: alice)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await SendAsync(client, "/api/v1/ping", OfficeIp, user: bob, tenant: tenantB)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        // Tenant A: burst 30, 120 a minute (the SignedIn floor). With the 60 s period that is 120 tokens a minute.
+        loader.Rows.Add(new RateLimitOverrideRow(
+            RateLimitSettingRules.TenantScope, null, TenantA, RateLimitSettingRules.SignedIn, 120, 30));
+        await app.Services.GetRequiredService<IRateLimitSettingsInvalidator>().InvalidateAsync();
+
+        for (var i = 0; i < 30; i++)
+            (await SendAsync(client, "/api/v1/ping", OfficeIp, user: alice)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SendAsync(client, "/api/v1/ping", OfficeIp, user: alice)).StatusCode
+            .Should().Be(HttpStatusCode.TooManyRequests, "burst + 1 requests with the new tenant limit");
+
+        for (var i = 0; i < 2; i++)
+            (await SendAsync(client, "/api/v1/ping", OfficeIp, user: bob, tenant: tenantB)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SendAsync(client, "/api/v1/ping", OfficeIp, user: bob, tenant: tenantB)).StatusCode
+            .Should().Be(HttpStatusCode.TooManyRequests, "the other tenant kept its counter: 3 + 2 of 5");
+    }
+
+    private static async Task<WebApplication> StartAsync(
+        Dictionary<string, string?>? settings = null, Action<IServiceCollection>? services = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -289,6 +397,7 @@ public sealed class ApiRateLimitingTests
             .AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>(RateLimitAuthenticationSchemes.Admin, _ => { })
             .AddScheme<AuthenticationSchemeOptions, HeaderAuthHandler>(RateLimitAuthenticationSchemes.TrayDevice, _ => { });
         builder.Services.AddAuthorization();
+        services?.Invoke(builder.Services);
         builder.Services.AddApiRateLimiting(builder.Configuration);
 
         var app = builder.Build();
