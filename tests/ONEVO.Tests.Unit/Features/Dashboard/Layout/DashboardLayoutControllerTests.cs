@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Dashboard.Layout.Commands.AddDashboardWidget;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.RemoveDashboardWidget;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.SaveDashboardLayout;
 using ONEVO.Application.Features.Dashboard.Layout.DTOs;
+using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifest;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetWidgetData;
 using ONEVO.Application.Features.Dashboard.Layout.Services;
 using Xunit;
@@ -91,6 +92,24 @@ public sealed class DashboardLayoutControllerTests
         var obj = Assert.IsType<ObjectResult>(result);
         Assert.Equal(201, obj.StatusCode);
         Assert.Same(dto, obj.Value);
+    }
+
+    [Fact]
+    public async Task Manifest_returns_200_and_forwards_breakpoint()
+    {
+        var (controller, mediator) = Create();
+        var dto = new DashboardManifestDto(
+            DashboardId, "my-work", "My Work", 3, "digest",
+            new GridSpecDto("mobile", 4, 96, 12), [], true, false);
+        mediator.Setup(m => m.Send(
+                It.Is<GetDashboardManifestQuery>(query =>
+                    query.DashboardId == DashboardId && query.Breakpoint == "mobile"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<DashboardManifestDto>.Success(dto));
+
+        var result = await controller.Manifest(DashboardId, "mobile", default);
+
+        Assert.Same(dto, Assert.IsType<OkObjectResult>(result).Value);
     }
 
     [Fact]
