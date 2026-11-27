@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<
             ONEVO.Application.Features.Dashboard.Layout.Access.IDashboardWidgetAccess,
             ONEVO.Application.Features.Dashboard.Layout.Access.DashboardWidgetAccess>();
+        services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardManifestBuilder>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardSeeder>();
         // Improvements task 47: admin API for rate limits.
         services.AddScoped<ONEVO.Application.Features.DevPlatform.SystemConfig.RateLimits.Services.RateLimitAdminService>();
