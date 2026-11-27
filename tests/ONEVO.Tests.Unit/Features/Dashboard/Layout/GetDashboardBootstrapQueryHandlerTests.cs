@@ -28,11 +28,16 @@ public sealed class GetDashboardBootstrapQueryHandlerTests
     private readonly List<IReadOnlyList<string>> _loadedKeys = [];
     private readonly Dictionary<string, (WidgetDataStateDto State, object? Data)> _widgetData = new();
 
-    private GetDashboardBootstrapQueryHandler Handler()
+    private DashboardManifestBuilder Builder()
     {
         _user.SetupGet(u => u.TenantId).Returns(TenantId);
         _user.SetupGet(u => u.UserId).Returns(UserId);
         _user.SetupGet(u => u.IsAuthenticated).Returns(true);
+        return new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
+    }
+
+    private GetDashboardBootstrapQueryHandler Handler()
+    {
         _orchestrator
             .Setup(o => o.LoadAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<string> keys, CancellationToken _) =>
@@ -42,8 +47,7 @@ public sealed class GetDashboardBootstrapQueryHandlerTests
                     k => k,
                     k => _widgetData.TryGetValue(k, out var v) ? v : (new WidgetDataStateDto("client", null, null), (object?)null));
             });
-        var builder = new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
-        return new GetDashboardBootstrapQueryHandler(builder, _orchestrator.Object);
+        return new GetDashboardBootstrapQueryHandler(Builder(), _orchestrator.Object);
     }
 
     private UserDashboard Seed(string key, long version = 1, Guid? owner = null)
@@ -349,5 +353,23 @@ public sealed class GetDashboardBootstrapQueryHandlerTests
         Assert.Contains(result.Value!.Widgets, w => w.WidgetKey == "my-tasks");
         Assert.Contains(target.Layouts, l => l.Breakpoint == "mobile");
         _repo.Verify(r => r.SaveWithVersionAsync(d, 1, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Manifest_version_uses_the_saved_layout_version()
+    {
+        var d = Seed(DashboardKeys.MyWork);
+        var target = d.Widgets.Single(w => w.WidgetKey == "my-tasks");
+        target.Layouts.RemoveAll(l => l.Breakpoint == "mobile");
+        Allow(DashboardKeys.MyWork, PlainEmployeeWork);
+
+        var result = await Builder().BuildAsync(d.Id, "mobile", default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value!.LayoutVersion);
+        Assert.Equal(
+            DashboardManifestVersion.Create(
+                d.Id, TenantId, UserId, "mobile", 2, PlainEmployeeWork, capabilitiesUnavailable: false),
+            result.Value.ManifestVersion);
     }
 }
