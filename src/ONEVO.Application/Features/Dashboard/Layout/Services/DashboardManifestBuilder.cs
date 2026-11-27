@@ -17,6 +17,7 @@ public sealed record ResolvedDashboardWidget(
 public sealed record DashboardManifestBuild(
     UserDashboard Dashboard,
     long LayoutVersion,
+    string ManifestVersion,
     GridSpecDto Grid,
     IReadOnlyList<ResolvedDashboardWidget> Widgets,
     IReadOnlySet<string> AllowedKeys,
@@ -100,10 +101,18 @@ public sealed class DashboardManifestBuilder(
         var hasGated = dashboard.DashboardKey != DashboardKeys.MyTeam
             || allowed.Contains(DashboardWidgetAccess.TeamStatus)
             || allowed.Contains(DashboardWidgetAccess.TeamProgress);
-
+        var manifestVersion = DashboardManifestVersion.Create(
+            dashboard.Id,
+            dashboard.TenantId,
+            dashboard.UserId,
+            breakpoint,
+            version,
+            allowed,
+            capabilitiesUnavailable);
         return Result<DashboardManifestBuild>.Success(new DashboardManifestBuild(
             dashboard,
             version,
+            manifestVersion,
             new GridSpecDto(breakpoint, columns, RowHeight, Gap),
             widgets,
             allowed,
