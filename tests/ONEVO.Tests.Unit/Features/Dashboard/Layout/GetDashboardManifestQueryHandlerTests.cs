@@ -30,16 +30,16 @@ public sealed class GetDashboardManifestQueryHandlerTests
         return new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
     }
 
-    private UserDashboard Seed()
+    private UserDashboard Seed(string dashboardKey = DashboardKeys.MyWork)
     {
         var dashboard = new UserDashboard
         {
             Id = Guid.NewGuid(),
             TenantId = TenantId,
             UserId = UserId,
-            DashboardKey = DashboardKeys.MyWork,
+            DashboardKey = dashboardKey,
             LayoutVersion = 4,
-            Widgets = DashboardSeeder.BuildDefaultWidgets(TenantId, DashboardKeys.MyWork),
+            Widgets = DashboardSeeder.BuildDefaultWidgets(TenantId, dashboardKey),
         };
         foreach (var widget in dashboard.Widgets)
         {
@@ -72,11 +72,23 @@ public sealed class GetDashboardManifestQueryHandlerTests
             .ReturnsAsync(dashboard);
         _repo.Setup(r => r.SaveWithVersionAsync(dashboard, It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
-        _access.Setup(a => a.GetAllowedKeysAsync(DashboardKeys.MyWork, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(DashboardWidgetRegistry.ForDashboard(DashboardKeys.MyWork)
+        _access.Setup(a => a.GetAllowedKeysAsync(dashboardKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DashboardWidgetRegistry.ForDashboard(dashboardKey)
                 .Select(definition => definition.Key)
                 .ToHashSet(StringComparer.Ordinal));
         return dashboard;
+    }
+
+    private void Allow(string dashboardKey, IEnumerable<string> keys) =>
+        _access.Setup(a => a.GetAllowedKeysAsync(dashboardKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(keys.ToHashSet(StringComparer.Ordinal));
+
+    private static GetDashboardBootstrapQueryHandler BootstrapHandler(DashboardManifestBuilder builder)
+    {
+        var orchestrator = new Mock<IWidgetDataOrchestrator>();
+        orchestrator.Setup(o => o.LoadAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, (WidgetDataStateDto State, object? Data)>());
+        return new GetDashboardBootstrapQueryHandler(builder, orchestrator.Object);
     }
 
     [Fact]
@@ -87,10 +99,7 @@ public sealed class GetDashboardManifestQueryHandlerTests
         var manifest = await new GetDashboardManifestQueryHandler(builder)
             .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
 
-        var orchestrator = new Mock<IWidgetDataOrchestrator>();
-        orchestrator.Setup(o => o.LoadAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Dictionary<string, (WidgetDataStateDto State, object? Data)>());
-        var bootstrap = await new GetDashboardBootstrapQueryHandler(builder, orchestrator.Object)
+        var bootstrap = await BootstrapHandler(builder)
             .Handle(new GetDashboardBootstrapQuery(dashboard.Id, Breakpoints.Desktop), default);
 
         Assert.True(manifest.IsSuccess);
@@ -107,6 +116,58 @@ public sealed class GetDashboardManifestQueryHandlerTests
         Assert.Equal("client", manifest.Value.Widgets.Single(widget => widget.WidgetKey == "quick-actions").DataSource);
         Assert.Equal("client", manifest.Value.Widgets.Single(widget => widget.WidgetKey == "my-tasks").DataSource);
         Assert.Equal("unsupported", manifest.Value.Widgets.Single(widget => widget.WidgetKey == "retired-widget").DataSource);
+    }
+
+    [Theory]
+    [InlineData(DashboardKeys.MyWork, Breakpoints.Desktop, false)]
+    [InlineData(DashboardKeys.MyWork, Breakpoints.Tablet, false)]
+    [InlineData(DashboardKeys.MyWork, Breakpoints.Mobile, false)]
+    [InlineData(DashboardKeys.MyWork, Breakpoints.Desktop, true)]
+    [InlineData(DashboardKeys.MyTeam, Breakpoints.Desktop, false)]
+    [InlineData(DashboardKeys.MyTeam, Breakpoints.Desktop, true)]
+    public async Task Manifest_rectangles_match_bootstrap_for_permissions_and_breakpoints(
+        string dashboardKey,
+        string breakpoint,
+        bool fullAccess)
+    {
+        var dashboard = Seed(dashboardKey);
+        var allowed = DashboardWidgetRegistry.ForDashboard(dashboardKey)
+            .Select(definition => definition.Key)
+            .Where(key => fullAccess || key is not "action-center" and not "team-status" and not "team-attendance")
+            .ToArray();
+        Allow(dashboardKey, allowed);
+        var builder = Builder();
+
+        var manifest = await new GetDashboardManifestQueryHandler(builder)
+            .Handle(new GetDashboardManifestQuery(dashboard.Id, breakpoint), default);
+        var bootstrap = await BootstrapHandler(builder)
+            .Handle(new GetDashboardBootstrapQuery(dashboard.Id, breakpoint), default);
+
+        Assert.Equal(
+            bootstrap.Value!.Widgets.Select(widget => (widget.InstanceId, widget.Layout)),
+            manifest.Value!.Widgets.Select(widget => (widget.InstanceId, widget.Layout)));
+    }
+
+    [Fact]
+    public async Task Customized_manifest_rectangles_match_bootstrap()
+    {
+        var dashboard = Seed();
+        var layout = dashboard.Widgets.Single(widget => widget.WidgetKey == "my-tasks")
+            .Layouts.Single(row => row.Breakpoint == Breakpoints.Desktop);
+        layout.W = 4;
+        Allow(DashboardKeys.MyWork, DashboardWidgetRegistry.ForDashboard(DashboardKeys.MyWork)
+            .Select(definition => definition.Key)
+            .Where(key => key != "action-center"));
+        var builder = Builder();
+
+        var manifest = await new GetDashboardManifestQueryHandler(builder)
+            .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
+        var bootstrap = await BootstrapHandler(builder)
+            .Handle(new GetDashboardBootstrapQuery(dashboard.Id, Breakpoints.Desktop), default);
+
+        Assert.Equal(
+            bootstrap.Value!.Widgets.Select(widget => (widget.InstanceId, widget.Layout)),
+            manifest.Value!.Widgets.Select(widget => (widget.InstanceId, widget.Layout)));
     }
 
     [Fact]
