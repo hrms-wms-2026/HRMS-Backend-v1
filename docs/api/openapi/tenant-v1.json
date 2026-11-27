@@ -13958,6 +13958,37 @@
         }
       }
     },
+    "/api/v1/dashboards/{id}/manifest": {
+      "get": {
+        "tags": [
+          "DashboardLayout"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "breakpoint",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "desktop"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/dashboards/{id}/widgets/available": {
       "get": {
         "tags": [
@@ -14183,6 +14214,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "manifestVersion",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
