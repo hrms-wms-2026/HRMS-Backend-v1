@@ -95,9 +95,10 @@ public sealed partial class DashboardLayoutController(IMediator mediator) : Cont
 
     /// <summary>Refreshes one widget instance's data; absolute route outside the dashboards prefix.</summary>
     [HttpGet("/api/v1/dashboard-widgets/{instanceId:guid}/data")]
-    public async Task<IActionResult> WidgetData(Guid instanceId, CancellationToken ct = default)
+    public async Task<IActionResult> WidgetData(
+        Guid instanceId, [FromQuery] string? manifestVersion = null, CancellationToken ct = default)
     {
-        var result = await mediator.Send(new GetWidgetDataQuery(instanceId), ct);
+        var result = await mediator.Send(new GetWidgetDataQuery(instanceId, manifestVersion), ct);
         return result.IsSuccess ? Ok(result.Value) : Error(result.Error, result.StatusCode);
     }
 
