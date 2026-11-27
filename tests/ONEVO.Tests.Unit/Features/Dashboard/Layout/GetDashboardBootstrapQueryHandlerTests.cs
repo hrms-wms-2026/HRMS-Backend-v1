@@ -42,7 +42,8 @@ public sealed class GetDashboardBootstrapQueryHandlerTests
                     k => k,
                     k => _widgetData.TryGetValue(k, out var v) ? v : (new WidgetDataStateDto("client", null, null), (object?)null));
             });
-        return new GetDashboardBootstrapQueryHandler(_repo.Object, _access.Object, _user.Object, _orchestrator.Object);
+        var builder = new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
+        return new GetDashboardBootstrapQueryHandler(builder, _orchestrator.Object);
     }
 
     private UserDashboard Seed(string key, long version = 1, Guid? owner = null)
