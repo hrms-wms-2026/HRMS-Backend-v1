@@ -127,6 +127,35 @@ public sealed class DashboardLayoutControllerTests
     }
 
     [Fact]
+    public async Task Widget_data_forwards_manifest_version()
+    {
+        var (controller, mediator) = Create();
+        var instanceId = Guid.NewGuid();
+        var dto = new WidgetDataResponseDto(instanceId, "success", DateTimeOffset.UtcNow, null);
+        mediator.Setup(m => m.Send(
+                It.Is<GetWidgetDataQuery>(query =>
+                    query.InstanceId == instanceId && query.ManifestVersion == "digest"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<WidgetDataResponseDto>.Success(dto));
+
+        var result = await controller.WidgetData(instanceId, "digest", default);
+
+        Assert.Same(dto, Assert.IsType<OkObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task Stale_widget_data_manifest_exposes_code()
+    {
+        var (controller, mediator) = Create();
+        mediator.Setup(m => m.Send(It.IsAny<GetWidgetDataQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<WidgetDataResponseDto>.Conflict("MANIFEST_STALE"));
+
+        var problem = Problem(await controller.WidgetData(Guid.NewGuid(), "stale", default), 409);
+
+        Assert.Equal("MANIFEST_STALE", problem.Extensions["code"]);
+    }
+
+    [Fact]
     public async Task Widget_data_without_provider_exposes_code()
     {
         var (controller, mediator) = Create();
