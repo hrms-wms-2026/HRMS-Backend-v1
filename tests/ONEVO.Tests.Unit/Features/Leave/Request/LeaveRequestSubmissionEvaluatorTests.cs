@@ -41,6 +41,40 @@ public class LeaveRequestSubmissionEvaluatorTests
     }
 
     [Fact]
+    public async Task Evaluate_InCompanyBlackout_AddsWarningButStillSucceeds()
+    {
+        var harness = Harness.Create();
+        var departmentId = Guid.NewGuid();
+        harness.Employee.DepartmentId = departmentId;
+        var blackout = new ONEVO.Domain.Features.Leave.Blackout.Entities.LeaveBlackoutPeriod
+        {
+            Id = Guid.NewGuid(), TenantId = harness.TenantId, Name = "Audit week",
+            StartDate = new DateOnly(2026, 8, 17), EndDate = new DateOnly(2026, 8, 28), IsActive = true
+        };
+        harness.Blackouts.Setup(x => x.FindMatchingAsync(
+                harness.TenantId, harness.LegalEntityId, departmentId, harness.LeaveTypeId,
+                It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([blackout]);
+
+        var result = await harness.EvaluateDefaultAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        var warning = result.Value!.Warnings.Should().ContainSingle(w => w.Code == "company_blackout").Subject;
+        warning.Message.Should().Contain("Audit week (2026-08-17 to 2026-08-28)");
+    }
+
+    [Fact]
+    public async Task Evaluate_OutsideCompanyBlackout_HasNoBlackoutWarning()
+    {
+        var harness = Harness.Create();
+
+        var result = await harness.EvaluateDefaultAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Warnings.Should().NotContain(w => w.Code == "company_blackout");
+    }
+
+    [Fact]
     public async Task Evaluate_WhenOverlapExists_ReturnsConflict()
     {
         var harness = Harness.Create();
@@ -329,6 +363,7 @@ public class LeaveRequestSubmissionEvaluatorTests
         public Mock<ILeavePolicyResolver> Resolver { get; } = new();
         public bool PolicyResolved { get; set; } = true;
         public Mock<IDateTimeProvider> Clock { get; } = new();
+        public Mock<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService> Blackouts { get; } = new();
         public Mock<ILeaveRequestRepository> Requests { get; } = new();
         public Mock<ILeaveApproverResolver> Approvers { get; } = new();
         public Mock<IEmployeeRepository> Employees { get; } = new();
@@ -421,6 +456,9 @@ public class LeaveRequestSubmissionEvaluatorTests
             conflicts.Setup(x => x.ListConflictsAsync(TenantId, Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
 
+            Blackouts.Setup(x => x.FindMatchingAsync(TenantId, It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+
             var team = new Mock<ILeaveTeamAbsenceWarningService>();
             team.Setup(x => x.BuildWarningAsync(TenantId, Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((LeaveTeamAbsenceWarning?)null);
@@ -437,6 +475,7 @@ public class LeaveRequestSubmissionEvaluatorTests
                 Approvers.Object,
                 conflicts.Object,
                 team.Object,
+                Blackouts.Object,
                 Clock.Object,
                 Options.Create(new LeaveRequestOptions
                 {
