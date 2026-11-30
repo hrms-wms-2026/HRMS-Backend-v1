@@ -3,6 +3,7 @@ using MediatR;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.DTOs.Responses;
+using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Mappers;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.ConfigurationTemplates.Entities;
@@ -14,13 +15,16 @@ public sealed class CreateConfigurationTemplateCommandHandler
 {
     private readonly IConfigurationTemplateRepository _templates;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ConfigurationTemplateExecutorResolver? _executors;
 
     public CreateConfigurationTemplateCommandHandler(
         IConfigurationTemplateRepository templates,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ConfigurationTemplateExecutorResolver? executors = null)
     {
         _templates = templates;
         _unitOfWork = unitOfWork;
+        _executors = executors;
     }
 
     public async Task<Result<ConfigurationTemplateDto>> Handle(
@@ -53,6 +57,14 @@ public sealed class CreateConfigurationTemplateCommandHandler
         if (request.PayloadJson.ValueKind != JsonValueKind.Object)
         {
             return Result<ConfigurationTemplateDto>.Failure("payload_json must be a JSON object.");
+        }
+
+        // Typed payloads (time_off_policy, onboarding) are checked with the same validators the
+        // tenant screens use, so a template can never hold a rule the app would reject.
+        var payloadErrors = _executors?.Validate(request.TemplateType, request.PayloadJson.GetRawText()) ?? [];
+        if (payloadErrors.Count > 0)
+        {
+            return Result<ConfigurationTemplateDto>.Failure("payload_json is not valid: " + string.Join(" ", payloadErrors));
         }
 
         if (await _templates.GetByTemplateKeyAsync(templateKey, ct) is not null)
