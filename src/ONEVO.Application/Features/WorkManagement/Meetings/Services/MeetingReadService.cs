@@ -142,12 +142,13 @@ public sealed class MeetingReadService
     /// Shown to the organizer role only, never to attendees (spec "Frontend").</summary>
     private async Task<string?> ScheduledByAsync(Guid tenantId, MeetingSeries s, CancellationToken ct)
     {
-        if (s.CreatedById == Guid.Empty)
+        // CreatedById is null or Guid.Empty for system writes (task 39c): no delegate to name.
+        if (s.CreatedById is not Guid createdBy || createdBy == Guid.Empty)
             return null;
         var organizer = await _employees.GetByIdAsync(tenantId, s.OrganizerEmployeeId, ct);
-        if (organizer is null || organizer.UserId == s.CreatedById)
+        if (organizer is null || organizer.UserId == createdBy)
             return null;
-        var creator = await _employees.GetByUserIdAsync(tenantId, s.CreatedById, ct);
+        var creator = await _employees.GetByUserIdAsync(tenantId, createdBy, ct);
         return creator is null ? null : $"{creator.FirstName} {creator.LastName}".Trim();
     }
 
