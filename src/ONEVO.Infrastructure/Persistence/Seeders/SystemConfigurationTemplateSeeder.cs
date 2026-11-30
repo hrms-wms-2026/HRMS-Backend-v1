@@ -13,7 +13,7 @@ namespace ONEVO.Infrastructure.Persistence.Seeders;
 /// <summary>
 /// Boot-time seed for the system configuration templates a platform admin applies during tenant
 /// setup (DEC-135): the Sri Lanka standard time-off set (MTG-02) and the standard offboarding
-/// checklist (MTG-07). Values confirmed with the product owner on 2026-11-30. Idempotent by
+/// checklist (MTG-07). Values approved in review on 2026-11-30 (still to be confirmed by Dabi, per the task). Idempotent by
 /// template_key, and like <see cref="PositionTemplatePackSeeder"/> it needs a platform user for the
 /// NOT NULL created_by_id, so it skips (and seeds on a later start) when none exists yet.
 /// </summary>
