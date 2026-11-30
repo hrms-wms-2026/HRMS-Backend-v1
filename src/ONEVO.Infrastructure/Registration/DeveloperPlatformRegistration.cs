@@ -100,6 +100,12 @@ internal static class DeveloperPlatformRegistration
         // System Config - Configuration Templates (Phase 1 canonical tables)
         services.AddScoped<IConfigurationTemplateRepository, EfConfigurationTemplateRepository>();
         services.AddScoped<ITenantConfigurationTemplateApplicationRepository, EfTenantConfigurationTemplateApplicationRepository>();
+        // Apply executors, one per template type (MTG-02 / MTG-07), resolved by type.
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.IConfigurationTemplateExecutor,
+            ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.TimeOff.TimeOffPolicyTemplateExecutor>();
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.IConfigurationTemplateExecutor,
+            ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.Checklists.ChecklistTemplatePackExecutor>();
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.ConfigurationTemplateExecutorResolver>();
 
         // Tenant cache invalidation
         services.AddScoped<ITenantCacheInvalidator, TenantCacheInvalidator>();

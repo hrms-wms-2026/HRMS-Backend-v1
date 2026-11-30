@@ -137,4 +137,34 @@ public sealed class CreateConfigurationTemplateCommandHandlerTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.IsSystem.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task Handle_TimeOffPolicyType_InvalidPayload_IsRejectedWithTheLeaveRuleMessage()
+    {
+        _templates.Setup(t => t.GetByTemplateKeyAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ConfigurationTemplate?)null);
+        var executor = new ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.TimeOff.TimeOffPolicyTemplateExecutor(
+            null!, null!, null!, null!); // ValidatePayload uses none of its services
+        var sut = new CreateConfigurationTemplateCommandHandler(
+            _templates.Object, _uow.Object,
+            new ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.ConfigurationTemplateExecutorResolver([executor]));
+
+        var result = await sut.Handle(
+            new CreateConfigurationTemplateCommand(
+                "time_off.bad",
+                ConfigurationTemplate.TypeTimeOffPolicy,
+                "Bad",
+                null,
+                new List<string>(),
+                null,
+                Payload("""{"schema_version":1,"leave_types":[]}"""),
+                false,
+                ActorId),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.StatusCode.Should().Be(400);
+        result.Error.Should().Contain("at least one leave type");
+        _templates.Verify(t => t.AddAsync(It.IsAny<ConfigurationTemplate>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

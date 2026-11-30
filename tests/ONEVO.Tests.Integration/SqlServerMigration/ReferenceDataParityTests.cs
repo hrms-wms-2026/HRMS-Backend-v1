@@ -226,6 +226,12 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         "brevo", // 20261123122014_AddBrevoEmailProvider
     ];
 
+    private static readonly string[] ConfigurationTemplateKeysAddedAfterBaseline =
+    [
+        "time_off.lk_standard.v1",             // SystemConfigurationTemplateSeeder (MTG-02)
+        "onboarding.standard_offboarding.v1",  // SystemConfigurationTemplateSeeder (MTG-07)
+    ];
+
     private static bool IsAddedAfterBaseline(string table, JsonObject row, IReadOnlySet<string> postBaselineTemplateIds) =>
         table switch
         {
@@ -234,6 +240,7 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
             "notification_templates" => NotificationTemplateCodesAddedAfterBaseline.Contains((string?)row["code"]),
             "notification_template_versions" => postBaselineTemplateIds.Contains(row["template_id"]?.ToString() ?? string.Empty),
             "platform_providers" => PlatformProviderKeysAddedAfterBaseline.Contains((string?)row["provider_key"]),
+            "configuration_templates" => ConfigurationTemplateKeysAddedAfterBaseline.Contains((string?)row["template_key"]),
             _ => false,
         };
 

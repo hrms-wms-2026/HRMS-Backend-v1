@@ -5,6 +5,28 @@
     "version": "admin-v1"
   },
   "paths": {
+    "/admin/v1/maintenance/legal-entity-office-defaults/backfill": {
+      "post": {
+        "tags": [
+          "AdminLegalEntityOfficeDefaults"
+        ],
+        "parameters": [
+          {
+            "name": "apply",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/admin/v1/tenants/{tenantId}/audit-log": {
       "get": {
         "tags": [
@@ -7324,6 +7346,9 @@
     }
   ],
   "tags": [
+    {
+      "name": "AdminLegalEntityOfficeDefaults"
+    },
     {
       "name": "AdminTenantAuditLog"
     },
