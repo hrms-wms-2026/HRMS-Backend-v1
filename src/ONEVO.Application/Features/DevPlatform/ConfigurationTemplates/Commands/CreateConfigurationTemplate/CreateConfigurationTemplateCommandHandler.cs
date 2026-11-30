@@ -61,7 +61,7 @@ public sealed class CreateConfigurationTemplateCommandHandler
 
         // Typed payloads (time_off_policy, onboarding) are checked with the same validators the
         // tenant screens use, so a template can never hold a rule the app would reject.
-        var payloadErrors = _executors?.Validate(request.TemplateType, request.PayloadJson.GetRawText()) ?? [];
+        var payloadErrors = _executors is null ? [] : await _executors.ValidateAsync(request.TemplateType, request.PayloadJson.GetRawText(), ct);
         if (payloadErrors.Count > 0)
         {
             return Result<ConfigurationTemplateDto>.Failure("payload_json is not valid: " + string.Join(" ", payloadErrors));

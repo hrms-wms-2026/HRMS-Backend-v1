@@ -80,9 +80,9 @@ public sealed class TimeOffPolicyTemplateExecutorTests
     }
 
     [Fact]
-    public void ValidatePayload_Fixture_IsValid()
+    public async Task ValidatePayload_Fixture_IsValid()
     {
-        BuildSut().ValidatePayload(FixturePayload).Should().BeEmpty();
+        (await BuildSut().ValidatePayloadAsync(FixturePayload)).Should().BeEmpty();
     }
 
     [Theory]
@@ -90,30 +90,30 @@ public sealed class TimeOffPolicyTemplateExecutorTests
     [InlineData("""{"schema_version": 1, "leave_types": []}""", "at least one leave type")]
     [InlineData("""{"schema_version": 1, "leave_types": [], "extra": true}""", "not a valid time_off_policy payload")]
     [InlineData("""{"schema_version": 1, "leave_types": "nope"}""", "not a valid time_off_policy payload")]
-    public void ValidatePayload_BadShape_IsRejected(string payload, string expected)
+    public async Task ValidatePayload_BadShape_IsRejected(string payload, string expected)
     {
-        BuildSut().ValidatePayload(payload).Should().Contain(e => e.Contains(expected));
+        (await BuildSut().ValidatePayloadAsync(payload)).Should().Contain(e => e.Contains(expected));
     }
 
     [Fact]
-    public void ValidatePayload_UsesTheLeaveValidators()
+    public async Task ValidatePayload_UsesTheLeaveValidators()
     {
         var bad = FixturePayload
             .Replace("\"#2563EB\"", "\"blue\"")                   // leave type colour rule
             .Replace("\"amount_hours\": 112", "\"amount_hours\": 0"); // policy hours rule
 
-        var errors = BuildSut().ValidatePayload(bad);
+        var errors = (await BuildSut().ValidatePayloadAsync(bad));
 
         errors.Should().Contain(e => e.Contains("TAL") && e.Contains("#RRGGBB"));
         errors.Should().Contain(e => e.Contains("TAL") && e.Contains("Amount Hours"));
     }
 
     [Fact]
-    public void ValidatePayload_DuplicateCodesAndPolicyNames_AreRejected()
+    public async Task ValidatePayload_DuplicateCodesAndPolicyNames_AreRejected()
     {
         var duplicate = FixturePayload.Replace("\"TSL\"", "\"tal\"").Replace("Test Sick - standard", "Test Annual - standard");
 
-        var errors = BuildSut().ValidatePayload(duplicate);
+        var errors = (await BuildSut().ValidatePayloadAsync(duplicate));
 
         errors.Should().Contain(e => e.Contains("code is listed twice"));
         errors.Should().Contain(e => e.Contains("policy name is listed twice"));

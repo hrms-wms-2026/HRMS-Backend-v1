@@ -35,7 +35,10 @@ public sealed class TimeOffPolicyTemplateExecutor : IConfigurationTemplateExecut
 
     public string TemplateType => ConfigurationTemplate.TypeTimeOffPolicy;
 
-    public IReadOnlyList<string> ValidatePayload(string payloadJson)
+    public Task<IReadOnlyList<string>> ValidatePayloadAsync(string payloadJson, CancellationToken ct = default) =>
+        Task.FromResult(Validate(payloadJson));
+
+    private static IReadOnlyList<string> Validate(string payloadJson)
     {
         TimeOffPolicyTemplatePayloadV1 payload;
         try

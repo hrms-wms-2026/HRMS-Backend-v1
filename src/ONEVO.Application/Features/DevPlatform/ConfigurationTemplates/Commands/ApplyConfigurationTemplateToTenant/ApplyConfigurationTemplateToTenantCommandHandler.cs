@@ -76,7 +76,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandler
         var executor = _executors.For(template.TemplateType);
         if (executor is not null)
         {
-            var payloadErrors = executor.ValidatePayload(template.PayloadJson);
+            var payloadErrors = await executor.ValidatePayloadAsync(template.PayloadJson, ct);
             if (payloadErrors.Count > 0)
             {
                 return Result<ApplyConfigurationTemplateResultDto>.Failure(

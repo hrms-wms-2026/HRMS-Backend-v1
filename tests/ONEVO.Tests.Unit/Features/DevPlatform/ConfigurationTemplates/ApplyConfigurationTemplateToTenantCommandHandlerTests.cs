@@ -298,7 +298,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandlerTests
         public int ExecuteCalls { get; private set; }
         public Guid? LastTenantId { get; private set; }
 
-        public IReadOnlyList<string> ValidatePayload(string payloadJson) => Errors;
+        public Task<IReadOnlyList<string>> ValidatePayloadAsync(string payloadJson, CancellationToken ct = default) => Task.FromResult(Errors);
 
         public Task<ConfigurationTemplateExecutionResult> ExecuteAsync(Guid tenantId, string payloadJson, CancellationToken ct)
         {

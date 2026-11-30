@@ -84,7 +84,7 @@ public sealed class UpdateConfigurationTemplateMetadataCommandHandler
                 return Result<ConfigurationTemplateDto>.Failure("payload_json must be a JSON object.");
             }
 
-            var payloadErrors = _executors?.Validate(template.TemplateType, request.PayloadJson.Value.GetRawText()) ?? [];
+            var payloadErrors = _executors is null ? [] : await _executors.ValidateAsync(template.TemplateType, request.PayloadJson.Value.GetRawText(), ct);
             if (payloadErrors.Count > 0)
             {
                 return Result<ConfigurationTemplateDto>.Failure("payload_json is not valid: " + string.Join(" ", payloadErrors));

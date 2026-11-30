@@ -103,6 +103,8 @@ internal static class DeveloperPlatformRegistration
         // Apply executors, one per template type (MTG-02 / MTG-07), resolved by type.
         services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.IConfigurationTemplateExecutor,
             ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.TimeOff.TimeOffPolicyTemplateExecutor>();
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.IConfigurationTemplateExecutor,
+            ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.Checklists.ChecklistTemplatePackExecutor>();
         services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.ConfigurationTemplateExecutorResolver>();
 
         // Tenant cache invalidation

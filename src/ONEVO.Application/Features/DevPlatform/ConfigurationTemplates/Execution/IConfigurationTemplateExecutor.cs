@@ -11,7 +11,7 @@ public interface IConfigurationTemplateExecutor
     string TemplateType { get; }
 
     /// <summary>Checks a payload with the same validators the tenant screens use. Empty = valid.</summary>
-    IReadOnlyList<string> ValidatePayload(string payloadJson);
+    Task<IReadOnlyList<string>> ValidatePayloadAsync(string payloadJson, CancellationToken ct = default);
 
     Task<ConfigurationTemplateExecutionResult> ExecuteAsync(Guid tenantId, string payloadJson, CancellationToken ct);
 }
@@ -35,8 +35,8 @@ public sealed class ConfigurationTemplateExecutorResolver
 
     /// <summary>Payload errors for a template of <paramref name="templateType"/>; empty when the type
     /// has no executor (free JSON) or the payload is valid.</summary>
-    public IReadOnlyList<string> Validate(string templateType, string payloadJson) =>
-        For(templateType)?.ValidatePayload(payloadJson) ?? [];
+    public async Task<IReadOnlyList<string>> ValidateAsync(string templateType, string payloadJson, CancellationToken ct = default) =>
+        For(templateType) is { } executor ? await executor.ValidatePayloadAsync(payloadJson, ct) : [];
 }
 
 /// <summary>A template could not be applied for a reason other than "already exists". The apply is
