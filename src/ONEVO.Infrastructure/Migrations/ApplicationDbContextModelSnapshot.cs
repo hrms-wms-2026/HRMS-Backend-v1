@@ -7285,9 +7285,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inbox_decision_journal");
 
-                    b.HasIndex("ActorEmployeeId")
-                        .HasDatabaseName("ix_inbox_decision_journal_actor_employee_id");
-
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_inbox_decision_journal_created_by_id");
 
@@ -20662,13 +20659,6 @@ namespace ONEVO.Infrastructure.Migrations
 
             modelBuilder.Entity("ONEVO.Domain.Features.Inbox.Entities.InboxDecisionJournalEntry", b =>
                 {
-                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
-                        .WithMany()
-                        .HasForeignKey("ActorEmployeeId")
-                        .OnDelete(DeleteBehavior.ClientNoAction)
-                        .IsRequired()
-                        .HasConstraintName("fk_inbox_decision_journal_employees_actor_employee_id");
-
                     b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedById")
