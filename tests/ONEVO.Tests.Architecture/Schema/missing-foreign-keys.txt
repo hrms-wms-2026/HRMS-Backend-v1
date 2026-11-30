@@ -17,6 +17,7 @@ conversations.subject_id | polymorphic | the type column next to it names the ta
 employees.nationality_id | external | no nationalities table exists; the API stores the client-supplied id unchecked (task 39b results)
 entity_assets.owner_id | polymorphic | the type column next to it names the table, so no foreign key is possible
 feature_access_grants.grantee_id | polymorphic | the type column next to it names the table, so no foreign key is possible
+inbox_decision_journal.actor_employee_id | audit | InboxEscalationRecorder writes Guid.Empty as the actor of SLA-sweep escalations
 inbox_decision_journal.item_id | polymorphic | an inbox item of any source (leave request, correction, approval and so on); the source and kind columns name it, so no single parent (task 39e)
 inbox_item_assignees.employee_id | reference | employees.id; tables created by task 37a (development) before the task 39 ratchet; key still to add, follow-up after the 2026-11-26 merge (a data check and the inbox fixtures first)
 inbox_items.decided_by_employee_id | reference | employees.id; tables created by task 37a (development) before the task 39 ratchet; key still to add, follow-up after the 2026-11-26 merge (a data check and the inbox fixtures first)
