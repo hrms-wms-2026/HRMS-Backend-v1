@@ -26,6 +26,8 @@ public static class RlsTableRegistry
             // 20261120141304_AddInboxItems (task 37)
             ["inbox_items"] = RlsPredicate.Tenant,
             ["inbox_item_assignees"] = RlsPredicate.Tenant,
+            // AddLeaveBlackoutPeriods (MTG-12)
+            ["leave_blackout_periods"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>
