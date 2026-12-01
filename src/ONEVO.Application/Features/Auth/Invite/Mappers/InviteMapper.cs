@@ -28,8 +28,6 @@ internal static class InviteMapper
         var (first, last) = SplitName(inv.InvitedFullName);
 
         return new InvitationDetailDto(
-            InvitationId: inv.Id,
-            TenantId: inv.TenantId,
             TenantName: tenant.Name,
             InvitedEmail: inv.InvitedEmail,
             FirstName: first,
@@ -41,7 +39,8 @@ internal static class InviteMapper
             GoogleSignInEnabled: googleOk,
             AllowGoogleEmailMismatch: allowMismatch,
             AllowedEmailDomains: domains,
-            RequiresPassword: requiresPassword);
+            RequiresPassword: requiresPassword,
+            Purpose: inv.Purpose);
     }
 
     private static string ComputeStatus(InvitationToken inv, DateTimeOffset now)

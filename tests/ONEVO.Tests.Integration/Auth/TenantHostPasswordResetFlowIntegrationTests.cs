@@ -35,7 +35,7 @@ namespace ONEVO.Tests.Integration.Auth;
 
 /// <summary>
 /// End-to-end proof of the tenant-host password reset flow (forgot-password -> outbox -> raw token
-/// -> reset-password) against a real PostgreSQL server under the restricted onevo_app role (NOBYPASSRLS,
+/// -> reset-password) against a real PostgreSQL server under the restricted crownus_app role (NOBYPASSRLS,
 /// real TenantRlsInterceptor) - mirrors BaseForgotPasswordRlsIntegrationTests' technique of invoking
 /// handlers directly against a production-like DI container rather than mocks. No prior test in this
 /// suite exercised ResetPasswordCommandHandler against a real database at all. Requires Docker.
@@ -59,7 +59,7 @@ public sealed class TenantHostPasswordResetFlowIntegrationTests : IAsyncLifetime
         _environmentScope = new IntegrationTestEnvironmentScope(_adminConnectionString);
         _appConnectionString = _environmentScope.DefaultConnectionString;
 
-        await GrantOnevoAppTablePrivilegesAsync();
+        await GrantCrownusAppTablePrivilegesAsync();
     }
 
     public async Task DisposeAsync()
@@ -226,6 +226,15 @@ public sealed class TenantHostPasswordResetFlowIntegrationTests : IAsyncLifetime
         services.AddSingleton<ISecureTokenGenerator, SecureTokenGenerator>();
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<IPermissionVersionService, PermissionVersionService>();
+        // Same registration as production (task 03 session ticket cache), so the reset flow
+        // also exercises the real cache eviction.
+        services.AddMemoryCache();
+        services.Configure<ONEVO.Infrastructure.Identity.Sessions.SessionTicketCacheOptions>(_ => { });
+        services.AddSingleton<ONEVO.Infrastructure.Identity.Sessions.SessionTicketCache>();
+        services.AddSingleton<ONEVO.Infrastructure.Identity.Sessions.ISessionTicketStoreCache>(
+            sp => sp.GetRequiredService<ONEVO.Infrastructure.Identity.Sessions.SessionTicketCache>());
+        services.AddSingleton<ISessionTicketCache>(
+            sp => sp.GetRequiredService<ONEVO.Infrastructure.Identity.Sessions.SessionTicketCache>());
         services.AddSingleton<ILogger<BaseForgotPasswordCommandHandler>>(
             NullLogger<BaseForgotPasswordCommandHandler>.Instance);
 
@@ -279,7 +288,7 @@ public sealed class TenantHostPasswordResetFlowIntegrationTests : IAsyncLifetime
             new TenantContextAccessor());
     }
 
-    private async Task GrantOnevoAppTablePrivilegesAsync()
+    private async Task GrantCrownusAppTablePrivilegesAsync()
     {
         await using var connection = TestDb.CreateConnection(_adminConnectionString);
         await connection.OpenAsync();

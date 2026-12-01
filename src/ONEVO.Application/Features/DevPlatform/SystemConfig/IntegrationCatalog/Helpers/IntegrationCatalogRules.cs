@@ -10,6 +10,7 @@ public static class IntegrationCatalogRules
         "slack",
         "resend",
         "sendgrid",
+        "brevo",
         "cloudflare",
         "r2",
         "stripe",
@@ -50,7 +51,7 @@ public static class IntegrationCatalogRules
 
         if (string.IsNullOrWhiteSpace(provider))
         {
-            return "onevoAppProvider is required.";
+            return "crownusAppProvider is required.";
         }
 
         if (IsForbidden(provider))

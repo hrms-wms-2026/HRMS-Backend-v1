@@ -56,7 +56,7 @@ public sealed class LegalEntitiesIntegrationTestsFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var connectionString = Environment.GetEnvironmentVariable("ONEVO_TEST_DB");
+        var connectionString = Environment.GetEnvironmentVariable("CROWNUS_TEST_DB");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             connectionString = await SharedSqlServerTemplate.CreateDatabaseAsync();
@@ -77,11 +77,11 @@ public sealed class LegalEntitiesIntegrationTestsFixture : IAsyncLifetime
         await WaitForSeedersAsync();
         await GrantCoreHrStorageAllowanceAsync();
 
-        var loginResponse = await SendAsync(HttpMethod.Post, AdminHost, "/admin/v1/auth/login",
-            new { email = "test_admin@onevo.dev", password = "test_password_123" });
-        var adminCookies = ParseSetCookies(loginResponse);
-        _adminCsrfToken = adminCookies["admin_csrf"];
-        _adminCookie = $"admin_session={adminCookies["admin_session"]}";
+        // F-02: sign-in completes mandatory MFA enrollment; no gate bypass.
+        var adminSession = await PlatformAdminTestSignIn.SignInAsync(
+            _client, "test_admin@onevo.dev", "test_password_123", AdminHost);
+        _adminCsrfToken = adminSession.CsrfToken;
+        _adminCookie = adminSession.SessionCookie;
 
         TenantA = await ProvisionAndLoginOwnerAsync("legal-ent-a", "Legal Ent A Co", "owner-a@legal-ent.test");
         TenantB = await ProvisionAndLoginOwnerAsync("legal-ent-b", "Legal Ent B Co", "owner-b@legal-ent.test");
@@ -186,8 +186,8 @@ public sealed class LegalEntitiesIntegrationTestsFixture : IAsyncLifetime
         exchangeResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var cookies = ParseSetCookies(exchangeResponse);
 
-        var sessionCookie = $"onevo_session={cookies["onevo_session"]}; onevo_csrf={cookies["onevo_csrf"]}";
-        var csrfHeader = Uri.UnescapeDataString(cookies["onevo_csrf"]);
+        var sessionCookie = $"crownus_session={cookies["crownus_session"]}; crownus_csrf={cookies["crownus_csrf"]}";
+        var csrfHeader = Uri.UnescapeDataString(cookies["crownus_csrf"]);
 
         return new TenantSession(host, sessionCookie, csrfHeader);
     }
@@ -302,8 +302,8 @@ public sealed class LegalEntitiesIntegrationTestsFixture : IAsyncLifetime
         exchangeResponse.StatusCode.Should().Be(HttpStatusCode.OK, exchangeJson.ToString());
         var cookies = ParseSetCookies(exchangeResponse);
 
-        var sessionCookie = $"onevo_session={cookies["onevo_session"]}; onevo_csrf={cookies["onevo_csrf"]}";
-        var csrfHeader = Uri.UnescapeDataString(cookies["onevo_csrf"]);
+        var sessionCookie = $"crownus_session={cookies["crownus_session"]}; crownus_csrf={cookies["crownus_csrf"]}";
+        var csrfHeader = Uri.UnescapeDataString(cookies["crownus_csrf"]);
         return new TenantSession(host, sessionCookie, csrfHeader);
     }
 
@@ -498,7 +498,7 @@ public sealed class LegalEntitiesIntegrationTestsFixture : IAsyncLifetime
 /// have real data to work against without any direct DB seeding of this
 /// feature's own rows.
 ///
-/// Database resolution mirrors TenantProvisioningE2ETests: set ONEVO_TEST_DB
+/// Database resolution mirrors TenantProvisioningE2ETests: set CROWNUS_TEST_DB
 /// to run against a local PostgreSQL server with no Docker; otherwise a
 /// Testcontainers instance is started.
 /// </summary>
@@ -1024,7 +1024,8 @@ public sealed class LegalEntitiesIntegrationTests : IClassFixture<LegalEntitiesI
     public async Task LinkLogo_ValidPendingImage_ReturnsFileId()
     {
         var company = await _fixture.CreateCompanyAsync(_fixture.TenantA, "Logo Upload Co", "LOGOU1", "REG-LOGOU1");
-        var bytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }; // PNG magic bytes + padding
+        // Task 23: uploads are re-encoded, so the logo must be a real, decodable PNG.
+        var bytes = TestImages.Encode(SkiaSharp.SKEncodedImageFormat.Png, 16, 16);
         var fileId = await UploadPendingFileAsync(bytes, "image/png", "logo.png", "company_logo");
 
         var response = await _fixture.SendAsync(HttpMethod.Put, _fixture.TenantA.Host,
@@ -1090,7 +1091,7 @@ public sealed class LegalEntitiesIntegrationTests : IClassFixture<LegalEntitiesI
     {
         var company = await _fixture.CreateCompanyAsync(_fixture.TenantA, "Logo RoundTrip Co", "LOGOU5", "REG-LOGOU5");
 
-        var bytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        var bytes = TestImages.Encode(SkiaSharp.SKEncodedImageFormat.Png, 16, 16);
         var fileId = await UploadPendingFileAsync(bytes, "image/png", "logo.png", "company_logo");
         var linkResponse = await _fixture.SendAsync(HttpMethod.Put, _fixture.TenantA.Host,
             $"/api/v1/org/legal-entities/{company.Id}/logo", new { fileId },
@@ -1102,8 +1103,12 @@ public sealed class LegalEntitiesIntegrationTests : IClassFixture<LegalEntitiesI
 
         getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         getResponse.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
+        // Task 23: the stored logo is a re-encoded copy - same format and size, not the same bytes.
         var returnedBytes = await getResponse.Content.ReadAsByteArrayAsync();
-        returnedBytes.Should().BeEquivalentTo(bytes);
+        using var codec = SkiaSharp.SKCodec.Create(SkiaSharp.SKData.CreateCopy(returnedBytes));
+        codec.Should().NotBeNull();
+        codec!.EncodedFormat.Should().Be(SkiaSharp.SKEncodedImageFormat.Png);
+        codec.Info.Width.Should().Be(16);
     }
 
     [Fact]
@@ -1112,7 +1117,7 @@ public sealed class LegalEntitiesIntegrationTests : IClassFixture<LegalEntitiesI
         var company = await _fixture.CreateCompanyAsync(_fixture.TenantA, "Logo RemoveThenGet Co", "LOGOU6", "REG-LOGOU6");
 
         var fileId = await UploadPendingFileAsync(
-            new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A },
+            TestImages.Encode(SkiaSharp.SKEncodedImageFormat.Png, 16, 16),
             "image/png", "logo.png", "company_logo");
         await _fixture.SendAsync(HttpMethod.Put, _fixture.TenantA.Host,
             $"/api/v1/org/legal-entities/{company.Id}/logo", new { fileId },

@@ -21,7 +21,7 @@ public sealed class WorkAreaChangeRequestsIntegrationTestsFixture : IAsyncLifeti
 
     public async Task InitializeAsync()
     {
-        var configured = Environment.GetEnvironmentVariable("ONEVO_TEST_DB");
+        var configured = Environment.GetEnvironmentVariable("CROWNUS_TEST_DB");
         if (!string.IsNullOrWhiteSpace(configured))
         {
             ConnectionString = configured;
@@ -85,7 +85,7 @@ public sealed class WorkAreaChangeRequestsIntegrationTestsFixture : IAsyncLifeti
     public SqlConnection OpenAppRoleConnection()
         => new(new SqlConnectionStringBuilder(ConnectionString)
         {
-            UserID = "onevo_app",
+            UserID = "crownus_app",
             Password = PrivilegedRoleTestBootstrap.AppRolePassword
         }.ConnectionString);
 
@@ -103,7 +103,7 @@ public sealed class WorkAreaChangeRequestsIntegrationTestsFixture : IAsyncLifeti
 /// <summary>
 /// Focused PostgreSQL coverage for the Work Area persistence contract. The tests intentionally use
 /// an administrator connection only to migrate and seed synthetic rows, then use the restricted
-/// onevo_app role for every RLS assertion. No superuser-only query is treated as proof of tenant
+/// crownus_app role for every RLS assertion. No superuser-only query is treated as proof of tenant
 /// isolation.
 /// </summary>
 public sealed class WorkAreaChangeRequestsIntegrationTests : IClassFixture<WorkAreaChangeRequestsIntegrationTestsFixture>
@@ -140,7 +140,9 @@ public sealed class WorkAreaChangeRequestsIntegrationTests : IClassFixture<WorkA
             WHERE parent_object_id = OBJECT_ID('work_area_change_requests')
               AND delete_referential_action = 0;
             """);
-        restrictiveForeignKeys.Should().HaveCount(5);
+        // Five from the feature, plus the tenant key every tenant_id column has since task 39d.
+        restrictiveForeignKeys.Should().HaveCount(6);
+        restrictiveForeignKeys.Should().Contain("fk_work_area_change_requests_tenants_tenant_id");
 
         var indexes = await QueryStringsAsync(connection, """
             SELECT name FROM sys.indexes

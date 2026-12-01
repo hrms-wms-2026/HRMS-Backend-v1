@@ -1,9 +1,9 @@
 using MediatR;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Common.Exceptions;
-using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.Models;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
@@ -32,7 +32,7 @@ public sealed class LocationChangeRequestWorkflow(
     IEmployeeAuthorityResolver authority,
     IUnitOfWork unitOfWork)
 {
-    private const string ApprovalPermission = "attendance:approve";
+    private const string ApprovalPermission = PermissionCatalog.Attendance.Approve;
 
     public async Task<Result<LocationChangeRequestResponse>> CreateAsync(
         CreateLocationChangeRequestCommand command, CancellationToken ct)

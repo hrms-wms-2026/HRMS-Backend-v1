@@ -79,7 +79,7 @@ public sealed class MeetingSchemaIntegrationTests
 
         await using var connection = TestDb.CreateConnection(a.ConnectionString);
         await connection.OpenAsync();
-        await RunAsync(connection, "EXECUTE AS USER = 'onevo_app'");
+        await RunAsync(connection, "EXECUTE AS USER = 'crownus_app'");
         try
         {
             await RunAsync(connection, "EXEC sp_set_session_context N'app.tenant_context_mode', N'tenant'");
@@ -184,7 +184,7 @@ public sealed class MeetingSchemaIntegrationTests
 
         await using var connection = TestDb.CreateConnection(h.ConnectionString);
         await connection.OpenAsync();
-        await RunAsync(connection, "EXECUTE AS USER = 'onevo_app'");
+        await RunAsync(connection, "EXECUTE AS USER = 'crownus_app'");
         try
         {
             await UseTenantAsync(connection, h.TenantId);
@@ -214,7 +214,7 @@ public sealed class MeetingSchemaIntegrationTests
             category_id, status_id, priority, completed_hours, progress_percent, created_at, created_by_id, is_deleted)
         VALUES ('{taskId}', '{h.TenantId}', 'meeting', 'module', '{at.ProjectId}', '{at.ObjectiveId}',
             'M-{taskId:N}', 'Standup', '{h.CategoryIdFor(at.ProjectId)}', '{at.StatusId}', 'medium', 0, 0, SYSDATETIMEOFFSET(),
-            '{at.OrganizerEmployeeId}', 0)
+            '{h.UserIdOf(at.OrganizerEmployeeId)}', 0)
         """;
 
     private static async Task<object?> ScalarAsync(MyTeamDb h, string sql)

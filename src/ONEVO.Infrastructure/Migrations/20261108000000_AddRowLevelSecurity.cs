@@ -19,8 +19,8 @@ namespace ONEVO.Infrastructure.Migrations
                 migrationBuilder.Sql(statement);
             }
 
-            // Not the whole registry: a table added by a later migration does not exist yet here, and gets its policy there.
-            foreach (var (table, predicate) in RlsTableRegistry.BaselineTables)
+            // Baseline only: later tables do not exist yet here and get their policy in their own migration.
+            foreach (var (table, predicate) in RlsTableRegistry.Baseline)
             {
                 migrationBuilder.Sql(RlsSql.CreatePolicy(table, predicate));
             }

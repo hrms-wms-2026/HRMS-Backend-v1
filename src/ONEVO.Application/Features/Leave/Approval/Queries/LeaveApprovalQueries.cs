@@ -1,4 +1,5 @@
 using MediatR;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
@@ -139,7 +140,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
         var canDecide = employee is not null
             && state.ApprovalMode is not null
             && state.Request.Status is not (LeaveRequestStatuses.Approved or LeaveRequestStatuses.Rejected or LeaveRequestStatuses.Cancelled)
-            && _currentUser.HasPermission("leave:approve")
+            && _currentUser.HasPermission(PermissionCatalog.Leave.Approve)
             && LeaveApprovalModeEvaluator.IsActionable(
                 state.ApprovalMode,
                 state.Approvers.Select(x => new ApprovalModeRow(x.ApproverEmployeeId, x.SequenceOrder, x.Status)).ToList(),
@@ -159,7 +160,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
                 state.Entitlement.UsedHours, state.Entitlement.PendingHours);
 
         var canChangeDecision = employee is not null
-            && _currentUser.HasPermission("leave:approve")
+            && _currentUser.HasPermission(PermissionCatalog.Leave.Approve)
             && LeaveDecisionChangeRules.CanChange(state, employee.Id, _clock.UtcNow);
 
         var approverIds = state.Approvers.Select(a => a.ApproverEmployeeId).Distinct().ToList();
@@ -190,55 +191,5 @@ public sealed class GetLeaveApprovalDetailQueryHandler
             remaining,
             canDecide,
             canChangeDecision));
-    }
-}
-
-public sealed record ListLeaveApprovalHistoryQuery(DateOnly? FromDate, DateOnly? ToDate)
-    : IRequest<Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>>;
-
-public sealed class ListLeaveApprovalHistoryQueryHandler
-    : IRequestHandler<ListLeaveApprovalHistoryQuery, Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>>
-{
-    public const int Limit = 100;
-
-    private readonly ICurrentUser _currentUser;
-    private readonly IEmployeeRepository _employees;
-    private readonly ILeaveApprovalRepository _repository;
-
-    public ListLeaveApprovalHistoryQueryHandler(
-        ICurrentUser currentUser, IEmployeeRepository employees, ILeaveApprovalRepository repository)
-    {
-        _currentUser = currentUser;
-        _employees = employees;
-        _repository = repository;
-    }
-
-    public async Task<Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>> Handle(
-        ListLeaveApprovalHistoryQuery query, CancellationToken ct)
-    {
-        if (!_currentUser.IsAuthenticated)
-            return Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>.Forbidden(LeaveApprovalMessages.AuthRequired);
-        if (_currentUser.TenantId == Guid.Empty)
-            return Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>.Forbidden(LeaveApprovalMessages.TenantMissing);
-
-        var employee = await _employees.GetByUserIdAsync(_currentUser.TenantId, _currentUser.UserId, ct);
-        if (employee is null)
-            return Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>.NotFound(LeaveApprovalMessages.NoEmployee);
-
-        var rows = await _repository.ListApprovalHistoryAsync(
-            _currentUser.TenantId, employee.Id, query.FromDate, query.ToDate, Limit, ct);
-        return Result<IReadOnlyList<LeaveApprovalHistoryItemResponse>>.Success(rows.Select(row =>
-            new LeaveApprovalHistoryItemResponse(
-                row.Request.Id,
-                row.Request.EmployeeId,
-                row.EmployeeName,
-                row.LeaveTypeName,
-                row.Request.StartAt,
-                row.Request.EndAt,
-                row.Request.TotalHours,
-                row.MyAction,
-                row.ActedAt,
-                row.MyComment,
-                row.Request.Status)).ToList());
     }
 }
