@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Compliance.Helpers;
@@ -81,7 +82,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
     private const string DapiSlug = "dapi";
     private const string DapiTenantName = "Dapi Test";
     private const string SmokeUserPassword = "Password123!";
-    private const string FullAccessPermissionCode = "*";
+    private const string FullAccessPermissionCode = PermissionCatalog.SuperAdmin;
 
     private const string AcmeOwnerEmail = "siyasiyamala932@gmail.com";
     private const string AcmeHrManagerEmail = "paramanathanmuthaiya@gmail.com";
@@ -117,13 +118,13 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
 
     private static readonly IReadOnlyList<string> HrManagerPermissionCodes =
     [
-        "org:read", "org:manage", "employees:write", "roles:read",
-        "calendar:read", "leave:read", "leave:manage", "leave:approve"
+        PermissionCatalog.Org.Read, PermissionCatalog.Org.Manage, PermissionCatalog.Employees.Write, PermissionCatalog.Checklists.Manage, PermissionCatalog.Roles.Read,
+        PermissionCatalog.Calendar.Read, PermissionCatalog.Leave.Read, PermissionCatalog.Leave.Manage, PermissionCatalog.Leave.Approve
     ];
 
     private static readonly IReadOnlyList<string> WorkManagerPermissionCodes =
     [
-        "org:read", "projects:create"
+        PermissionCatalog.Org.Read, PermissionCatalog.Projects.Create
     ];
 
     private readonly IServiceProvider _services;
@@ -827,7 +828,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
                 BillingCurrency = "USD",
                 IncludedSeats = includedSeats,
                 OverageAllowed = DevSmokeOverageAllowed,
-                CreatedById = userId,
+                CreatedById = null, // a platform_users id when set; the seeder has no platform admin (task 39c)
                 CreatedAt = now
             };
             db.TenantSubscriptions.Add(subscription);
@@ -960,7 +961,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
                 DisplayName = "GitHub",
                 Description = "Connect GitHub accounts for work management activity.",
                 ConnectionScope = "both",
-                OnevoAppProvider = GitHubProvider,
+                CrownusAppProvider = GitHubProvider,
                 IsActive = true,
                 CreatedById = platformUserId,
                 CreatedAt = now
@@ -971,7 +972,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         entry.DisplayName = "GitHub";
         entry.Description = "Connect GitHub accounts for work management activity.";
         entry.ConnectionScope = "both";
-        entry.OnevoAppProvider = GitHubProvider;
+        entry.CrownusAppProvider = GitHubProvider;
         entry.IsActive = true;
     }
 
@@ -1047,7 +1048,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
                 Id = Guid.NewGuid(),
                 DocumentType = "terms",
                 Version = "1.0",
-                Title = "ONEVO Terms & Conditions (Bootstrap Dev)",
+                Title = "Crownus Terms & Conditions (Bootstrap Dev)",
                 IsRequired = true,
                 BlockScope = "dashboard",
                 Status = "published",
@@ -1071,7 +1072,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
                 Id = Guid.NewGuid(),
                 DocumentType = "privacy_notice",
                 Version = "1.0",
-                Title = "ONEVO Privacy Notice (Bootstrap Dev)",
+                Title = "Crownus Privacy Notice (Bootstrap Dev)",
                 IsRequired = true,
                 BlockScope = "dashboard",
                 Status = "published",

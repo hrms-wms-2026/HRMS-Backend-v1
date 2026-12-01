@@ -37,7 +37,8 @@ public sealed class IntegrationTestEnvironmentScope : IDisposable, IAsyncDisposa
         "AwsRekognition__Region",
         "AwsRekognition__LivenessRoleArn",
         "Kestrel__Certificates__Default__Path",
-        "Kestrel__Certificates__Default__KeyPath"
+        "Kestrel__Certificates__Default__KeyPath",
+        "RateLimiting__Enabled"
     };
 
     private readonly Dictionary<string, string?> _previousValues = new(StringComparer.Ordinal);
@@ -50,9 +51,9 @@ public sealed class IntegrationTestEnvironmentScope : IDisposable, IAsyncDisposa
     public IntegrationTestEnvironmentScope(string adminConnectionString)
     {
         DefaultConnectionString = BuildConnectionString(
-            adminConnectionString, "onevo_app", PrivilegedRoleTestBootstrap.AppRolePassword);
+            adminConnectionString, "crownus_app", PrivilegedRoleTestBootstrap.AppRolePassword);
         MigrationConnectionString = BuildConnectionString(
-            adminConnectionString, "onevo_migrator", PrivilegedRoleTestBootstrap.MigratorRolePassword);
+            adminConnectionString, "crownus_migrator", PrivilegedRoleTestBootstrap.MigratorRolePassword);
 
         foreach (var key in ManagedKeys)
         {
@@ -64,8 +65,8 @@ public sealed class IntegrationTestEnvironmentScope : IDisposable, IAsyncDisposa
         Set("ConnectionStrings__MigrationConnection", MigrationConnectionString);
         Set("Encryption__MasterKey", "integration-test-env-scope-master-key-32-chars!!");
         Set("Jwt__Secret", "integration-test-env-scope-jwt-secret-32-chars!!");
-        Set("Jwt__TenantIssuer", "onevo-api");
-        Set("Jwt__TenantAudience", "onevo-api");
+        Set("Jwt__TenantIssuer", "crownus-api");
+        Set("Jwt__TenantAudience", "crownus-api");
         Set("DevAdmin__Email", "test_admin@onevo.dev");
         Set("DevAdmin__Password", "test_password_123");
         Set("PlatformBootstrap__SuperAdminEmail", "test_admin@onevo.dev");
@@ -79,12 +80,18 @@ public sealed class IntegrationTestEnvironmentScope : IDisposable, IAsyncDisposa
         // serve real HTTPS traffic - WebApplicationFactory hosts run in-process against
         // TestServer - but Program.cs's DevCertificateBootstrapper still runs eagerly whenever a
         // test overrides the ASP.NET Core environment name back to "Development" (e.g.
-        // ApiBootTests.SwaggerEndpoint_ReturnsOk_InDevelopment, to exercise the Development-only
-        // Swagger gate). Without this, that bootstrapper tries to shell out to mkcert to generate
+        // ApiBootTests.SwaggerAndOpenApiPaths_ServeNothing, which checks Development too). Without
+        // this, that bootstrapper tries to shell out to mkcert to generate
         // the developer's local cert, which isn't installed in CI. An empty path makes it a no-op
         // (see DevCertificateBootstrapper.EnsureCertificateExists's blank-path early return).
         Set("Kestrel__Certificates__Default__Path", string.Empty);
         Set("Kestrel__Certificates__Default__KeyPath", string.Empty);
+
+        // The API rate limiter (per user, per tenant, per IP) is covered by ApiRateLimitingTests. Here one
+        // signed-in test user sends requests far faster than a person, so its token bucket can run dry and
+        // a test fails with 429 depending on how fast the run is. The login limiter and the tray
+        // activation-code limit are separate and stay on.
+        Set("RateLimiting__Enabled", "false");
     }
 
     private static string BuildConnectionString(string adminConnectionString, string username, string password)

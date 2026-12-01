@@ -58,6 +58,7 @@
 | `2026-09-30-employee-work-activity-tasks-backend.md` (Plan 4A, 4 tasks) | `next/` | pending (not started). Work & Activity task cards: `work-activity/needs-attention`, `recent-tasks`, `delivery-trend`. Requires Plan 3A |
 | `2026-09-30-employee-work-activity-monitoring-backend.md` (Plan 4B, 6 tasks) | `next/` | pending (not started). Work & Activity agent cards: `work-activity/activity-by-hour`, `app-usage`, `work-pattern`; classifier focus-block count; `overview/activity` includes today. Requires Plan 3B |
 | `2026-09-30-employee-overview-signals-backend/` (part-1 expected working days, 4 tasks; part-2 signals endpoint, 3 tasks) | `next/` | pending — spec `specs/next/2026-09-30-employee-overview-signals-and-period-correctness-design.md` |
+| `2026-11-09-crownus-vm-deployment.md` (team-test deployment on vm-tic-incubato; Phases A-D) | `next/` | in progress. Phase A (2 code PRs) and Phase B (release package) done; on the server, the database, IIS, add-ons, API and both sites are set up; blocked on Azure ports 80/443 before HTTPS (Task 10). |
 
 See `finished/SUMMARY.md` for the full file-by-file list, grouped by date folder, of all files in that folder (kept short here to avoid duplicating the same list twice).
 
@@ -112,6 +113,7 @@ See `finished/SUMMARY.md` for the full file-by-file list, grouped by date folder
 | Attendance List Pagination Implementation Plan | `finished/2026-08-25/2026-08-25-attendance-list-pagination.md` | finished |  |
 | Tray App Employee Access Toggle (Phase A) Implementation Plan | `next/2026-08-25-tray-app-employee-access-toggle-backend.md` | pending | backend endpoint POST /employees/{id}/tray-app-access was never built (only this plan was committed) |
 | SQL Server Migration Implementation Plan | `next/2026-11-07-sqlserver-migration/` | pending | PostgreSQL to SQL Server, including RLS |
+| Single-Host Tenancy Test Mode Implementation Plan | `next/2026-11-19-single-host-tenancy-test-mode.md` | pending | Tenancy:Mode=SingleHost, tenant from X-Crownus-Tenant header, optional SPA hosting; backend tasks done on feature/single-host-tenancy |
 | Work Area Change Request Backend Part 1 — Final Hardening Implementation Plan | `finished/2026-08-25/2026-08-25-work-area-hardening-part1-final.md` | finished |  |
 | Calendar Invites, RSVP, and Conflict Detection — Backend Implementation Plan | `finished/2026-08-31/2026-08-31-calendar-invites-rsvp-conflicts-backend.md` | finished |  |
 | Calendar Recurrence Engine Implementation Plan | `finished/2026-08-31/2026-08-31-calendar-recurrence-engine.md` | finished |  |

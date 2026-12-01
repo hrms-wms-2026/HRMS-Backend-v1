@@ -20,6 +20,9 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         ["ix_attendance_records_tenant_employee_date"] = "ix_attendance_records_tenant_id_employee_id_date",
         ["ix_break_records_tenant_employee_start"] = "ix_break_records_tenant_id_employee_id_break_start",
         ["ix_presence_sessions_tenant_employee_date"] = "ix_presence_sessions_tenant_id_employee_id_date",
+        // Replaced on purpose, not renamed: 20261119120000_SingleReactionPerCommentEmployee allows one
+        // reaction per employee per comment, so the unique index drops the emoji column.
+        ["ix_task_comment_reactions_comment_id_employee_id_emoji"] = "ix_task_comment_reactions_comment_id_employee_id",
     };
 
     // Primary keys are compared by table, as EF names some differently. "t" is a deferred trigger:
@@ -67,8 +70,31 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
     private static readonly string[] AddedColumns =
         ["xmin", "code_lower", "email_lower", "MigrationId", "ProductVersion"];
 
-    // Tables a migration created after the move from PostgreSQL: not in the PostgreSQL report, by design.
-    private static readonly string[] AddedTables = ["meeting_delegates"];
+    // Tables created by migrations after the SQL Server baseline. They are not on PostgreSQL by design.
+    // Add a table here in the same change as the migration that creates it.
+    private static readonly string[] TablesAddedAfterBaseline =
+    [
+        // 20261112072239_AddPlatformSupport
+        "platform_announcements", "support_tickets", "support_ticket_comments", "support_ticket_attachments",
+        // 20261113045306_AddPlatformAuditLogs
+        "platform_audit_logs",
+        // 20261119155238_AddPermissionLifecycle
+        "permission_changes",
+        // 20261120033318_AddRateLimitSettings
+        "rate_limit_settings", "rate_limit_setting_changes",
+        // 20261120141304_AddInboxItems (task 37a)
+        "inbox_items", "inbox_item_assignees",
+        // 20261110091829_AddMeetingDelegates
+        "meeting_delegates",
+    ];
+
+    // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
+    // Add a column here in the same change as the migration that creates it.
+    private static readonly string[] ColumnsAddedAfterBaseline =
+    [
+        // 20261119155238_AddPermissionLifecycle
+        "permissions.retired_at",
+    ];
 
     [Fact]
     public async Task EveryPostgresColumn_ExistsOnSqlServer_AndNothingExtra()
@@ -88,7 +114,9 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
 
         Assert.Empty(expected.Except(actual).Except(DroppedColumns));
         Assert.Empty(actual.Except(expected)
-            .Where(c => !AddedColumns.Contains(c.Split('.')[1]) && !AddedTables.Contains(c.Split('.')[0])));
+            .Where(c => !AddedColumns.Contains(c.Split('.')[1]))
+            .Where(c => !TablesAddedAfterBaseline.Contains(c.Split('.')[0]))
+            .Where(c => !ColumnsAddedAfterBaseline.Contains(c)));
     }
 
     /// <summary>
@@ -213,7 +241,7 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
     private static string ReportPath()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        // A git worktree has a .git file, a clone a .git folder.
+        // A git worktree has a .git file instead of a .git directory.
         while (directory is not null && !Path.Exists(Path.Combine(directory.FullName, ".git")))
         {
             directory = directory.Parent;

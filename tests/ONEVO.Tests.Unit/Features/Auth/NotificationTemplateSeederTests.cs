@@ -90,7 +90,7 @@ public sealed class NotificationTemplateSeederTests : IDisposable
         Assert.Contains("planner_block_planned_for_you", codes);
         Assert.Contains("planner_block_moved_for_you", codes);
         Assert.Contains("planner_block_removed_for_you", codes);
-        Assert.Equal(62, codes.Count);
+        Assert.Equal(64, codes.Count);
         var expectedCodes = new[]
         {
             "planner_block_planned_for_you",
@@ -154,7 +154,9 @@ public sealed class NotificationTemplateSeederTests : IDisposable
             "calendar_exception_raised_for_you",
             "calendar_exception_escalated",
             "work_monitor_alert_escalated",
-            "leave_request_decision_undone"
+            "leave_request_decision_undone",
+            "support_ticket_replied",
+            "support_ticket_status_changed"
         };
 
         Assert.Equal(

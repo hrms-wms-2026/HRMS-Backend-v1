@@ -25,7 +25,7 @@ namespace ONEVO.Tests.Integration.CoreHr.EmployeeProfile;
 /// </summary>
 public sealed class EmployeeProfileTablesRlsTests : IAsyncLifetime
 {
-    private const string RestrictedRoleName = "onevo_app";
+    private const string RestrictedRoleName = "crownus_app";
     private const string RestrictedRolePassword = PrivilegedRoleTestBootstrap.AppRolePassword;
 
 
@@ -54,6 +54,7 @@ public sealed class EmployeeProfileTablesRlsTests : IAsyncLifetime
         db.Employees.Add(employeeA);
         db.Employees.Add(NewEmployee(_tenantBId, "E-B-001"));
 
+        TestUsers.AddForNewEmployees(db);
         await db.SaveChangesAsync();
 
         db.EmployeeBankDetails.Add(new EmployeeBankDetail

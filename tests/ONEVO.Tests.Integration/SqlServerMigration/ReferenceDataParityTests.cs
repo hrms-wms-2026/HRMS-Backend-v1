@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
@@ -24,10 +25,12 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
     private static readonly string[] Settings =
     [
         "ASPNETCORE_ENVIRONMENT", "ConnectionStrings__DefaultConnection", "ConnectionStrings__MigrationConnection",
-        "Encryption__MasterKey", "Jwt__Secret", "Jwt__TenantIssuer", "Jwt__TenantAudience", "TrayApp__Jwt__Secret",
+        "Encryption__MasterKey", "Jwt__Secret", "Jwt__TenantIssuer", "Jwt__TenantAudience",
+        "TrayApp__Jwt__SigningKeys__0__Kid", "TrayApp__Jwt__SigningKeys__0__PrivateKeyPem", "TrayApp__Jwt__ActiveKid",
         "DevAdmin__Email", "DevAdmin__Password", "PlatformBootstrap__SuperAdminEmail",
         "PlatformBootstrap__SuperAdminFullName", "Tenancy__RootDomain", "AwsRekognition__Region",
-        "AwsRekognition__LivenessRoleArn",
+        "AwsRekognition__LivenessRoleArn", "Urls__AppBaseUrl", "Urls__AdminConsoleBaseUrl", "Email__FromAddress",
+        "AllowedOrigins__0", "AllowedOrigins__1", "BackgroundJobs__Enabled",
     ];
 
     // Generated on each run, or set from this test's configuration.
@@ -35,10 +38,6 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         => column is "id" or "created_by_id" or "updated_by_id" or "email" or "full_name"
             || column.EndsWith("_at", StringComparison.Ordinal)
             || column.EndsWith("_id", StringComparison.Ordinal);
-
-    // Notification templates a release added after the move from PostgreSQL: not in the PostgreSQL report, by design.
-    private static readonly string[] AddedTemplateCodes =
-        ["planner_block_planned_for_you", "planner_block_moved_for_you", "planner_block_removed_for_you"];
 
     [Fact]
     public async Task ProductionBoot_MatchesPostgresReferenceData()
@@ -81,14 +80,28 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
             ["ConnectionStrings__MigrationConnection"] = database.Migrator,
             ["Encryption__MasterKey"] = "reference-parity-test-master-key-32-chars!!",
             ["Jwt__Secret"] = "reference-parity-test-jwt-secret-32-chars!!",
-            ["Jwt__TenantIssuer"] = "onevo-api",
-            ["Jwt__TenantAudience"] = "onevo-api",
-            ["TrayApp__Jwt__Secret"] = "reference-parity-test-tray-secret-at-least-32-bytes",
+            ["Jwt__TenantIssuer"] = "crownus-api",
+            ["Jwt__TenantAudience"] = "crownus-api",
+            // Production needs a real ES256 key (SEC-15). Generated per run, with newlines escaped
+            // the way an environment variable carries them.
+            ["TrayApp__Jwt__SigningKeys__0__Kid"] = "reference-parity",
+            ["TrayApp__Jwt__SigningKeys__0__PrivateKeyPem"] = NewEscapedP256Pem(),
+            ["TrayApp__Jwt__ActiveKid"] = "reference-parity",
             ["DevAdmin__Email"] = "test_admin@onevo.dev",
             ["DevAdmin__Password"] = "test_password_123",
             ["PlatformBootstrap__SuperAdminEmail"] = "test_admin@onevo.dev",
             ["PlatformBootstrap__SuperAdminFullName"] = "Parity Test Admin",
-            ["Tenancy__RootDomain"] = "localhost",
+            // Production refuses local hosts and empty URLs (DeploymentConfigurationValidator). The
+            // host is never contacted: /health answers on any host.
+            ["Tenancy__RootDomain"] = "crownus-parity-test.com",
+            ["Urls__AppBaseUrl"] = "https://crownus-parity-test.com",
+            ["Urls__AdminConsoleBaseUrl"] = "https://admin.crownus-parity-test.com",
+            ["Email__FromAddress"] = "no-reply@crownus-parity-test.com",
+            // A developer's .env may hold local http origins at these indexes; process values win over it.
+            ["AllowedOrigins__0"] = "https://tools.crownus-parity-test.com",
+            ["AllowedOrigins__1"] = "https://tools2.crownus-parity-test.com",
+            // Compare what the boot seeds, not what recurring jobs write while it runs (job_leases rows, task 13).
+            ["BackgroundJobs__Enabled"] = "false",
             ["AwsRekognition__Region"] = "us-east-1",
             ["AwsRekognition__LivenessRoleArn"] = "arn:aws:iam::000000000000:role/test",
         };
@@ -96,6 +109,12 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         {
             Environment.SetEnvironmentVariable(key, value);
         }
+    }
+
+    private static string NewEscapedP256Pem()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        return key.ExportPkcs8PrivateKeyPem().Replace("\r\n", "\n").Replace("\n", "\\n");
     }
 
     private static async Task<SqlConnection> OpenAdminAsync(TestDatabase database)
@@ -159,14 +178,11 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
             FindRepoRoot(), "docs", "reports", "database", "2026-11-07-postgres-reference-data.json")))!.AsObject();
         var differences = new List<string>();
         await using var connection = await OpenAdminAsync(database);
-        var addedTemplateIds = (await ReadRowsAsync(connection, "notification_templates"))
-            .Where(row => AddedTemplateCodes.Contains(row["code"]?.GetValue<string>()))
-            .Select(row => row["id"]!.GetValue<string>())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var postBaselineTemplateIds = await ReadPostBaselineTemplateIdsAsync(connection);
         foreach (var table in await ListTablesAsync(connection))
         {
             var actual = (await ReadRowsAsync(connection, table))
-                .Where(row => !AddedAfterTheMove(table, row, addedTemplateIds))
+                .Where(row => !IsAddedAfterBaseline(table, row, postBaselineTemplateIds))
                 .ToList();
             var wanted = expected[table]?["rows"]?.AsArray().Select(row => row!.AsObject()).ToList() ?? [];
             if (actual.Count != wanted.Count)
@@ -189,12 +205,61 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         return differences;
     }
 
-    private static bool AddedAfterTheMove(string table, JsonObject row, HashSet<string> addedTemplateIds) => table switch
+    // Reference rows seeded for features built after the SQL Server baseline. They are not on PostgreSQL by
+    // design. Add a permission code here in the same change that seeds it.
+    private static readonly string[] PermissionCodesAddedAfterBaseline =
+    [
+        "support:manage", // 20261112072239_AddPlatformSupport
+    ];
+
+    // Notification templates seeded at startup for features built after the baseline. Their first published
+    // version rows are excluded through template_id, which the versions table carries instead of the code.
+    private static readonly string[] NotificationTemplateCodesAddedAfterBaseline =
+    [
+        "support_ticket_replied", // 20261112072239_AddPlatformSupport
+        "support_ticket_status_changed", // 20261112072239_AddPlatformSupport
+        "planner_block_planned_for_you", // delegate task planning (2026-11-11), seeded, no migration
+        "planner_block_moved_for_you",
+        "planner_block_removed_for_you",
+    ];
+
+    // Provider cards (platform_providers.provider_key) seeded for integrations added after the baseline.
+    private static readonly string[] PlatformProviderKeysAddedAfterBaseline =
+    [
+        "brevo", // 20261123122014_AddBrevoEmailProvider
+    ];
+
+    private static readonly string[] ConfigurationTemplateKeysAddedAfterBaseline =
+    [
+        "time_off.lk_standard.v1",             // SystemConfigurationTemplateSeeder (MTG-02)
+        "onboarding.standard_offboarding.v1",  // SystemConfigurationTemplateSeeder (MTG-07)
+    ];
+
+    private static bool IsAddedAfterBaseline(string table, JsonObject row, IReadOnlySet<string> postBaselineTemplateIds) =>
+        table switch
+        {
+            "permissions" => PermissionCodesAddedAfterBaseline.Contains((string?)row["code"]),
+            "module_permission_ownership" => PermissionCodesAddedAfterBaseline.Contains((string?)row["permission_code"]),
+            "notification_templates" => NotificationTemplateCodesAddedAfterBaseline.Contains((string?)row["code"]),
+            "notification_template_versions" => postBaselineTemplateIds.Contains(row["template_id"]?.ToString() ?? string.Empty),
+            "platform_providers" => PlatformProviderKeysAddedAfterBaseline.Contains((string?)row["provider_key"]),
+            "configuration_templates" => ConfigurationTemplateKeysAddedAfterBaseline.Contains((string?)row["template_key"]),
+            _ => false,
+        };
+
+    private static async Task<IReadOnlySet<string>> ReadPostBaselineTemplateIdsAsync(SqlConnection connection)
     {
-        "notification_templates" => addedTemplateIds.Contains(row["id"]!.GetValue<string>()),
-        "notification_template_versions" => addedTemplateIds.Contains(row["template_id"]!.GetValue<string>()),
-        _ => false,
-    };
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in await ReadRowsAsync(connection, "notification_templates"))
+        {
+            if (NotificationTemplateCodesAddedAfterBaseline.Contains((string?)row["code"]))
+            {
+                ids.Add(row["id"]?.ToString() ?? string.Empty);
+            }
+        }
+
+        return ids;
+    }
 
     private static string Cut(string value) => value.Length > 600 ? value[..600] : value;
 
@@ -255,7 +320,7 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
     private static string FindRepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        // A git worktree has a .git file, a clone a .git folder.
+        // A git worktree has a .git file instead of a .git directory.
         while (directory is not null && !Path.Exists(Path.Combine(directory.FullName, ".git")))
         {
             directory = directory.Parent;

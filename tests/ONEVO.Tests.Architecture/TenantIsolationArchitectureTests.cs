@@ -239,6 +239,10 @@ public class TenantIsolationArchitectureTests
             // Meetings-as-tasks reads: IgnoreQueryFilters([ExcludeMeetings]) only - the named meeting filter, never
             // the tenant filter - behind MeetingVisibility or IMeetingAccessResolver, in EfMeetingRepository.
             "EfMeetingRepository.cs",
+            // Permission catalogue sync: reads the global permissions table (no tenant_id) past its
+            // soft-retired filter only, so it can rename, restore or remove retired codes. Tenant-owned
+            // grant tables are never read with IgnoreQueryFilters there.
+            "PermissionCatalogSynchronizer.cs",
         };
 
         var srcDirectory = FindSrcDirectory();
@@ -339,7 +343,9 @@ public class TenantIsolationArchitectureTests
         // The baseline's tables are covered by AddRowLevelSecurity, which loops over the registry.
         var offenders = MigrationUpBodies()
             .Where(m => !m.Name.EndsWith("_InitialSqlServer.cs", StringComparison.Ordinal))
-            .Where(m => Regex.IsMatch(m.Up, @"CreateTable\([\s\S]*?tenant_id\s*=\s*table\.Column"))
+            // The lookbehind keeps a column that merely ends in "tenant_id" (platform_audit_logs.target_tenant_id
+            // names the tenant an admin action touched; the table is platform-wide) from counting as tenant_id.
+            .Where(m => Regex.IsMatch(m.Up, @"CreateTable\([\s\S]*?(?<![A-Za-z0-9_])tenant_id\s*=\s*table\.Column"))
             .Where(m => !m.Up.Contains("RlsSql.CreatePolicy", StringComparison.Ordinal))
             .Select(m => m.Name)
             .ToList();

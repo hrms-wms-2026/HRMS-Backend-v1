@@ -42,7 +42,7 @@ namespace ONEVO.Tests.Integration.CoreHr.Employee;
 /// </summary>
 public sealed class EmployeesListIntegrationTestsFixture : IAsyncLifetime
 {
-    private const string RestrictedRoleName = "onevo_app";
+    private const string RestrictedRoleName = "crownus_app";
     private const string RestrictedRolePassword = PrivilegedRoleTestBootstrap.AppRolePassword;
 
     private readonly SystemDateTimeProvider _clock = new();
@@ -119,6 +119,7 @@ public sealed class EmployeesListIntegrationTestsFixture : IAsyncLifetime
         _callerAUserId = SeedCompanyWideCaller(db, _tenantAId, _legalEntityAId, "CALLER-A", _employeesReadPermissionId);
         _callerBUserId = SeedCompanyWideCaller(db, _tenantBId, _legalEntityBId, "CALLER-B", _employeesReadPermissionId);
 
+        TestUsers.AddForNewEmployees(db);
         await db.SaveChangesAsync();
 
         await CreateRestrictedRoleAsync();

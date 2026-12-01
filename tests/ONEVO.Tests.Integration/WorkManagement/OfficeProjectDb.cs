@@ -22,7 +22,7 @@ using ONEVO.Tests.Integration.Support;
 namespace ONEVO.Tests.Integration.WorkManagement;
 
 /// <summary>One cloned database per test. Seeds through a superuser context (RLS bypassed) and
-/// runs the code under test as onevo_app (NOBYPASSRLS), so RLS defects surface.</summary>
+/// runs the code under test as crownus_app (NOBYPASSRLS), so RLS defects surface.</summary>
 public sealed class OfficeProjectDb : IAsyncDisposable
 {
     private readonly SystemDateTimeProvider _clock = new();
@@ -92,7 +92,7 @@ public sealed class OfficeProjectDb : IAsyncDisposable
             new TenantContextAccessor());
     }
 
-    /// <summary>Production-like wiring under onevo_app: scoped tenant context, RLS interceptor,
+    /// <summary>Production-like wiring under crownus_app: scoped tenant context, RLS interceptor,
     /// tenant switcher, the real provisioner and reconciler.</summary>
     public IServiceScopeFactory BuildAppScopeFactory(Action<IServiceCollection>? configure = null) =>
         BuildAppServices(configure).GetRequiredService<IServiceScopeFactory>();
@@ -134,6 +134,7 @@ public sealed class OfficeProjectDb : IAsyncDisposable
             LegalEntityId = legalEntityId, EmploymentStatusId = employmentStatusId,
         };
         db.Employees.Add(employee);
+        TestUsers.AddForNewEmployees(db);
         await db.SaveChangesAsync();
         return employee;
     }
@@ -159,6 +160,9 @@ public sealed class OfficeProjectDb : IAsyncDisposable
     public async Task AssignRoleAsync(Guid userId, Guid roleId, DateTimeOffset assignedAt, DateTimeOffset? expiresAt = null)
     {
         await using var db = AdminContext();
+        // An owner without an employee is still a user: users.id is the key of user_roles.user_id (task 39b).
+        if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == userId))
+            TestUsers.Add(db, TenantId, userId);
         db.UserRoles.Add(new UserRole
         {
             TenantId = TenantId, UserId = userId, RoleId = roleId,

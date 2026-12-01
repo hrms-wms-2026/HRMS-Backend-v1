@@ -48,7 +48,7 @@ public sealed class TaskCommentsIntegrationTestsFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var connectionString = Environment.GetEnvironmentVariable("ONEVO_TEST_DB");
+        var connectionString = Environment.GetEnvironmentVariable("CROWNUS_TEST_DB");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             connectionString = await SharedSqlServerTemplate.CreateDatabaseAsync();
@@ -69,11 +69,11 @@ public sealed class TaskCommentsIntegrationTestsFixture : IAsyncLifetime
         await WaitForSeedersAsync();
         await GrantCoreHrStorageAllowanceAsync();
 
-        var loginResponse = await SendJsonAsync(HttpMethod.Post, AdminHost, "/admin/v1/auth/login",
-            new { email = "test_admin@onevo.dev", password = "test_password_123" });
-        var adminCookies = ParseSetCookies(loginResponse);
-        _adminCsrfToken = adminCookies["admin_csrf"];
-        _adminCookie = $"admin_session={adminCookies["admin_session"]}";
+        // F-02: sign-in completes mandatory MFA enrollment; no gate bypass.
+        var adminSession = await PlatformAdminTestSignIn.SignInAsync(
+            _client, "test_admin@onevo.dev", "test_password_123", AdminHost);
+        _adminCsrfToken = adminSession.CsrfToken;
+        _adminCookie = adminSession.SessionCookie;
 
         TenantA = await ProvisionAndLoginOwnerAsync("tc-int-a", "Task Comments Int A Co", "owner-a@tc-int.test");
         TenantB = await ProvisionAndLoginOwnerAsync("tc-int-b", "Task Comments Int B Co", "owner-b@tc-int.test");
@@ -122,12 +122,28 @@ public sealed class TaskCommentsIntegrationTestsFixture : IAsyncLifetime
         await switcher.SwitchToTenantAsync(new TenantRegistryEntry(tenantId, tenantId.ToString(), TenantStatus.Active, null));
 
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        // A real employee row: task_comments.employee_id has a foreign key to employees (task 39a).
+        var author = new ONEVO.Domain.Features.CoreHr.Entities.Employee
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            UserId = Guid.NewGuid(),
+            EmployeeNumber = $"OTHER-{Guid.NewGuid():N}"[..20],
+            FirstName = "Other",
+            LastName = "Author",
+            Email = $"other-{Guid.NewGuid():N}@example.com",
+            HireDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            EmploymentStatusId = ONEVO.Domain.Lookups.EmploymentStatusIds.Active,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Employees.Add(author);
         var comment = new ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskComment
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, TaskId = taskId, EmployeeId = Guid.NewGuid(),
+            Id = Guid.NewGuid(), TenantId = tenantId, TaskId = taskId, EmployeeId = author.Id,
             Content = content, CreatedById = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow
         };
         db.Set<ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskComment>().Add(comment);
+        TestUsers.AddForNewEmployees(db);
         await db.SaveChangesAsync();
         return comment.Id;
     }
@@ -321,6 +337,7 @@ public sealed class TaskCommentsIntegrationTestsFixture : IAsyncLifetime
             CreatedAt = DateTimeOffset.UtcNow
         };
         db.Employees.Add(employee);
+        TestUsers.AddForNewEmployees(db);
         await db.SaveChangesAsync();
         return employee.Id;
     }
@@ -447,8 +464,8 @@ public sealed class TaskCommentsIntegrationTestsFixture : IAsyncLifetime
         exchangeResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var cookies = ParseSetCookies(exchangeResponse);
 
-        var sessionCookie = $"onevo_session={cookies["onevo_session"]}; onevo_csrf={cookies["onevo_csrf"]}";
-        var csrfHeader = Uri.UnescapeDataString(cookies["onevo_csrf"]);
+        var sessionCookie = $"crownus_session={cookies["crownus_session"]}; crownus_csrf={cookies["crownus_csrf"]}";
+        var csrfHeader = Uri.UnescapeDataString(cookies["crownus_csrf"]);
 
         return new TenantSession(tenantId, host, sessionCookie, csrfHeader);
     }
@@ -626,6 +643,24 @@ public sealed class TaskCommentsIntegrationTests : IClassFixture<TaskCommentsInt
         var reactions = comment.GetProperty("reactions").EnumerateArray().ToList();
         reactions.Should().ContainSingle(r => r.GetProperty("emoji").GetString() == "👍"
             && r.GetProperty("employeeIds").GetArrayLength() == 1);
+    }
+
+    [Fact]
+    public async Task AddReaction_DifferentEmojiBySameEmployee_ReplacesPreviousReaction()
+    {
+        var taskId = await _fixture.SeedTaskAsync();
+        var commentId = await _fixture.PostCommentAsync(_fixture.TenantA, taskId, "only one reaction each");
+
+        (await _fixture.SendAddReactionAsync(_fixture.TenantA, commentId, "👍")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await _fixture.SendAddReactionAsync(_fixture.TenantA, commentId, "🎉")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var getResponse = await _fixture.SendGetCommentsAsync(_fixture.TenantA, taskId);
+        var comments = await TaskCommentsIntegrationTestsFixture.ReadJsonAsync(getResponse);
+        var comment = comments.EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == commentId);
+        var reactions = comment.GetProperty("reactions").EnumerateArray().ToList();
+        reactions.Should().ContainSingle();
+        reactions[0].GetProperty("emoji").GetString().Should().Be("🎉");
+        reactions[0].GetProperty("reactors").GetArrayLength().Should().Be(1);
     }
 
     [Fact]

@@ -36,10 +36,11 @@ public class AuthMfaController : ControllerBase
 
     /// <summary>Verify TOTP code for a login MFA challenge.</summary>
     [HttpPost("mfa/verify")]
+    // Public by design: needs the crownus_mfa challenge cookie + TOTP; AuthRateLimiting per IP and per challenge.
     [AllowAnonymous]
     public async Task<IActionResult> VerifyMfa([FromBody] VerifyMfaRequest request, CancellationToken ct)
     {
-        if (!Request.Cookies.TryGetValue("onevo_mfa", out var mfaChallenge)
+        if (!Request.Cookies.TryGetValue("crownus_mfa", out var mfaChallenge)
             || string.IsNullOrWhiteSpace(mfaChallenge))
         {
             return Problem("MFA challenge is missing or expired.", statusCode: 401);
@@ -54,7 +55,7 @@ public class AuthMfaController : ControllerBase
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 401);
 
-        this.DeleteTenantCookie("onevo_mfa", httpOnly: true, _env, path: "/api/v1/auth/mfa/verify");
+        this.DeleteTenantCookie("crownus_mfa", httpOnly: true, _env, path: "/api/v1/auth/mfa/verify");
         return await this.HandleSessionResultAsync(result, _env);
     }
 

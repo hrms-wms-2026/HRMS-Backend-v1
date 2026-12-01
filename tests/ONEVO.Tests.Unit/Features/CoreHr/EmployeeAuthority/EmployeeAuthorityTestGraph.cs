@@ -307,6 +307,9 @@ internal sealed class EmployeeAuthorityTestGraph
         public Task<EmployeeListItemResponse?> GetVisibleByIdAsync(
             Guid tenantId, EmployeeVisibilityScope scope, Guid employeeId, CancellationToken ct = default)
             => throw new NotImplementedException();
+        public Task<IReadOnlyList<Guid>> ListVisibleIdsAsync(
+            Guid tenantId, EmployeeVisibilityScope scope, CancellationToken ct = default)
+            => throw new NotImplementedException();
         public Task<IReadOnlyList<EmployeeListItemResponse>> ListInvitedPendingByInviterAsync(
             Guid tenantId, Guid inviterUserId, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<DomainEmployee?> GetDefaultForUserAsync(Guid tenantId, Guid userId, CancellationToken ct = default)
@@ -514,6 +517,8 @@ internal sealed class EmployeeAuthorityTestGraph
             => throw new NotImplementedException();
         public Task<int> CountActiveByDepartmentAsync(Guid tenantId, Guid legalEntityId, Guid departmentId, CancellationToken ct = default)
             => throw new NotImplementedException();
+        public Task<bool> AnyActiveWithDepartmentAsync(Guid tenantId, CancellationToken ct = default)
+            => throw new NotImplementedException();
         public Task<IReadOnlyDictionary<Guid, int>> CountActiveByDepartmentIdsAsync(
             Guid tenantId, Guid legalEntityId, IReadOnlyCollection<Guid> departmentIds, CancellationToken ct = default)
             => throw new NotImplementedException();
@@ -629,6 +634,8 @@ internal sealed class EmployeeAuthorityTestGraph
             Guid tenantId, Guid legalEntityId, string code, Guid? excludingDepartmentId, CancellationToken ct = default)
             => throw new NotImplementedException();
         public Task<bool> ExistsAsync(Guid tenantId, Guid legalEntityId, Guid departmentId, CancellationToken ct = default)
+            => throw new NotImplementedException();
+        public Task<bool> AnyActiveAsync(Guid tenantId, CancellationToken ct = default)
             => throw new NotImplementedException();
         public Task<bool> IsDescendantAsync(
             Guid tenantId, Guid legalEntityId, Guid departmentId, Guid possibleDescendantId, CancellationToken ct = default)

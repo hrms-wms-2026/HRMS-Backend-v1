@@ -112,7 +112,7 @@ public sealed class PlannerService : IPlannerBlockWriter
                 return new PlannerRangeBlockView(b.Id, b.TaskId, task?.ProjectId ?? Guid.Empty, task?.ProjectName ?? string.Empty, task?.Title ?? string.Empty,
                     b.StartAt, b.EndAt, (int)(b.EndAt - b.StartAt).TotalMinutes, actual, task?.AssignedToEmployee ?? false,
                     task?.CategoryName ?? string.Empty, task?.CategoryKind ?? TaskCategoryKinds.Task, task?.CategoryIcon,
-                    plannedBy.GetValueOrDefault(b.CreatedById), VersionOf(b));
+                    b.CreatedById is Guid writer ? plannedBy.GetValueOrDefault(writer) : null, VersionOf(b));
             }).ToList();
             var window = PlannerWorkWindows.For(legalEntity, day);
             days.Add(new PlannerRangeDay(day, !readOnly && DayCheck(day, today) is null, window, views, views.Sum(v => v.PlannedMinutes),
@@ -379,7 +379,7 @@ public sealed class PlannerService : IPlannerBlockWriter
         if (blocks.Count == 0)
             return new Dictionary<Guid, string>();
         var owner = (await _employees.ListByIdsAsync(tenantId, [employeeId], ct)).GetValueOrDefault(employeeId);
-        var writers = blocks.Select(b => b.CreatedById).Where(id => id != Guid.Empty && id != owner?.UserId).Distinct().ToList();
+        var writers = blocks.Select(b => b.CreatedById).OfType<Guid>().Where(id => id != Guid.Empty && id != owner?.UserId).Distinct().ToList();
         if (writers.Count == 0)
             return new Dictionary<Guid, string>();
         return (await _employees.GetByUserIdsAsync(tenantId, writers, ct))
