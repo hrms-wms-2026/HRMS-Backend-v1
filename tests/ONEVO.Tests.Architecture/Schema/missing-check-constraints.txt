@@ -37,6 +37,7 @@ notification_deliveries.related_entity_type | free | copied from the notificatio
 notifications.related_entity_type | free | an open navigation key, for example inbox:{source}:{kind} (InboxNotificationNavigation), not a closed list
 onboarding_drafts.employment_type | todo | no constants class yet: the values are string literals or client input; add one first (task 39f results)
 outbox_messages.type | todo | no constants class yet: the values are string literals or client input; add one first (task 39f results)
+platform_audit_logs.target_type | free | each audited command names its own target type (F-07); the list grows with new commands
 presence_sessions.status | todo | no constants class yet: the values are string literals or client input; add one first (task 39f results)
 subscription_invoices.status | todo | no constants class yet: the values are string literals or client input; add one first (task 39f results)
 support_ticket_attachments.content_type | free | a MIME type, not a closed list
