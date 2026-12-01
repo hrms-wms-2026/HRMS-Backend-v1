@@ -74,14 +74,20 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
     // Add a table here in the same change as the migration that creates it.
     private static readonly string[] TablesAddedAfterBaseline =
     [
+        // 20261110091829_AddMeetingDelegates
+        "meeting_delegates",
         // 20261112072239_AddPlatformSupport
         "platform_announcements", "support_tickets", "support_ticket_comments", "support_ticket_attachments",
+        // 20261113045306_AddPlatformAuditLogs
+        "platform_audit_logs",
         // 20261119155238_AddPermissionLifecycle
         "permission_changes",
         // 20261120033318_AddRateLimitSettings
         "rate_limit_settings", "rate_limit_setting_changes",
         // 20261120141304_AddInboxItems (task 37a)
         "inbox_items", "inbox_item_assignees",
+        // 20261110091829_AddMeetingDelegates
+        "meeting_delegates",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".

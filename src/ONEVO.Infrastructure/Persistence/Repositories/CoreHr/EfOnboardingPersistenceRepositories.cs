@@ -96,10 +96,8 @@ public sealed class EfAccessGrantRequestRepository(ApplicationDbContext db) : IA
                 row.x.OnboardingDraftId!.Value,
                 row.x.ApprovalStatus,
                 row.x.RequestedAt,
-                row.x.RequestedByUserId,
                 row.requester != null ? row.requester.FirstName + " " + row.requester.LastName : null,
                 row.x.DecidedAt,
-                row.x.DecidedByUserId,
                 row.decider != null ? row.decider.FirstName + " " + row.decider.LastName : null,
                 row.x.DecisionNote,
                 row.d.LegalEntityId,
@@ -202,6 +200,15 @@ public sealed class EfAccessGrantRequestRepository(ApplicationDbContext db) : IA
 
 public sealed class EfChecklistTemplateRepository(ApplicationDbContext db) : IChecklistTemplateRepository
 {
+    public Task<bool> ExistsByNameAsync(
+        Guid tenantId, Guid legalEntityId, string templateType, string name, CancellationToken ct = default)
+    {
+        var normalized = name.Trim().ToLower();
+        return db.ChecklistTemplates.AsNoTracking().AnyAsync(
+            t => t.TenantId == tenantId && t.LegalEntityId == legalEntityId && t.TemplateType == templateType
+                && t.Name.ToLower() == normalized, ct);
+    }
+
     public Task AddAsync(ChecklistTemplate template, CancellationToken ct = default)
         => db.ChecklistTemplates.AddAsync(template, ct).AsTask();
 

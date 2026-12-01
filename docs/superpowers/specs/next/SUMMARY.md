@@ -2,10 +2,11 @@
 
 **Purpose:** Approved designs whose implementation isn't finished yet — either the plan is still `pending`, or no plan has been written. Stays flat, no date subfolders (the date-split is `finished/`-only).
 
-**Last updated:** 2026-09-22
+**Last updated:** 2026-11-16
 
 ## Files
 
+- `2026-11-16-azure-devops-dashboard-tree-integration-design.md` — status: product direction approved 2026-11-16 (DEC-023/DEC-026), implementation plans not written. Azure DevOps remains the engineering source of truth; selected projects feed a tenant-scoped read-only projection used by Crownus dashboards and the Work tree. Uses Microsoft Entra ID, Service Hooks plus reconciliation, explicit hierarchy/identity mapping, source and stale-data indicators, and no Phase 1 write-back.
 - `2026-11-19-appservice-deploy-pipeline-design.md` — status: approved 2026-11-19, plan in `plans/next/2026-11-19-appservice-deploy-pipeline.md` implemented on `feature/appservice-deploy-pipeline`. GitHub Actions deploy of backend + web + admin to the Azure App Service on merges to `main` (any of the three repos) and a Run button, using a publish profile; opt-in EF migrations. Setup: `ops/appservice/deploy-pipeline-setup.md`.
 - `2026-11-19-single-host-tenancy-test-mode-design.md` — status: approved 2026-11-19, plan in `plans/next/2026-11-19-single-host-tenancy-test-mode.md` implemented on `feature/single-host-tenancy`. Adds a `Tenancy:Mode=SingleHost` test mode: one host serves every tenant, the tenant comes from the `X-Crownus-Tenant` header (token `tenant_id` must still match), and the API can serve the web and admin SPAs. Default `Subdomain` mode is unchanged. Touches the backend, web app and admin console repos.
 - `2026-11-17-admin-managed-rate-limits-guide.md` — status: proposed 2026-11-17, not built. Plain-English guide for the platform admin app owner: what the built-in ASP.NET Core rate limiter can do, how far admin control goes (global, per plan, per tenant, live change), hard limits (per-server counters until task 21, version in the partition key, auth limits stay code-fixed), defaults and bounds, build order and local testing. The work is improvement tasks 45 to 49 in `docs/Improvements/person-2-performance-and-db/`.

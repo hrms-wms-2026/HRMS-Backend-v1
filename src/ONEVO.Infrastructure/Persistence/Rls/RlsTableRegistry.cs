@@ -15,6 +15,8 @@ public static class RlsTableRegistry
     public static IReadOnlyDictionary<string, RlsPredicate> AddedAfterBaseline { get; } =
         new Dictionary<string, RlsPredicate>(StringComparer.Ordinal)
         {
+            // 20261110091829_AddMeetingDelegates
+            ["meeting_delegates"] = RlsPredicate.Tenant,
             // 20261112072239_AddPlatformSupport
             ["support_tickets"] = RlsPredicate.Tenant,
             ["support_ticket_comments"] = RlsPredicate.Tenant,
@@ -26,6 +28,8 @@ public static class RlsTableRegistry
             // 20261120141304_AddInboxItems (task 37)
             ["inbox_items"] = RlsPredicate.Tenant,
             ["inbox_item_assignees"] = RlsPredicate.Tenant,
+            // 20261110091829_AddMeetingDelegates
+            ["meeting_delegates"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>

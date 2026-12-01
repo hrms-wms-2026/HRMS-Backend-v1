@@ -29,6 +29,9 @@ public sealed partial class DapiHistorySeeder
 {
     private const string ShowcaseLeaveKey = "lavanya";
 
+    /// <summary>How long Kiru's open break has run at the anchor (it began this many minutes before "now").</summary>
+    private const int ShowcaseOpenBreakMinutes = 45;
+
     /// <summary>The anchor ("now" in the story) is clamped to this local window, so every block stays on the day.</summary>
     private static readonly TimeSpan ShowcaseEarliestAnchor = new(13, 0, 0);
     private static readonly TimeSpan ShowcaseLatestAnchor = new(17, 30, 0);
@@ -83,7 +86,7 @@ public sealed partial class DapiHistorySeeder
                 new("release-checklist", "Release checklist", 0, 210, ShowcaseState.ToDo),
             ],
             [new("sprint-plan", "Plan", kiruMorningStart - 75, 60)],
-            [new(-45, null)],
+            [new(-ShowcaseOpenBreakMinutes, null)],
             []),
         new(DemoPerson("saif"),
             [],
@@ -171,6 +174,12 @@ public sealed partial class DapiHistorySeeder
         await db.BreakRecords
             .Where(b => b.TenantId == DapiTenantId && ids.Contains(b.EmployeeId) && b.BreakStart >= dayStart && b.BreakStart < dayEnd)
             .ExecuteDeleteAsync(ct);
+        // An earlier day's showcase left its "still on break" row open, and break_records allows one open break per
+        // employee (ux_break_records_one_open_per_employee), so today's open break would fail to insert. End those old
+        // breaks where that day's story ended (the anchor); earlier days keep their showcase otherwise.
+        await db.BreakRecords
+            .Where(b => b.TenantId == DapiTenantId && ids.Contains(b.EmployeeId) && b.BreakEnd == null && b.BreakStart < dayStart)
+            .ExecuteUpdateAsync(u => u.SetProperty(b => b.BreakEnd, b => b.BreakStart.AddMinutes(ShowcaseOpenBreakMinutes)), ct);
 
         DateTimeOffset T(int offset) => anchor.AddMinutes(offset);
 
@@ -332,7 +341,7 @@ public sealed partial class DapiHistorySeeder
                 TaskId = id,
                 UserId = userId,
                 EmployeeId = employeeId,
-                AssignedById = userId,
+                AssignedById = employeeId, // an employee id, like the application writes (task 39b)
                 AssignedAt = At(today, 8, 0),
             });
         }

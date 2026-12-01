@@ -1397,6 +1397,124 @@
         }
       }
     },
+    "/api/v1/meetings/delegates": {
+      "get": {
+        "tags": [
+          "Meetings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Meetings"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMeetingDelegateRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMeetingDelegateRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMeetingDelegateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/delegates/{id}": {
+      "patch": {
+        "tags": [
+          "Meetings"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeetingDelegateRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeetingDelegateRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeetingDelegateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Meetings"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/delegates/principals": {
+      "get": {
+        "tags": [
+          "Meetings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/work/my-weekly-progress": {
       "get": {
         "tags": [
@@ -2209,6 +2327,14 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -2222,6 +2348,16 @@
       "get": {
         "tags": [
           "Planner"
+        ],
+        "parameters": [
+          {
+            "name": "forEmployeeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -2279,6 +2415,16 @@
         "tags": [
           "Planner"
         ],
+        "parameters": [
+          {
+            "name": "forEmployeeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2316,6 +2462,14 @@
             "name": "blockId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2360,6 +2514,21 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2790,6 +2959,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -3122,6 +3299,14 @@
             "name": "projectId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -3910,6 +4095,14 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18121,6 +18314,14 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "forEmployeeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -21805,6 +22006,30 @@
           }
         }
       },
+      "AddMeetingDelegateRequest": {
+        "required": [
+          "delegateEmployeeId",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "delegateEmployeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canPlanTasks": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "AddMyDocumentRequest": {
         "required": [
           "fileId",
@@ -23186,6 +23411,13 @@
               "null",
               "string"
             ]
+          },
+          "organizerEmployeeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "participantEmployeeIds": {
             "type": "array",
@@ -25053,6 +25285,12 @@
           "endAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "expectedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -27299,6 +27537,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "UpdateMeetingDelegateRequest": {
+        "required": [
+          "canPlanTasks"
+        ],
+        "type": "object",
+        "properties": {
+          "canPlanTasks": {
+            "type": "boolean"
           }
         }
       },

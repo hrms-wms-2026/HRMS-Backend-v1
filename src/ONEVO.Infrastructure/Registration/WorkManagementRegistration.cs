@@ -96,6 +96,8 @@ internal static class WorkManagementRegistration
             ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Planner.EfPlannerRepository>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces.ITeamTimeReadRepository,
             ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Planner.EfTeamTimeReadRepository>();
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.IPlannerDelegateNotifier,
+            ONEVO.Application.Features.WorkManagement.Planner.Services.PlannerDelegateNotifier>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.PlannerService>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.TeamPlannerService>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.IPlannerBlockWriter>(
@@ -123,7 +125,17 @@ internal static class WorkManagementRegistration
         // Action items (Plan D, spec 5.4): the link between a meeting occurrence and the ordinary task raised from it.
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces.IMeetingActionItemRepository,
             ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Meetings.EfMeetingActionItemRepository>();
+        // Meeting delegates: who may run whose meetings as the organizer.
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces.IMeetingDelegateRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Meetings.EfMeetingDelegateRepository>();
+        // Delegate task planning: what a planning delegate may read for the principal, and the one delegate check.
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces.IDelegateScopeRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Meetings.EfDelegateScopeRepository>();
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.Services.IDelegateAccess,
+            ONEVO.Application.Features.WorkManagement.Meetings.Services.DelegateAccess>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.Services.MeetingActionItemService>();
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.Services.IMeetingDelegateAudit,
+            ONEVO.Application.Features.WorkManagement.Meetings.Services.MeetingDelegateAudit>();
         // Bulk invite preview (Plan D, spec 5.2 / D8): a department or a manager's direct reports expanded into a snapshot.
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Meetings.Services.MeetingBulkInviteService>();
         // Reporting-line attendance view (Plan D, spec D16 / D17): the employee's own attendance summary, seen by
