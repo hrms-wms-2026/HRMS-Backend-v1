@@ -80,6 +80,15 @@ public sealed class ClockOutCommandHandler(
         if (hasOpenBreak)
             return Result<bool>.Conflict("open_break_must_be_ended_before_clock_out");
 
+        // A break left open on an earlier day (app closed mid-break) is not today's break and the
+        // tray does not show it, so close it at that day's end instead of blocking the clock-out.
+        var historicalOpenBreak = await attendance.GetAnyOpenBreakTrackedAsync(
+            context.Employee.TenantId,
+            context.Employee.Id,
+            ct);
+        if (historicalOpenBreak is not null && historicalOpenBreak.BreakStart < context.LocalDayWindow.Start)
+            AttendanceTodayStateService.CloseStaleBreak(historicalOpenBreak, context.TimeZone, context.UtcNow);
+
         var openTaskSessions = await taskSessions.GetOpenSessionsForEmployeeAsync(
             context.Employee.TenantId, context.Employee.Id, ct);
         if (openTaskSessions.Count > 0)
