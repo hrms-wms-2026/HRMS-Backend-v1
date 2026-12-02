@@ -49,6 +49,8 @@ internal static class CoreHrRegistration
         services.AddScoped<ONEVO.Application.Features.CoreHr.Onboarding.Services.OnboardingApprovers>();
 
         services.AddScoped<IChecklistTemplateRepository, EfChecklistTemplateRepository>();
+        services.AddScoped<ONEVO.Application.Common.ServiceInterfaces.ITenantOwnerLookup,
+            ONEVO.Infrastructure.Persistence.Repositories.Auth.EfTenantOwnerLookup>();
         services.AddScoped<IEmployeeChecklistTaskRepository, EfEmployeeChecklistTaskRepository>();
         services.AddScoped<IOfficeProjectProvisioner, ONEVO.Infrastructure.Services.CoreHr.OfficeProjectProvisioner>();
         services.AddScoped<IOfficeProjectReconciler, ONEVO.Infrastructure.Services.CoreHr.OfficeProjectReconciler>();
