@@ -1,3 +1,4 @@
+using FluentAssertions;
 using Moq;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Dashboard.Layout.Access;
@@ -5,6 +6,7 @@ using ONEVO.Application.Features.Dashboard.Layout.Data;
 using ONEVO.Application.Features.Dashboard.Layout.DTOs;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardBootstrap;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifest;
+using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifestByKey;
 using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
 using ONEVO.Application.Features.Dashboard.Layout.Services;
@@ -22,11 +24,11 @@ public sealed class GetDashboardManifestQueryHandlerTests
     private readonly Mock<IDashboardWidgetAccess> _access = new();
     private readonly Mock<ICurrentUser> _user = new();
 
-    private DashboardManifestBuilder Builder()
+    private DashboardManifestBuilder Builder(bool authenticated = true)
     {
         _user.SetupGet(u => u.TenantId).Returns(TenantId);
         _user.SetupGet(u => u.UserId).Returns(UserId);
-        _user.SetupGet(u => u.IsAuthenticated).Returns(true);
+        _user.SetupGet(u => u.IsAuthenticated).Returns(authenticated);
         return new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
     }
 
@@ -69,6 +71,8 @@ public sealed class GetDashboardManifestQueryHandlerTests
             ],
         });
         _repo.Setup(r => r.GetByIdAsync(TenantId, dashboard.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dashboard);
+        _repo.Setup(r => r.GetByKeyAsync(TenantId, UserId, dashboardKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync(dashboard);
         _repo.Setup(r => r.SaveWithVersionAsync(dashboard, It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
@@ -178,6 +182,74 @@ public sealed class GetDashboardManifestQueryHandlerTests
 
         var result = await new GetDashboardManifestQueryHandler(Builder())
             .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(404, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task Key_query_returns_the_exact_same_authorized_manifest_as_id_query()
+    {
+        var dashboard = Seed();
+        var builder = Builder();
+
+        var byId = await new GetDashboardManifestQueryHandler(builder)
+            .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
+        var byKey = await new GetDashboardManifestByKeyQueryHandler(builder)
+            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, Breakpoints.Desktop), default);
+
+        Assert.True(byId.IsSuccess);
+        Assert.True(byKey.IsSuccess);
+        byKey.Value.Should().BeEquivalentTo(byId.Value, options => options.WithStrictOrdering());
+    }
+
+    [Fact]
+    public async Task Unknown_key_is_not_found()
+    {
+        var result = await new GetDashboardManifestByKeyQueryHandler(Builder())
+            .Handle(new GetDashboardManifestByKeyQuery("missing", Breakpoints.Desktop), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(404, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task Invalid_breakpoint_is_rejected_before_key_lookup()
+    {
+        var result = await new GetDashboardManifestByKeyQueryHandler(Builder())
+            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, "watch"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(422, result.StatusCode);
+        _repo.Verify(r => r.GetByKeyAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Unauthenticated_key_query_is_forbidden_before_lookup()
+    {
+        var result = await new GetDashboardManifestByKeyQueryHandler(Builder(authenticated: false))
+            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, Breakpoints.Desktop), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(403, result.StatusCode);
+        _repo.Verify(r => r.GetByKeyAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Key_lookup_never_returns_a_dashboard_owned_by_another_user_or_tenant(bool otherTenant)
+    {
+        var dashboard = Seed();
+        if (otherTenant)
+            dashboard.TenantId = Guid.NewGuid();
+        else
+            dashboard.UserId = Guid.NewGuid();
+
+        var result = await new GetDashboardManifestByKeyQueryHandler(Builder())
+            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, Breakpoints.Desktop), default);
 
         Assert.False(result.IsSuccess);
         Assert.Equal(404, result.StatusCode);
