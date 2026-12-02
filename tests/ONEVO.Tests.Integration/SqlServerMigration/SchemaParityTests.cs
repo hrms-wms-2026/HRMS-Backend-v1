@@ -20,6 +20,9 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         ["ix_attendance_records_tenant_employee_date"] = "ix_attendance_records_tenant_id_employee_id_date",
         ["ix_break_records_tenant_employee_start"] = "ix_break_records_tenant_id_employee_id_break_start",
         ["ix_presence_sessions_tenant_employee_date"] = "ix_presence_sessions_tenant_id_employee_id_date",
+        // Replaced on purpose, not renamed: 20261119120000_SingleReactionPerCommentEmployee allows one
+        // reaction per employee per comment, so the unique index drops the emoji column.
+        ["ix_task_comment_reactions_comment_id_employee_id_emoji"] = "ix_task_comment_reactions_comment_id_employee_id",
     };
 
     // Primary keys are compared by table, as EF names some differently. "t" is a deferred trigger:
@@ -73,14 +76,24 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
     [
         // 20261112072239_AddPlatformSupport
         "platform_announcements", "support_tickets", "support_ticket_comments", "support_ticket_attachments",
+        // 20261113045306_AddPlatformAuditLogs
+        "platform_audit_logs",
+        // 20261119155238_AddPermissionLifecycle
+        "permission_changes",
+        // 20261120033318_AddRateLimitSettings
+        "rate_limit_settings", "rate_limit_setting_changes",
+        // 20261120141304_AddInboxItems (task 37a)
+        "inbox_items", "inbox_item_assignees",
     ];
 
-    // Columns added to existing tables by migrations after the SQL Server baseline. Not on PostgreSQL
-    // by design. Add a column here in the same change as the migration that creates it.
+    // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
+    // Add a column here in the same change as the migration that creates it.
     private static readonly string[] ColumnsAddedAfterBaseline =
     [
-        // 20261118095952_AddGoogleLoginSubjectLookup
+        // 20261202050512_AddGoogleLoginSubjectLookup
         "mfa_challenges.pending_external_identity_json",
+        // 20261119155238_AddPermissionLifecycle
+        "permissions.retired_at",
     ];
 
     [Fact]
@@ -103,7 +116,7 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         Assert.Empty(actual.Except(expected)
             .Where(c => !AddedColumns.Contains(c.Split('.')[1]))
             .Where(c => !TablesAddedAfterBaseline.Contains(c.Split('.')[0]))
-            .Except(ColumnsAddedAfterBaseline));
+            .Where(c => !ColumnsAddedAfterBaseline.Contains(c)));
     }
 
     /// <summary>

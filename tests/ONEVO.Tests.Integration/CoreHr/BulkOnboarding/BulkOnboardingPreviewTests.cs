@@ -62,8 +62,9 @@ public sealed class BulkOnboardingPreviewTests : IAsyncLifetime
             Name = "Engineering",
             IsActive = true,
         });
+        // The caller is a real user: bulk_onboarding_batches.created_by_user_id has a key to users (task 39b).
+        _userId = TestUsers.New(db, _tenantId);
         await db.SaveChangesAsync();
-        _userId = Guid.NewGuid();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -110,7 +111,8 @@ public sealed class BulkOnboardingPreviewTests : IAsyncLifetime
     {
         var upload = new UploadBulkOnboardingBatchCommandHandler(
             new EfBulkOnboardingBatchRepository(db),
-            new StubCurrentUser(_tenantId, _userId));
+            new StubCurrentUser(_tenantId, _userId),
+            new ONEVO.Infrastructure.Services.Storage.File.UploadPurposePolicy());
         var result = await upload.Handle(
             new UploadBulkOnboardingBatchCommand("employees.csv", System.Text.Encoding.UTF8.GetBytes(csv), _legalEntityId, null, null, null),
             CancellationToken.None);

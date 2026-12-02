@@ -42,7 +42,7 @@ public sealed class BaseLoginArchitectureTests
     {
         var migration = File.ReadAllText(Path.Combine(
             FindRepositoryRoot(), "src", "ONEVO.Infrastructure", "Migrations",
-            "20261118095952_AddGoogleLoginSubjectLookup.cs"));
+            "20261202050512_AddGoogleLoginSubjectLookup.cs"));
 
         migration.Should().Contain("WITH EXECUTE AS N'crownus_auth_base_login_fn_owner'");
         migration.Should().Contain("SELECT TOP (9)");
