@@ -75,6 +75,14 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "platform_announcements", "support_tickets", "support_ticket_comments", "support_ticket_attachments",
     ];
 
+    // Columns added to existing tables by migrations after the SQL Server baseline. Not on PostgreSQL
+    // by design. Add a column here in the same change as the migration that creates it.
+    private static readonly string[] ColumnsAddedAfterBaseline =
+    [
+        // 20261118095952_AddGoogleLoginSubjectLookup
+        "mfa_challenges.pending_external_identity_json",
+    ];
+
     [Fact]
     public async Task EveryPostgresColumn_ExistsOnSqlServer_AndNothingExtra()
     {
@@ -94,7 +102,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         Assert.Empty(expected.Except(actual).Except(DroppedColumns));
         Assert.Empty(actual.Except(expected)
             .Where(c => !AddedColumns.Contains(c.Split('.')[1]))
-            .Where(c => !TablesAddedAfterBaseline.Contains(c.Split('.')[0])));
+            .Where(c => !TablesAddedAfterBaseline.Contains(c.Split('.')[0]))
+            .Except(ColumnsAddedAfterBaseline));
     }
 
     /// <summary>

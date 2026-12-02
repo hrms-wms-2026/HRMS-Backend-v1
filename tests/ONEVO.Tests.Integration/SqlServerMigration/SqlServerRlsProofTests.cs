@@ -260,7 +260,10 @@ public sealed class SqlServerAppLoginRightsTests(SqlServerFixture fixture) : IAs
             }
         }
 
-        Assert.Equal(["auth_internal.auth_lookup_base_login_candidates"], procedures);
+        // The two pre-tenant login lookups: password by email, and Google by subject + email (DEC-062).
+        Assert.Equal(
+            ["auth_internal.auth_lookup_base_login_candidates", "auth_internal.auth_lookup_google_login_candidates"],
+            procedures.Order(StringComparer.Ordinal).ToList());
     }
 
     [Fact]
