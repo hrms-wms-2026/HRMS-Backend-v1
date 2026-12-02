@@ -16,8 +16,8 @@ public static class WeeklyWorkProgressCalculator
     public static WeekProgressDto Compute(WeeklyWorkProgressInput input)
     {
         var weekEnd = input.WeekStart.AddDays(6);
-        var configured = input.WorkStart is { } ws && input.WorkEnd is { } we && ws < we;
-        var requiredMinutes = configured ? (int)(input.WorkEnd!.Value - input.WorkStart!.Value).TotalMinutes : 0;
+        var requiredMinutes = DailyMinutes(input.WorkStart, input.WorkEnd, input.BreakMinutes);
+        var configured = requiredMinutes > 0;
         // Passing the week's last day as "today" keeps the whole week (the calendar clips to today otherwise).
         var workdays = ExpectedWorkdayCalendar.Build(
             configured ? input.WorkingWeekdays : new HashSet<int>(), input.Holidays,
@@ -78,6 +78,15 @@ public static class WeeklyWorkProgressCalculator
             Percent(worked, expectedTotal), Percent(scheduled, expectedTotal),
             adherenceScheduled > 0 ? Percent(adherenceMet, adherenceScheduled) : null,
             Status(expectedTotal, expectedToDate, worked), days);
+    }
+
+    /// <summary>A working day's full minutes: the work window less the daily break. 0 = no target (times not set,
+    /// the end not after the start, or a break that fills the whole window).</summary>
+    public static int DailyMinutes(TimeOnly? workStart, TimeOnly? workEnd, int? breakMinutes)
+    {
+        if (workStart is not { } start || workEnd is not { } end || start >= end)
+            return 0;
+        return Math.Max(0, (int)(end - start).TotalMinutes - Math.Max(0, breakMinutes ?? 0));
     }
 
     private static int OverlapMinutes(DateTimeOffset from, DateTimeOffset to, DateTimeOffset dayStart, DateTimeOffset dayEnd)
