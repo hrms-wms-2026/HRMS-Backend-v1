@@ -40,6 +40,36 @@ public sealed class DashboardManifestBuilder(
         Guid dashboardId,
         string breakpoint,
         CancellationToken ct)
+        => await BuildResolvedAsync(
+            breakpoint,
+            async () =>
+            {
+                var dashboard = await dashboards.GetByIdAsync(currentUser.TenantId, dashboardId, ct);
+                return IsOwnedByCurrentUser(dashboard) ? dashboard : null;
+            },
+            ct);
+
+    public async Task<Result<DashboardManifestBuild>> BuildByKeyAsync(
+        string dashboardKey,
+        string breakpoint,
+        CancellationToken ct)
+        => await BuildResolvedAsync(
+            breakpoint,
+            async () =>
+            {
+                var dashboard = await dashboards.GetByKeyAsync(
+                    currentUser.TenantId,
+                    currentUser.UserId,
+                    dashboardKey,
+                    ct);
+                return IsOwnedByCurrentUser(dashboard) ? dashboard : null;
+            },
+            ct);
+
+    private async Task<Result<DashboardManifestBuild>> BuildResolvedAsync(
+        string breakpoint,
+        Func<Task<UserDashboard?>> resolveDashboard,
+        CancellationToken ct)
     {
         if (!currentUser.IsAuthenticated)
             return Result<DashboardManifestBuild>.Forbidden();
@@ -47,8 +77,8 @@ public sealed class DashboardManifestBuilder(
         if (!Breakpoints.All.Contains(breakpoint))
             return Result<DashboardManifestBuild>.UnprocessableEntity($"Unknown breakpoint '{breakpoint}'.");
 
-        var dashboard = await dashboards.GetByIdAsync(currentUser.TenantId, dashboardId, ct);
-        if (dashboard is null || dashboard.UserId != currentUser.UserId)
+        var dashboard = await resolveDashboard();
+        if (dashboard is null)
             return Result<DashboardManifestBuild>.NotFound("Dashboard not found.");
 
         var columns = Breakpoints.Columns(breakpoint);
@@ -119,6 +149,11 @@ public sealed class DashboardManifestBuilder(
             hasGated,
             capabilitiesUnavailable));
     }
+
+    private bool IsOwnedByCurrentUser(UserDashboard? dashboard) =>
+        dashboard is not null
+        && dashboard.TenantId == currentUser.TenantId
+        && dashboard.UserId == currentUser.UserId;
 
     /// <summary>Keeps valid non-overlapping stored rects, auto-places the rest, then gravity-compacts.</summary>
     private static Dictionary<Guid, GridRect> ResolveRects(

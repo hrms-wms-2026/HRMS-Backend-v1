@@ -100,6 +100,28 @@ public sealed class UserDashboardRepositoryTests : IClassFixture<UserDashboardRe
     }
 
     [Fact]
+    public async Task GetByKeyAsync_LoadsOnlyTheRequestedTenantUserAndKeyWithItsGraph()
+    {
+        var tenantId = await TestTenants.NewAsync(_fixture.CreateContext);
+        var userId = await TestUsers.NewAsync(_fixture.CreateContext, tenantId);
+        var otherUserId = await TestUsers.NewAsync(_fixture.CreateContext, tenantId);
+        var seeded = await SeedAsync(tenantId, userId);
+
+        using var db = _fixture.CreateContext();
+        var repository = new EfUserDashboardRepository(db);
+
+        var found = await repository.GetByKeyAsync(tenantId, userId, Key);
+
+        found.Should().NotBeNull();
+        found!.Id.Should().Be(seeded.Id);
+        found.Widgets.Should().NotBeEmpty();
+        found.Widgets.Should().OnlyContain(widget => widget.Layouts.Count == 3);
+        (await repository.GetByKeyAsync(tenantId, otherUserId, Key)).Should().BeNull();
+        (await repository.GetByKeyAsync(Guid.NewGuid(), userId, Key)).Should().BeNull();
+        (await repository.GetByKeyAsync(tenantId, userId, DashboardKeys.MyTeam)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task TryAddAsync_SecondInsertForSameTenantUserKey_ReturnsFalseAndFirstWins()
     {
         var tenantId = await TestTenants.NewAsync(_fixture.CreateContext);

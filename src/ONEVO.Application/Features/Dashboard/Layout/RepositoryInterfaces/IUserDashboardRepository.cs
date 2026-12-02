@@ -7,6 +7,13 @@ public interface IUserDashboardRepository
     /// <summary>The user's dashboard with widgets and layouts (tracked), or null when not seeded yet.</summary>
     Task<UserDashboard?> GetAsync(Guid tenantId, Guid userId, string dashboardKey, CancellationToken ct = default);
 
+    /// <summary>The requested dashboard with widgets and layouts, scoped to its tenant and owner.</summary>
+    Task<UserDashboard?> GetByKeyAsync(
+        Guid tenantId,
+        Guid userId,
+        string dashboardKey,
+        CancellationToken ct = default);
+
     /// <summary>A dashboard by id with widgets and layouts (tracked); ownership is the caller's check.</summary>
     Task<UserDashboard?> GetByIdAsync(Guid tenantId, Guid dashboardId, CancellationToken ct = default);
 

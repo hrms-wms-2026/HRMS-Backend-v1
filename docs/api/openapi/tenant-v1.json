@@ -14182,6 +14182,36 @@
         }
       }
     },
+    "/api/v1/dashboards/by-key/{dashboardKey}/manifest": {
+      "get": {
+        "tags": [
+          "DashboardLayout"
+        ],
+        "parameters": [
+          {
+            "name": "dashboardKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "breakpoint",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "desktop"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/dashboards/{id}/widgets/available": {
       "get": {
         "tags": [

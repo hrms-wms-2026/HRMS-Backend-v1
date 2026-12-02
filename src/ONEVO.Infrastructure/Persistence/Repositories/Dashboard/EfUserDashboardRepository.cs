@@ -15,6 +15,14 @@ public class EfUserDashboardRepository : IUserDashboardRepository
         => WithChildren().FirstOrDefaultAsync(
             d => d.TenantId == tenantId && d.UserId == userId && d.DashboardKey == dashboardKey, ct);
 
+    public Task<UserDashboard?> GetByKeyAsync(
+        Guid tenantId,
+        Guid userId,
+        string dashboardKey,
+        CancellationToken ct = default)
+        => WithChildren().FirstOrDefaultAsync(
+            d => d.TenantId == tenantId && d.UserId == userId && d.DashboardKey == dashboardKey, ct);
+
     public Task<UserDashboard?> GetByIdAsync(Guid tenantId, Guid dashboardId, CancellationToken ct = default)
         => WithChildren().FirstOrDefaultAsync(d => d.TenantId == tenantId && d.Id == dashboardId, ct);
 
