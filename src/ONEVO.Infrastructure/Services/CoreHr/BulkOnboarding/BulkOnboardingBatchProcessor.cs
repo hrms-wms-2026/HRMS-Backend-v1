@@ -164,7 +164,8 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
                 DepartmentId: row.ResolvedDepartmentId,
                 PositionId: row.ResolvedPositionId,
                 EmploymentType: Get("employmentType") ?? batch.DefaultEmploymentType ?? string.Empty,
-                StartDate: DateOnly.TryParse(Get("startDate"), out var startDate) ? startDate : default,
+                StartDate: ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingDateParser
+                    .TryParse(Get("startDate"), out var startDate) ? startDate : default,
                 EmployeeNumber: Get("employeeNumber"),
                 WorkModeId: row.ResolvedWorkModeId ?? batch.DefaultWorkModeId,
                 SelectedTemplateId: row.ResolvedTemplateId,
