@@ -106,7 +106,10 @@ public class ListEmployeesQueryHandler : IRequestHandler<ListEmployeesQuery, Res
                 request.ReportingManagerId,
                 sortBy,
                 request.SortDescending,
-                request.ActiveOnly);
+                request.ActiveOnly,
+                request.DepartmentIds is { Count: > 0 } departmentIds ? departmentIds : null,
+                request.PositionIds is { Count: > 0 } positionIds ? positionIds : null,
+                request.ReportingManagerIds is { Count: > 0 } managerIds ? managerIds : null);
 
             (items, totalCount) = includeAttendanceWarnings
                 ? await _employeeRepository.ListVisibleAsync(

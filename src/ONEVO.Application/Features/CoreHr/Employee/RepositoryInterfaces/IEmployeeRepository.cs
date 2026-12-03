@@ -20,7 +20,11 @@ public sealed record EmployeeListFilter(
     // participants) that should only ever offer someone who could actually attend. Same
     // definition of "active" as MilestoneMembershipCoordinator.GetActiveAssigneeAsync and
     // CreateProjectCommandHandler already use elsewhere for assignment eligibility.
-    bool ActiveOnly = false);
+    bool ActiveOnly = false,
+    // Multi-select list filters (match any). Used alongside / instead of the single-id fields above.
+    IReadOnlyCollection<Guid>? DepartmentIds = null,
+    IReadOnlyCollection<Guid>? PositionIds = null,
+    IReadOnlyCollection<Guid>? ReportingManagerIds = null);
 /// <summary>
 /// Enables the employee-list repository to calculate attendance warnings in one batch query. A
 /// null option means attendance-sensitive data must not be projected.
