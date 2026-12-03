@@ -342,14 +342,14 @@ public static class PermissionCatalog
         Assignable(LegalEntity.Update, "org_structure", "Edit a legal entity's general settings."),
         Assignable(LegalEntity.Delete, "org_structure", "Deactivate (soft-delete) a legal entity."),
 
-        // Leave (Legacy compatibility alias - to be migrated to time_off. Not used for Module Catalog ownership)
+        // Leave: the permissions every Time Off endpoint checks. Their module key "leave" is the Time Off module in the catalog.
         Assignable(Leave.Read, "leave", "View leave records for all employees in scope."),
         Assignable(Leave.ReadTeam, "leave", "View leave records for direct reports only."),
         Assignable(Leave.Create, "leave", "Apply for leave on behalf of others."),
         Assignable(Leave.Approve, "leave", "Approve or reject leave requests."),
         Assignable(Leave.Manage, "leave", "Manage leave types, policies, balances."),
 
-        // Time Off (Canonical Developer Platform keys)
+        // time_off:* codes are not checked by any endpoint and belong to no catalog module.
         Assignable(TimeOff.Read, "time_off", "View time off records for all employees in scope."),
         Assignable(TimeOff.Create, "time_off", "Apply for time off on behalf of others."),
         Assignable(TimeOff.Approve, "time_off", "Approve or reject time off requests."),

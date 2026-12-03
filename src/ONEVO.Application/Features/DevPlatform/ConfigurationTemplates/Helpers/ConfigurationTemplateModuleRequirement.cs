@@ -9,7 +9,7 @@ internal static class ConfigurationTemplateModuleRequirement
         {
             [ConfigurationTemplate.TypeConfiguration] = null,
             [ConfigurationTemplate.TypePositionTemplate] = "core_hr",
-            [ConfigurationTemplate.TypeTimeOffPolicy] = "time_off",
+            [ConfigurationTemplate.TypeTimeOffPolicy] = "leave",
             [ConfigurationTemplate.TypeMonitoringPolicy] = "monitoring",
             [ConfigurationTemplate.TypeAppAllowlist] = "monitoring",
             [ConfigurationTemplate.TypeOnboarding] = "core_hr",

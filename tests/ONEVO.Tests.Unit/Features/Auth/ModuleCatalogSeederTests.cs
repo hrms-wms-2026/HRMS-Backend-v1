@@ -58,17 +58,22 @@ public class ModuleCatalogSeederTests
 
         var ownerships = await db.ModulePermissionOwnerships.ToListAsync();
 
-        // Prove ownership contains canonical
-        ownerships.Should().Contain(o => o.ModuleKey == "time_off" && o.PermissionCode == "time_off:read");
-        ownerships.Should().Contain(o => o.ModuleKey == "time_off" && o.PermissionCode == "time_off:create");
-        ownerships.Should().Contain(o => o.ModuleKey == "time_off" && o.PermissionCode == "time_off:approve");
-        ownerships.Should().Contain(o => o.ModuleKey == "time_off" && o.PermissionCode == "time_off:manage");
+        // Time Off's catalog key is "leave": it owns the leave:* permissions the endpoints check,
+        // and the unused time_off:* codes belong to no module.
+        ownerships.Should().Contain(o => o.ModuleKey == "leave" && o.PermissionCode == "leave:read");
+        ownerships.Should().NotContain(o => o.PermissionCode.StartsWith("time_off:"));
+        ownerships.Should().NotContain(o => o.ModuleKey == "time_off");
         ownerships.Should().Contain(o => o.ModuleKey == "calendar" && o.PermissionCode == "calendar:read");
         ownerships.Should().Contain(o => o.ModuleKey == "monitoring" && o.PermissionCode == "monitoring:read");
         ownerships.Should().Contain(o => o.ModuleKey == "monitoring" && o.PermissionCode == "monitoring:configure");
 
+        var timeOff = await db.ModuleCatalog.SingleAsync(m => m.ModuleKey == "leave");
+        timeOff.Name.Should().Be("Time Off");
+        (await db.ModuleCatalog.AnyAsync(m => m.ModuleKey == "time_off")).Should().BeFalse();
+        (await db.ModuleFeatures.Where(f => f.FeatureKey.StartsWith("time_off.")).Select(f => f.ModuleKey).Distinct().ToListAsync())
+            .Should().Equal("leave");
+
         // Prove ownership does NOT contain legacy or invalid monitoring keys
-        ownerships.Should().NotContain(o => o.PermissionCode.StartsWith("leave:"));
         ownerships.Should().NotContain(o => o.PermissionCode == "monitoring:view");
         ownerships.Should().NotContain(o => o.PermissionCode == "monitoring:view-settings");
         ownerships.Should().NotContain(o => o.PermissionCode == "integrations:read");
