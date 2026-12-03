@@ -22,12 +22,6 @@ public class ClockInPolicyConfiguration : IEntityTypeConfiguration<ClockInPolicy
         builder.Property(p => p.NotificationRecipientResolver).HasMaxLength(50).IsRequired();
         builder.Property(p => p.DeductionRulesChangedAt).HasColumnName("deduction_rules_changed_at");
 
-        builder.HasIndex(p => p.TenantId)
-            .HasDatabaseName("ix_clock_in_policies_tenant_id");
-
-        builder.HasIndex(p => new { p.TenantId, p.LegalEntityId })
-            .HasDatabaseName("ix_clock_in_policies_tenant_id_legal_entity_id");
-
         builder.HasIndex(p => new { p.TenantId, p.LegalEntityId, p.IsActive, p.ScopeType })
             .HasDatabaseName("ix_clock_in_policies_tenant_le_active_scope");
 

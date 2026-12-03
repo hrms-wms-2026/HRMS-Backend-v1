@@ -16,7 +16,6 @@ public class LeavePolicyConfiguration : IEntityTypeConfiguration<LeavePolicy>
         builder.Property(p => p.Name).HasMaxLength(150).IsRequired();
         builder.Property(p => p.Description).HasMaxLength(1000);
 
-        builder.HasIndex(p => p.TenantId).HasDatabaseName("ix_leave_policies_tenant_id");
         builder.HasIndex(p => new { p.TenantId, p.LeaveTypeId }).HasDatabaseName("ix_leave_policies_tenant_leave_type");
         builder.HasOne<LeaveType>().WithMany().HasForeignKey(p => p.LeaveTypeId).OnDelete(DeleteBehavior.Restrict);
     }

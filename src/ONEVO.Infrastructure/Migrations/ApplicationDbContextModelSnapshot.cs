@@ -1381,9 +1381,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_user_roles_tenant_id");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_user_roles_user_id");
-
                     b.ToTable("user_roles", (string)null);
                 });
 
@@ -2258,9 +2255,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_external_calendar_connections_user_id");
 
-                    b.HasIndex("TenantId", "UserId")
-                        .HasDatabaseName("ix_external_calendar_connections_tenant_id_user_id");
-
                     b.HasIndex("TenantId", "UserId", "Provider")
                         .IsUnique()
                         .HasDatabaseName("ix_external_calendar_connections_one_per_user_provider");
@@ -2681,6 +2675,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_conversation_messages");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("AuthorEmployeeId")
                         .HasDatabaseName("ix_conversation_messages_author_employee_id");
 
@@ -2690,11 +2686,13 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("DeletedByEmployeeId")
                         .HasDatabaseName("ix_conversation_messages_deleted_by_employee_id");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_conversation_messages_tenant_id");
-
                     b.HasIndex("ConversationId", "CreatedAt")
                         .HasDatabaseName("ix_conversation_messages_conversation_id_created_at");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasDatabaseName("cx_conversation_messages_tenant_created");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CreatedAt", "Id"));
 
                     b.ToTable("conversation_messages", null, t =>
                         {
@@ -7907,9 +7905,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("RelatedRequestId")
                         .HasDatabaseName("ix_leave_balance_audits_related_request_id");
 
-                    b.HasIndex("TenantId", "EmployeeId", "LeaveTypeId")
-                        .HasDatabaseName("ix_leave_balance_audits_tenant_employee_type");
-
                     b.HasIndex("TenantId", "EmployeeId", "LeaveTypeId", "Year")
                         .HasDatabaseName("ix_leave_balance_audits_tenant_employee_type_year");
 
@@ -8064,9 +8059,6 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("LeaveTypeId")
                         .HasDatabaseName("ix_leave_policies_leave_type_id");
-
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_leave_policies_tenant_id");
 
                     b.HasIndex("TenantId", "LeaveTypeId")
                         .HasDatabaseName("ix_leave_policies_tenant_leave_type");
@@ -8700,9 +8692,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_leave_types");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_leave_types_tenant_id");
-
                     b.HasIndex("TenantId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_leave_types_tenant_id_code");
@@ -9276,11 +9265,18 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_face_verification_attempts");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("EmployeeId")
                         .HasDatabaseName("ix_face_verification_attempts_employee_id");
 
                     b.HasIndex("PhotoFileId")
                         .HasDatabaseName("ix_face_verification_attempts_photo_file_id");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasDatabaseName("cx_face_verification_attempts_tenant_created");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CreatedAt", "Id"));
 
                     b.HasIndex("TenantId", "EmployeeId", "Purpose", "CreatedAt")
                         .HasDatabaseName("ix_face_verification_attempts_tenant_employee_purpose_created");
@@ -10718,9 +10714,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_tray_device_registrations_user_id");
 
-                    b.HasIndex("TenantId", "UserId", "IsActive")
-                        .HasDatabaseName("ix_tray_device_registrations_tenant_id_user_id_is_active");
-
                     b.HasIndex("TenantId", "UserId", "IsActive", "LastSeenAt")
                         .HasDatabaseName("ix_tray_device_registrations_tenant_id_user_id_is_active_last_seen_at");
 
@@ -10857,12 +10850,6 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("ParentDepartmentId")
                         .HasDatabaseName("ix_departments_parent_department_id");
-
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_departments_tenant_id");
-
-                    b.HasIndex("TenantId", "LegalEntityId")
-                        .HasDatabaseName("ix_departments_tenant_id_legal_entity_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "Name")
                         .IsUnique()
@@ -11042,9 +11029,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("ParentLegalEntityId")
                         .HasDatabaseName("ix_legal_entities_parent_legal_entity_id");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_legal_entities_tenant_id");
-
                     b.HasIndex("TenantId", "CompanyCode")
                         .IsUnique()
                         .HasDatabaseName("ix_legal_entities_tenant_id_company_code")
@@ -11165,9 +11149,6 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("ResponsibleEmployeeId")
                         .HasDatabaseName("ix_management_coverage_records_responsible_employee_id");
-
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_management_coverage_records_tenant_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "OwnerOrder")
                         .IsUnique()
@@ -11298,12 +11279,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("ReportsToPositionId")
                         .HasDatabaseName("ix_positions_reports_to_position_id");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_positions_tenant_id");
-
-                    b.HasIndex("TenantId", "LegalEntityId")
-                        .HasDatabaseName("ix_positions_tenant_id_legal_entity_id");
-
                     b.HasIndex("TenantId", "LegalEntityId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_positions_tenant_id_legal_entity_id_code")
@@ -11371,9 +11346,6 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("RoleId")
                         .HasDatabaseName("ix_position_access_templates_role_id");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_position_access_templates_tenant_id");
-
                     b.HasIndex("TenantId", "PositionId")
                         .IsUnique()
                         .HasDatabaseName("ix_position_access_templates_tenant_id_position_id");
@@ -11432,9 +11404,6 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("ReportsToPositionId")
                         .HasDatabaseName("ix_position_reporting_history_reports_to_position_id");
-
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_position_reporting_history_tenant_id");
 
                     b.HasIndex("TenantId", "PositionId", "EffectiveFrom", "EffectiveTo")
                         .HasDatabaseName("ix_position_reporting_history_tenant_position_effective");
@@ -11895,6 +11864,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("DeduplicationKey")
                         .IsUnique()
                         .HasDatabaseName("ix_outbox_messages_deduplication_key")
@@ -11904,11 +11875,13 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasDatabaseName("ix_outbox_messages_processing_locked_until")
                         .HasFilter("status = 'processing'");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_outbox_messages_tenant_id");
-
                     b.HasIndex("Status", "NextAttemptAt")
                         .HasDatabaseName("ix_outbox_messages_status_next_attempt_at");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasDatabaseName("cx_outbox_messages_tenant_created");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CreatedAt", "Id"));
 
                     b.ToTable("outbox_messages", null, t =>
                         {
@@ -12642,8 +12615,15 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_notifications");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("RecipientUserId")
                         .HasDatabaseName("ix_notifications_recipient_user_id");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasDatabaseName("cx_notifications_tenant_created");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CreatedAt", "Id"));
 
                     b.HasIndex("TenantId", "RecipientUserId", "IsRead", "CreatedAt")
                         .HasDatabaseName("ix_notifications_tenant_id_recipient_user_id_is_read_created_at");
@@ -12761,6 +12741,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_notification_deliveries");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("NotificationId")
                         .HasDatabaseName("ix_notification_deliveries_notification_id");
 
@@ -12769,6 +12751,11 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("TemplateVersionId")
                         .HasDatabaseName("ix_notification_deliveries_template_version_id");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasDatabaseName("cx_notification_deliveries_tenant_created");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CreatedAt", "Id"));
 
                     b.HasIndex("TenantId", "Channel", "RecipientUserId", "Status")
                         .HasDatabaseName("ix_notification_deliveries_tenant_channel_recipient_status");
@@ -14431,6 +14418,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_attendance_records");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("EmployeeId")
                         .HasDatabaseName("ix_attendance_records_employee_id");
 
@@ -14443,6 +14432,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("TenantId", "EmployeeId", "Date")
                         .IsUnique()
                         .HasDatabaseName("ix_attendance_records_tenant_id_employee_id_date");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "EmployeeId", "Date"));
 
                     b.ToTable("attendance_records", null, t =>
                         {
@@ -14496,6 +14487,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_break_records");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("EmployeeId")
                         .HasDatabaseName("ix_break_records_employee_id");
 
@@ -14503,6 +14496,11 @@ namespace ONEVO.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_break_records_one_open_per_employee")
                         .HasFilter("break_end IS NULL");
+
+                    b.HasIndex("TenantId", "BreakStart", "Id")
+                        .HasDatabaseName("cx_break_records_tenant_break_start");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "BreakStart", "Id"));
 
                     b.HasIndex("TenantId", "EmployeeId", "BreakStart")
                         .HasDatabaseName("ix_break_records_tenant_id_employee_id_break_start");
@@ -14556,14 +14554,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("ClockInPolicyId")
                         .HasDatabaseName("ix_clock_in_late_deduction_rules_clock_in_policy_id");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_clock_in_late_deduction_rules_tenant_id");
-
                     b.HasIndex("TimeOffTypeId")
                         .HasDatabaseName("ix_clock_in_late_deduction_rules_time_off_type_id");
-
-                    b.HasIndex("TenantId", "ClockInPolicyId")
-                        .HasDatabaseName("ix_clock_in_late_deduction_rules_tenant_id_policy_id");
 
                     b.HasIndex("TenantId", "ClockInPolicyId", "LateArrivalMinute")
                         .IsUnique()
@@ -14664,12 +14656,6 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("LegalEntityId")
                         .HasDatabaseName("ix_clock_in_policies_legal_entity_id");
-
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_clock_in_policies_tenant_id");
-
-                    b.HasIndex("TenantId", "LegalEntityId")
-                        .HasDatabaseName("ix_clock_in_policies_tenant_id_legal_entity_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "IsActive", "ScopeType")
                         .HasDatabaseName("ix_clock_in_policies_tenant_le_active_scope");
@@ -14939,12 +14925,16 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_presence_sessions");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("EmployeeId")
                         .HasDatabaseName("ix_presence_sessions_employee_id");
 
                     b.HasIndex("TenantId", "EmployeeId", "Date")
                         .IsUnique()
                         .HasDatabaseName("ix_presence_sessions_tenant_id_employee_id_date");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "EmployeeId", "Date"));
 
                     b.ToTable("presence_sessions", (string)null);
                 });
@@ -15130,12 +15120,6 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("LegalEntityId")
                         .HasDatabaseName("ix_tenant_work_modes_legal_entity_id");
-
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_tenant_work_modes_tenant_id");
-
-                    b.HasIndex("TenantId", "LegalEntityId")
-                        .HasDatabaseName("ix_tenant_work_modes_tenant_id_legal_entity_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "IsActive")
                         .HasDatabaseName("ix_tenant_work_modes_tenant_le_active");
@@ -17557,6 +17541,8 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_task_clocking_sessions");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_task_clocking_sessions_created_by_id");
 
@@ -17570,6 +17556,11 @@ namespace ONEVO.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_task_clocking_sessions_one_open_per_task")
                         .HasFilter("clock_out_at IS NULL");
+
+                    b.HasIndex("TenantId", "ClockInAt", "Id")
+                        .HasDatabaseName("cx_task_clocking_sessions_tenant_clock_in");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "ClockInAt", "Id"));
 
                     b.HasIndex("TenantId", "EmployeeId", "ClockInAt")
                         .HasDatabaseName("ix_task_clocking_sessions_tenant_id_employee_id_clock_in_at");

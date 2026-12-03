@@ -19,8 +19,6 @@ public class LeaveTypeConfiguration : IEntityTypeConfiguration<LeaveType>
         builder.Property(t => t.DocumentRequiredAfterHours).HasColumnType("decimal(7,2)");
         builder.Property(t => t.AcceptedDocumentTypes);
 
-        builder.HasIndex(t => t.TenantId).HasDatabaseName("ix_leave_types_tenant_id");
-
         builder.HasIndex(t => new { t.TenantId, t.Name })
             .IsUnique()
             .HasDatabaseName("ix_leave_types_tenant_id_name");

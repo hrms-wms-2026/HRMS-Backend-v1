@@ -9,7 +9,12 @@ public class TaskClockingSessionConfiguration : IEntityTypeConfiguration<TaskClo
     public void Configure(EntityTypeBuilder<TaskClockingSession> builder)
     {
         builder.ToTable("task_clocking_sessions");
-        builder.HasKey(session => session.Id);
+        // Task 40a: clustered on (tenant_id, clock_in_at, id) instead of the random GUID id, so new sessions append at
+        // the end of the table. The primary key on id stays, nonclustered.
+        builder.HasKey(session => session.Id).IsClustered(false);
+        builder.HasIndex(session => new { session.TenantId, session.ClockInAt, session.Id })
+            .IsClustered()
+            .HasDatabaseName("cx_task_clocking_sessions_tenant_clock_in");
         builder.Property(session => session.Reason);
 
         builder.HasIndex(session => new { session.TenantId, session.TaskId })

@@ -263,7 +263,8 @@ public sealed partial class DapiPerformanceBaselineSeeder
                 TaskId = taskId,
                 UserId = assignee.UserId,
                 EmployeeId = assignee.EmployeeId,
-                AssignedById = DapiOwnerUserId,
+                // The squad lead assigns the work. assigned_by_id is an employee id (foreign key since task 39b).
+                AssignedById = lead.EmployeeId,
                 AssignedAt = created
             });
         }
