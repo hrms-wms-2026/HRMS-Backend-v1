@@ -28,4 +28,13 @@ public interface IOnboardingDraftRepository
     void SetExpectedVersion(ONEVO.Domain.Features.CoreHr.Entities.OnboardingDraft draft, string expectedVersion);
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The open draft (not cancelled or finalized) this user started for this work email in this legal entity at
+    /// or after <paramref name="createdSince"/>, excluding <paramref name="excludeIds"/>; null when there is none.
+    /// Bulk onboarding uses it to link a draft an interrupted pass already created instead of creating it again.
+    /// </summary>
+    Task<Guid?> FindOpenDraftIdAsync(
+        Guid tenantId, Guid legalEntityId, Guid startedById, string workEmail, DateTimeOffset createdSince,
+        IReadOnlyCollection<Guid> excludeIds, CancellationToken ct = default);
 }

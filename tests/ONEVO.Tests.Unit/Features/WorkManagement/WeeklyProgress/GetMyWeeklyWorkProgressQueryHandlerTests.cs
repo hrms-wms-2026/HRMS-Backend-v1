@@ -51,7 +51,7 @@ public class GetMyWeeklyWorkProgressQueryHandlerTests
     private readonly List<LeaveRequest> _approvedLeaves = [];
     private readonly List<WeekTaskWeight> _taskWeights = [];
 
-    private GetMyWeeklyWorkProgressQueryHandler Handler(bool plannerEnabled = false, bool hasEmployee = true)
+    private GetMyWeeklyWorkProgressQueryHandler Handler(bool plannerEnabled = false, bool hasEmployee = true, Action<LegalEntity>? entity = null)
     {
         _user.SetupGet(u => u.TenantId).Returns(TenantId);
         _user.SetupGet(u => u.UserId).Returns(UserId);
@@ -63,11 +63,13 @@ public class GetMyWeeklyWorkProgressQueryHandlerTests
         {
             Id = EmployeeId, TenantId = TenantId, UserId = UserId, LegalEntityId = LegalEntityId, HireDate = new DateOnly(2020, 1, 1),
         });
-        _legalEntities.Setup(l => l.GetByIdForTenantAsync(TenantId, LegalEntityId, It.IsAny<CancellationToken>())).ReturnsAsync(new LegalEntity
+        var legalEntity = new LegalEntity
         {
             Id = LegalEntityId, TenantId = TenantId, Timezone = "UTC", StandardWorkingDays = "[1,2,3,4,5]",
             WorkStartTime = new TimeOnly(9, 0), WorkEndTime = new TimeOnly(18, 0),
-        });
+        };
+        entity?.Invoke(legalEntity);
+        _legalEntities.Setup(l => l.GetByIdForTenantAsync(TenantId, LegalEntityId, It.IsAny<CancellationToken>())).ReturnsAsync(legalEntity);
         _timezones.Setup(t => t.ResolveForUserAsync(TenantId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync("UTC");
         _planner.Setup(p => p.ListBlocksAsync(TenantId, EmployeeId, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<PlannedTaskBlock>());
@@ -131,6 +133,34 @@ public class GetMyWeeklyWorkProgressQueryHandlerTests
         Assert.Equal(2700, dto.ThisWeek.ExpectedMinutes);
         Assert.Equal(new DateOnly(2026, 10, 19), dto.LastWeek.Days[0].Date);
         Assert.False(dto.PlannerEnabled);
+    }
+
+    [Fact]
+    public async Task Schedule_reports_the_daily_hours_less_the_break_and_the_working_days_from_the_first_day()
+    {
+        var result = await Handler(entity: e =>
+        {
+            e.BreakDurationMinutes = 60;
+            e.StandardWorkingDays = "[1,2,3,4,7]";
+            e.FirstDayOfWeek = 7;
+        }).Handle(new GetMyWeeklyWorkProgressQuery(null), default);
+
+        var dto = result.Value!;
+        Assert.Equal((true, 480, 60, 7), (dto.Schedule.Configured, dto.Schedule.DailyMinutes, dto.Schedule.BreakMinutes, dto.Schedule.FirstDayOfWeek));
+        Assert.Equal([7, 1, 2, 3, 4], dto.Schedule.WorkingDays);
+        Assert.Equal(480, dto.ThisWeek.Days[0].ExpectedMinutes);
+    }
+
+    [Fact]
+    public async Task Schedule_without_work_times_is_not_configured_but_keeps_the_working_days()
+    {
+        var result = await Handler(entity: e => { e.WorkStartTime = null; e.WorkEndTime = null; e.BreakDurationMinutes = 60; })
+            .Handle(new GetMyWeeklyWorkProgressQuery(null), default);
+
+        var dto = result.Value!;
+        Assert.Equal((false, 0, 0), (dto.Schedule.Configured, dto.Schedule.DailyMinutes, dto.Schedule.BreakMinutes));
+        Assert.Equal([1, 2, 3, 4, 5], dto.Schedule.WorkingDays);
+        Assert.Equal(0, dto.ThisWeek.ExpectedMinutes);
     }
 
     [Fact]
