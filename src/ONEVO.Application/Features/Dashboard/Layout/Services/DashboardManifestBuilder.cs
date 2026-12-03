@@ -31,7 +31,8 @@ public sealed record DashboardManifestBuild(
 public sealed class DashboardManifestBuilder(
     IUserDashboardRepository dashboards,
     IDashboardWidgetAccess access,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    DashboardSeeder seeder)
 {
     public const int RowHeight = 96;
     public const int Gap = 12;
@@ -57,11 +58,17 @@ public sealed class DashboardManifestBuilder(
             breakpoint,
             async () =>
             {
+                if (dashboardKey is not (DashboardKeys.MyWork or DashboardKeys.MyTeam))
+                    return null;
+
                 var dashboard = await dashboards.GetByKeyAsync(
                     currentUser.TenantId,
                     currentUser.UserId,
                     dashboardKey,
                     ct);
+                // A first-time user has no row yet: seed it here, as GET /dashboards/me does, because the
+                // key-based load no longer calls /me first.
+                dashboard ??= await seeder.EnsureAsync(dashboardKey, ct);
                 return IsOwnedByCurrentUser(dashboard) ? dashboard : null;
             },
             ct);

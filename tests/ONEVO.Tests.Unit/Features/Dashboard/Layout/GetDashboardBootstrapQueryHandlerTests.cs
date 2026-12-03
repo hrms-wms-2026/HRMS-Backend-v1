@@ -33,7 +33,8 @@ public sealed class GetDashboardBootstrapQueryHandlerTests
         _user.SetupGet(u => u.TenantId).Returns(TenantId);
         _user.SetupGet(u => u.UserId).Returns(UserId);
         _user.SetupGet(u => u.IsAuthenticated).Returns(true);
-        return new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
+        return new DashboardManifestBuilder(
+            _repo.Object, _access.Object, _user.Object, new DashboardSeeder(_repo.Object, _user.Object));
     }
 
     private GetDashboardBootstrapQueryHandler Handler()

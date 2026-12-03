@@ -29,7 +29,8 @@ public sealed class GetDashboardManifestQueryHandlerTests
         _user.SetupGet(u => u.TenantId).Returns(TenantId);
         _user.SetupGet(u => u.UserId).Returns(UserId);
         _user.SetupGet(u => u.IsAuthenticated).Returns(authenticated);
-        return new DashboardManifestBuilder(_repo.Object, _access.Object, _user.Object);
+        return new DashboardManifestBuilder(
+            _repo.Object, _access.Object, _user.Object, new DashboardSeeder(_repo.Object, _user.Object));
     }
 
     private UserDashboard Seed(string dashboardKey = DashboardKeys.MyWork)
@@ -211,6 +212,53 @@ public sealed class GetDashboardManifestQueryHandlerTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(404, result.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(DashboardKeys.MyWork)]
+    [InlineData(DashboardKeys.MyTeam)]
+    public async Task First_key_query_seeds_a_missing_dashboard_like_the_dashboards_list_does(string dashboardKey)
+    {
+        // A brand-new user has never called GET /dashboards/me, so no dashboard row exists yet.
+        // Like EfUserDashboardRepository.TryAddAsync, the insert assigns the missing ids.
+        _repo.Setup(r => r.TryAddAsync(It.IsAny<UserDashboard>(), It.IsAny<CancellationToken>()))
+            .Callback<UserDashboard, CancellationToken>((dashboard, _) =>
+            {
+                dashboard.Id = Guid.NewGuid();
+                foreach (var widget in dashboard.Widgets)
+                {
+                    widget.Id = Guid.NewGuid();
+                    widget.DashboardId = dashboard.Id;
+                    foreach (var layout in widget.Layouts)
+                        layout.WidgetId = widget.Id;
+                }
+            })
+            .ReturnsAsync(true);
+        _access.Setup(a => a.GetAllowedKeysAsync(dashboardKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DashboardWidgetRegistry.ForDashboard(dashboardKey)
+                .Select(definition => definition.Key)
+                .ToHashSet(StringComparer.Ordinal));
+
+        var result = await new GetDashboardManifestByKeyQueryHandler(Builder())
+            .Handle(new GetDashboardManifestByKeyQuery(dashboardKey, Breakpoints.Desktop), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(dashboardKey, result.Value!.Key);
+        Assert.NotEmpty(result.Value.Widgets);
+        _repo.Verify(r => r.TryAddAsync(
+            It.Is<UserDashboard>(d =>
+                d.TenantId == TenantId && d.UserId == UserId && d.DashboardKey == dashboardKey),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Unknown_key_is_never_seeded()
+    {
+        var result = await new GetDashboardManifestByKeyQueryHandler(Builder())
+            .Handle(new GetDashboardManifestByKeyQuery("missing", Breakpoints.Desktop), default);
+
+        Assert.Equal(404, result.StatusCode);
+        _repo.Verify(r => r.TryAddAsync(It.IsAny<UserDashboard>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
