@@ -114,6 +114,14 @@ public class DeploymentConfigurationValidatorTests
     }
 
     [Fact]
+    public void LocalRootHostAliases_AreRejectedOutsideDevelopment()
+    {
+        Problems(v => v["Tenancy:LocalRootHostAliases:0"] = "localhost").Should().ContainSingle()
+            .Which.Should().StartWith("Tenancy:LocalRootHostAliases");
+        Problems(v => v["Tenancy:LocalRootHostAliases:0"] = "").Should().BeEmpty();
+    }
+
+    [Fact]
     public void MasterKey_TooShort_IsRejected()
         => Problems(v => v["Encryption:MasterKey"] = "short-key").Should().ContainSingle()
             .Which.Should().Contain("at least 32");

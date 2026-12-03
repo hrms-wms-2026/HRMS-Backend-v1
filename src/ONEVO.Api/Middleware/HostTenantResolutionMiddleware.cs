@@ -14,6 +14,14 @@ public sealed class HostTenantResolutionMiddleware
     private readonly string _rootDomain;
     private readonly TenancyMode _mode;
 
+    /// <summary>
+    /// Development only (Tenancy:LocalRootHostAliases, e.g. ["localhost"]): extra exact host names that act as
+    /// the bare root host (System mode) and nothing else. No subdomains, no admin, no tenants. It exists because
+    /// Google only accepts public domains or localhost as JavaScript origins, so root-host Google sign-in cannot
+    /// run on a .test root. The deployment validator rejects a non-empty list outside Development.
+    /// </summary>
+    private readonly HashSet<string> _localRootHostAliases;
+
     private static readonly HashSet<string> AdminSubdomainSet =
         new(StringComparer.OrdinalIgnoreCase) { "admin", "console" };
 
@@ -38,6 +46,11 @@ public sealed class HostTenantResolutionMiddleware
         _rootDomain = configuration["Tenancy:RootDomain"]
             ?? throw new InvalidOperationException("Tenancy:RootDomain is not configured.");
         _mode = TenancyModeReader.Read(configuration);
+        _localRootHostAliases = new HashSet<string>(
+            (configuration.GetSection("Tenancy:LocalRootHostAliases").Get<string[]>() ?? [])
+                .Select(h => h.Trim().ToLowerInvariant())
+                .Where(h => h.Length > 0),
+            StringComparer.Ordinal);
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -57,6 +70,13 @@ public sealed class HostTenantResolutionMiddleware
         }
 
         var host = context.Request.Host.Host.ToLowerInvariant().Trim();
+
+        if (_mode != TenancyMode.SingleHost && _localRootHostAliases.Contains(host))
+        {
+            writableCtx.SetSystemMode();
+            await _next(context);
+            return;
+        }
 
         if (host != _rootDomain && !host.EndsWith("." + _rootDomain, StringComparison.Ordinal))
         {
