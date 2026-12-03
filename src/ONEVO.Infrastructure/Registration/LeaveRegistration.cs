@@ -31,6 +31,8 @@ internal static class LeaveRegistration
             ONEVO.Application.Features.Leave.Policy.Services.ILeavePolicyResolver,
             ONEVO.Application.Features.Leave.Policy.Services.LeavePolicyResolver>();
         services.AddScoped<ONEVO.Application.Features.Leave.Policy.Services.LeavePolicyAssignmentService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Policy.Services.LeavePolicyCreationService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Type.Services.LeaveTypeCreationService>();
         services.AddScoped<
             ONEVO.Application.Features.Leave.Entitlement.RepositoryInterfaces.ILeaveEntitlementRepository,
             ONEVO.Infrastructure.Persistence.Repositories.Leave.Entitlement.EfLeaveEntitlementRepository>();

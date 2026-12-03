@@ -440,6 +440,44 @@ public sealed class ClockInOutCommandHandlerTests
     }
 
     [Fact]
+    public async Task ClockOut_ClosesBreakLeftOpenOnEarlierDayAtThatDaysEndAndClocksOut()
+    {
+        // A break left open days ago (app closed mid-break) is not today's break: the tray shows
+        // "not on break", so it must not block today's clock-out.
+        var fixture = CreateFixture();
+        var record = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(),
+            TenantId = TenantId,
+            EmployeeId = EmployeeId,
+            Date = WorkDate,
+            ActualStart = UtcNow.AddHours(-8),
+            RequiredWorkMinutes = 480,
+            Status = AttendanceRecord.StatusActive
+        };
+        // 2026-08-17 14:00 Colombo; that local day ends 2026-08-17 18:30 UTC.
+        var staleBreak = new BreakRecord
+        {
+            TenantId = TenantId,
+            EmployeeId = EmployeeId,
+            BreakStart = new DateTimeOffset(2026, 8, 17, 8, 30, 0, TimeSpan.Zero)
+        };
+        fixture.Attendance
+            .Setup(x => x.GetTrackedRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(record);
+        fixture.Attendance
+            .Setup(x => x.GetAnyOpenBreakTrackedAsync(TenantId, EmployeeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(staleBreak);
+
+        var result = await fixture.ClockOut.Handle(new ClockOutCommand(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(new DateTimeOffset(2026, 8, 17, 18, 30, 0, TimeSpan.Zero), staleBreak.BreakEnd);
+        Assert.Equal(UtcNow, record.ActualEnd);
+        Assert.Equal(480, record.WorkedMinutes);
+    }
+
+    [Fact]
     public async Task ClockOut_RejectsWhenAnActiveTaskSessionIsOpen()
     {
         var fixture = CreateFixture();
