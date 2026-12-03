@@ -67,7 +67,7 @@ public class ModuleCatalogSeeder : IHostedService
             new { Key = "time_attendance", Name = "Time & Attendance", Pillar = "hr_management", Phase = "phase_1", Unit = "per_employee" },
 
             // Intelligence
-            new { Key = "monitoring", Name = "Activity Monitoring", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
+            new { Key = "activity_monitoring", Name = "Activity Monitoring", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
             new { Key = "verification", Name = "Identity Verification", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
             new { Key = "analytics", Name = "Analytics & Reports", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
 
@@ -147,19 +147,19 @@ public class ModuleCatalogSeeder : IHostedService
             new { Key = "time_attendance.work_schedules", Module = "time_attendance", Name = "Work Schedules", Included = true },
 
             // Activity Monitoring
-            new { Key = "monitoring.activity_tracking", Module = "monitoring", Name = "Activity Tracking", Included = true },
-            new { Key = "monitoring.app_usage", Module = "monitoring", Name = "App Usage", Included = true },
-            new { Key = "monitoring.website_usage", Module = "monitoring", Name = "Website Usage", Included = true },
-            new { Key = "monitoring.idle_detection", Module = "monitoring", Name = "Idle Detection", Included = true },
-            new { Key = "monitoring.screenshot_on_demand", Module = "monitoring", Name = "Screenshot On Demand", Included = true },
-            new { Key = "monitoring.app_allowlist", Module = "monitoring", Name = "App Allowlist", Included = true },
-            new { Key = "monitoring.productivity_classification", Module = "monitoring", Name = "Productivity Classification", Included = true },
-            new { Key = "monitoring.raw_data_processing", Module = "monitoring", Name = "Raw Data Processing", Included = true },
-            new { Key = "monitoring.presence_sessions", Module = "monitoring", Name = "Presence Sessions", Included = true },
-            new { Key = "monitoring.break_tracking", Module = "monitoring", Name = "Break Tracking", Included = true },
-            new { Key = "monitoring.attendance_corrections", Module = "monitoring", Name = "Attendance Corrections", Included = true },
-            new { Key = "monitoring.device_sessions", Module = "monitoring", Name = "Device Sessions", Included = true },
-            new { Key = "monitoring.biometric_devices", Module = "monitoring", Name = "Biometric Devices", Included = true },
+            new { Key = "monitoring.activity_tracking", Module = "activity_monitoring", Name = "Activity Tracking", Included = true },
+            new { Key = "monitoring.app_usage", Module = "activity_monitoring", Name = "App Usage", Included = true },
+            new { Key = "monitoring.website_usage", Module = "activity_monitoring", Name = "Website Usage", Included = true },
+            new { Key = "monitoring.idle_detection", Module = "activity_monitoring", Name = "Idle Detection", Included = true },
+            new { Key = "monitoring.screenshot_on_demand", Module = "activity_monitoring", Name = "Screenshot On Demand", Included = true },
+            new { Key = "monitoring.app_allowlist", Module = "activity_monitoring", Name = "App Allowlist", Included = true },
+            new { Key = "monitoring.productivity_classification", Module = "activity_monitoring", Name = "Productivity Classification", Included = true },
+            new { Key = "monitoring.raw_data_processing", Module = "activity_monitoring", Name = "Raw Data Processing", Included = true },
+            new { Key = "monitoring.presence_sessions", Module = "activity_monitoring", Name = "Presence Sessions", Included = true },
+            new { Key = "monitoring.break_tracking", Module = "activity_monitoring", Name = "Break Tracking", Included = true },
+            new { Key = "monitoring.attendance_corrections", Module = "activity_monitoring", Name = "Attendance Corrections", Included = true },
+            new { Key = "monitoring.device_sessions", Module = "activity_monitoring", Name = "Device Sessions", Included = true },
+            new { Key = "monitoring.biometric_devices", Module = "activity_monitoring", Name = "Biometric Devices", Included = true },
 
             // Identity Verification
             new { Key = "verification.identity_checks", Module = "verification", Name = "Identity Checks", Included = true },
@@ -274,9 +274,9 @@ public class ModuleCatalogSeeder : IHostedService
             new { Module = "time_attendance", Perm = PermissionCatalog.Attendance.Approve },
 
             // monitoring
-            new { Module = "monitoring", Perm = PermissionCatalog.Monitoring.Read },
-            new { Module = "monitoring", Perm = PermissionCatalog.Monitoring.Configure },
-            new { Module = "monitoring", Perm = PermissionCatalog.Monitoring.ScreenshotsRequest },
+            new { Module = "activity_monitoring", Perm = PermissionCatalog.Monitoring.Read },
+            new { Module = "activity_monitoring", Perm = PermissionCatalog.Monitoring.Configure },
+            new { Module = "activity_monitoring", Perm = PermissionCatalog.Monitoring.ScreenshotsRequest },
 
             // verification
             new { Module = "verification", Perm = PermissionCatalog.Verification.View },

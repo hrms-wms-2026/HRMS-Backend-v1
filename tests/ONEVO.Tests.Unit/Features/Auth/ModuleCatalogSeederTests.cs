@@ -64,14 +64,20 @@ public class ModuleCatalogSeederTests
         ownerships.Should().NotContain(o => o.PermissionCode.StartsWith("time_off:"));
         ownerships.Should().NotContain(o => o.ModuleKey == "time_off");
         ownerships.Should().Contain(o => o.ModuleKey == "calendar" && o.PermissionCode == "calendar:read");
-        ownerships.Should().Contain(o => o.ModuleKey == "monitoring" && o.PermissionCode == "monitoring:read");
-        ownerships.Should().Contain(o => o.ModuleKey == "monitoring" && o.PermissionCode == "monitoring:configure");
+        ownerships.Should().Contain(o => o.ModuleKey == "activity_monitoring" && o.PermissionCode == "monitoring:read");
+        ownerships.Should().Contain(o => o.ModuleKey == "activity_monitoring" && o.PermissionCode == "monitoring:configure");
 
         var timeOff = await db.ModuleCatalog.SingleAsync(m => m.ModuleKey == "leave");
         timeOff.Name.Should().Be("Time Off");
         (await db.ModuleCatalog.AnyAsync(m => m.ModuleKey == "time_off")).Should().BeFalse();
         (await db.ModuleFeatures.Where(f => f.FeatureKey.StartsWith("time_off.")).Select(f => f.ModuleKey).Distinct().ToListAsync())
             .Should().Equal("leave");
+
+        // Activity Monitoring's catalog key is "activity_monitoring" (plans, tenants, the auto-grant,
+        // the tray check and the web app use it); there is no second "monitoring" module.
+        (await db.ModuleCatalog.AnyAsync(m => m.ModuleKey == "monitoring")).Should().BeFalse();
+        (await db.ModuleFeatures.Where(f => f.FeatureKey.StartsWith("monitoring.")).Select(f => f.ModuleKey).Distinct().ToListAsync())
+            .Should().Equal("activity_monitoring");
 
         // Prove ownership does NOT contain legacy or invalid monitoring keys
         ownerships.Should().NotContain(o => o.PermissionCode == "monitoring:view");
