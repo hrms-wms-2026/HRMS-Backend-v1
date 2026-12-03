@@ -31,8 +31,8 @@ These scopes are not sensitive, so the app does not need Google verification. Do
 
 Authorized JavaScript origins (scheme + host + port, no path, no trailing slash):
 
-- Development client: `https://onexso.com:4200` (tenant root host) and the local admin console origin
-  (for example `https://admin.crownus.test:4300`).
+- Development client: `https://crownus.test:4200` (tenant root host) and the local admin console origin
+  `https://admin.crownus.test:4300`. The old `https://onexso.com:4200` origin is no longer used.
 - Production client: the production tenant **root** domain and the production admin console origin.
 
 Tenant subdomains are **not** needed: Google login runs only on the root host, then the user is
