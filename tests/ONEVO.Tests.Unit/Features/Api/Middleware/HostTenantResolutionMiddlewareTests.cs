@@ -90,6 +90,64 @@ public class HostTenantResolutionMiddlewareTests
         _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
     }
 
+    // <img src> for logos and avatars can't send the tenant header, so file downloads read ?tenant=.
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    public async Task SingleHost_FileDownloadQuerySlug_ResolvesTenant(string method)
+    {
+        var id = Guid.NewGuid();
+        SetupTenant("acme", id);
+        var ctx = MakeSingleHostContext($"/api/v1/files/{Guid.NewGuid()}", query: "tenant=acme");
+        ctx.Request.Method = method;
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _ctx.Verify(c => c.Resolve(It.Is<TenantRegistryEntry>(e => e.TenantId == id && e.Slug == "acme")), Times.Once);
+        _nextCalled.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("DELETE")]
+    public async Task SingleHost_FileWriteQuerySlug_Ignored(string method)
+    {
+        SetupTenant("acme");
+        var ctx = MakeSingleHostContext("/api/v1/files/upload", query: "tenant=acme");
+        ctx.Request.Method = method;
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _ctx.Verify(c => c.SetSystemMode(), Times.Once);
+        _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SingleHost_FileDownloadHeaderWinsOverQuery()
+    {
+        var id = Guid.NewGuid();
+        SetupTenant("acme", id);
+        SetupTenant("other");
+        var ctx = MakeSingleHostContext($"/api/v1/files/{Guid.NewGuid()}", header: "acme", query: "tenant=other");
+        ctx.Request.Method = "GET";
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _ctx.Verify(c => c.Resolve(It.Is<TenantRegistryEntry>(e => e.TenantId == id && e.Slug == "acme")), Times.Once);
+    }
+
+    [Fact]
+    public async Task SingleHost_FileDownloadInvalidQuerySlug_400()
+    {
+        var ctx = MakeSingleHostContext($"/api/v1/files/{Guid.NewGuid()}", query: "tenant=admin");
+        ctx.Request.Method = "GET";
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+    }
+
     [Fact]
     public async Task SingleHost_AdminPath_SetsAdminMode()
     {
