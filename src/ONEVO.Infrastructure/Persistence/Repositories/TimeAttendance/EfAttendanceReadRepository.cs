@@ -130,6 +130,7 @@ public sealed class EfAttendanceReadRepository(ApplicationDbContext db) : IAtten
             .AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId
                 && x.EmployeeId == employeeId
+                && x.BreakStart >= from
                 && x.BreakStart < to
                 && x.BreakEnd == null,
                 ct);

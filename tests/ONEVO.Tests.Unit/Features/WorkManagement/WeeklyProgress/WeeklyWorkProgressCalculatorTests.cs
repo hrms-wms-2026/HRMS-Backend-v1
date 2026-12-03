@@ -23,14 +23,15 @@ public class WeeklyWorkProgressCalculatorTests
         IReadOnlyList<(DateTimeOffset, DateTimeOffset)>? blocks = null,
         IReadOnlyList<WeeklyMeetingInterval>? meetings = null,
         IReadOnlyList<(DateTimeOffset, DateTimeOffset?)>? sessions = null,
-        IReadOnlyList<WeeklyAttendanceDay>? attendance = null) =>
+        IReadOnlyList<WeeklyAttendanceDay>? attendance = null,
+        int breakMinutes = 0) =>
         new(Monday, Zone, now ?? WednesdayAfternoon,
             new HashSet<int> { 1, 2, 3, 4, 5 },
             scheduleConfigured ? workStart ?? new TimeOnly(9, 0) : null,
             scheduleConfigured ? workEnd ?? new TimeOnly(18, 0) : null,
             holidays ?? new HashSet<DateOnly>(), hire ?? new DateOnly(2020, 1, 1), termination,
             leave ?? new Dictionary<DateOnly, decimal?>(),
-            blocks ?? [], meetings ?? [], sessions ?? [], attendance ?? []);
+            blocks ?? [], meetings ?? [], sessions ?? [], attendance ?? [], breakMinutes);
 
     private static (DateTimeOffset, DateTimeOffset?) Session(DateTimeOffset from, DateTimeOffset? to) => (from, to);
 
@@ -47,6 +48,37 @@ public class WeeklyWorkProgressCalculatorTests
         Assert.False(week.Days[6].IsExpected);
         Assert.Equal(0, week.Days[6].ExpectedMinutes);
     }
+
+    [Fact]
+    public void Break_comes_off_each_working_day()
+    {
+        var week = WeeklyWorkProgressCalculator.Compute(Input(breakMinutes: 60));
+
+        Assert.Equal(480, week.Days[0].ExpectedMinutes);
+        Assert.Equal(5 * 480, week.ExpectedMinutes);
+    }
+
+    [Fact]
+    public void A_break_that_fills_the_window_leaves_no_target()
+    {
+        var week = WeeklyWorkProgressCalculator.Compute(Input(breakMinutes: 540));
+
+        Assert.Equal(0, week.ExpectedMinutes);
+        Assert.Equal(WeeklyProgressStatuses.NoTarget, week.Status);
+    }
+
+    [Theory]
+    [InlineData(9, 18, 60, 480)]
+    [InlineData(9, 18, null, 540)]
+    [InlineData(9, 18, -15, 540)]
+    [InlineData(18, 9, 0, 0)]
+    [InlineData(9, 10, 90, 0)]
+    public void Daily_minutes_are_the_window_less_the_break(int start, int end, int? breakMinutes, int expected) =>
+        Assert.Equal(expected, WeeklyWorkProgressCalculator.DailyMinutes(new TimeOnly(start, 0), new TimeOnly(end, 0), breakMinutes));
+
+    [Fact]
+    public void Daily_minutes_are_zero_without_work_times() =>
+        Assert.Equal(0, WeeklyWorkProgressCalculator.DailyMinutes(null, null, 60));
 
     [Fact]
     public void Holiday_and_full_leave_remove_a_day_partial_leave_removes_hours()

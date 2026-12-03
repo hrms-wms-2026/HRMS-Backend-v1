@@ -81,10 +81,10 @@ public class BulkOnboardingRowValidator : IBulkOnboardingRowValidator
                 BulkOnboardingIssueTypes.DuplicateWorkEmail, "workEmail",
                 $"An employee with the email '{workEmail}' already exists in this company.", workEmail);
 
-        if (!DateOnly.TryParse(startDateRaw, out var startDate))
+        if (!BulkOnboardingDateParser.TryParse(startDateRaw, out var startDate))
             return Invalid(
                 BulkOnboardingIssueTypes.InvalidStartDate, "startDate",
-                "Start date is required and must be a valid date (YYYY-MM-DD).", startDateRaw);
+                BulkOnboardingDateParser.AcceptedFormatsMessage, startDateRaw);
 
         if (string.IsNullOrWhiteSpace(employmentType))
             return Invalid(

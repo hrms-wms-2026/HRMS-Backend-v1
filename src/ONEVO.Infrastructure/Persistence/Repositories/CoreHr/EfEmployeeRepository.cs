@@ -179,6 +179,24 @@ public class EfEmployeeRepository : IEmployeeRepository
             joined = joined.Where(row => row.manager != null && row.manager.Id == filter.ReportingManagerId.Value);
         }
 
+        if (filter.DepartmentIds is { Count: > 0 })
+        {
+            var departmentIds = filter.DepartmentIds.ToList();
+            joined = joined.Where(row => row.dept != null && departmentIds.Contains(row.dept.Id));
+        }
+
+        if (filter.PositionIds is { Count: > 0 })
+        {
+            var positionIds = filter.PositionIds.ToList();
+            joined = joined.Where(row => row.position != null && positionIds.Contains(row.position.Id));
+        }
+
+        if (filter.ReportingManagerIds is { Count: > 0 })
+        {
+            var managerIds = filter.ReportingManagerIds.ToList();
+            joined = joined.Where(row => row.manager != null && managerIds.Contains(row.manager.Id));
+        }
+
         if (filter.ActiveOnly)
         {
             joined = joined.Where(row => row.e.EmploymentStatusId == EmploymentStatusIds.Active);
