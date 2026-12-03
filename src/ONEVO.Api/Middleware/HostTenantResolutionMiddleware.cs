@@ -122,6 +122,16 @@ public sealed class HostTenantResolutionMiddleware
         => path.Equals("/health", StringComparison.OrdinalIgnoreCase)
             || path.Equals("/health/ready", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Requests that cannot carry the tenant header may name the tenant in <c>?tenant=</c> instead:
+    /// SignalR hubs (WebSockets/EventSource) and file downloads loaded by the browser itself, such as
+    /// <c>&lt;img src&gt;</c> for logos and avatars. The header still wins when both are present.
+    /// </summary>
+    internal static bool AllowsTenantQuery(HttpRequest request)
+        => request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+            || ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+                && request.Path.StartsWithSegments("/api/v1/files", StringComparison.OrdinalIgnoreCase));
+
     private async Task InvokeSingleHostAsync(
         HttpContext context,
         IWritableTenantContext writableCtx,
@@ -144,8 +154,7 @@ public sealed class HostTenantResolutionMiddleware
         }
 
         string? slug = context.Request.Headers[TenancyHeaders.Tenant].ToString();
-        if (string.IsNullOrEmpty(slug)
-            && path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(slug) && AllowsTenantQuery(context.Request))
         {
             slug = context.Request.Query[TenancyHeaders.HubQueryKey].ToString();
         }
