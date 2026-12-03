@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.BulkOnboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
 using ONEVO.Application.Features.CoreHr.OnboardingDrafts.Commands.SaveOnboardingDraft;
+using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
@@ -21,9 +22,10 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
 
-    /// <summary>Released after each pass (no gap): any instance may take the next batch, never two at once. The limit is
-    /// generous on purpose: row statuses are saved only at the end of a pass while each draft is saved as it is
-    /// created, so a pass stopped half way (time limit or shutdown) creates those drafts again on the next pass.</summary>
+    /// <summary>Released after each pass (no gap): any instance may take the next batch, never two at once. Each row's
+    /// outcome is written as soon as its draft is saved, and a pass links a draft an earlier, interrupted pass already
+    /// created for the row instead of creating it again, so a pass stopped half way (time limit or shutdown) is safe
+    /// to resume.</summary>
     public static readonly JobSchedule Schedule = new(
         "bulk-onboarding", TimeSpan.FromHours(2), TimeSpan.Zero, Microsoft.Extensions.Logging.LogLevel.Debug);
 
@@ -98,7 +100,8 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
 
         if (batch.Status == BulkOnboardingBatchStatus.DraftCreationPending)
         {
-            await ProcessDraftCreationAsync(batch, batchRepository, writeService, ct);
+            var draftRepository = scope.ServiceProvider.GetRequiredService<IOnboardingDraftRepository>();
+            await ProcessDraftCreationAsync(batch, batchRepository, draftRepository, writeService, clock, ct);
         }
         else
         {
@@ -106,17 +109,24 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
         }
     }
 
+    // Outcomes are written with SaveRowOutcomeAsync / SetBatchStatusAsync rather than by editing tracked rows: the
+    // write service shares this scope's DbContext and may clear its change tracker (see RequestSeatIncreaseAsync),
+    // which would silently drop tracked row and batch edits and leave the batch pending, to be processed again.
     private static async Task ProcessDraftCreationAsync(
         BulkOnboardingBatch batch, IBulkOnboardingBatchRepository batchRepository,
-        IOnboardingDraftWriteService writeService, CancellationToken ct)
+        IOnboardingDraftRepository draftRepository, IOnboardingDraftWriteService writeService,
+        IDateTimeProvider clock, CancellationToken ct)
     {
-        var rows = await batchRepository.ListTrackedRowsAsync(batch.TenantId, batch.Id, ct);
+        var rows = await batchRepository.ListRowsAsync(batch.TenantId, batch.Id, ct);
+        var mapping = JsonSerializer.Deserialize<Dictionary<string, string?>>(batch.ColumnMappingJson ?? "{}") ?? new();
+        var resolutionState = ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingResolutionStateSerializer
+            .Deserialize(batch.ResolutionStateJson);
+        var linkedDraftIds = rows.Where(r => r.OnboardingDraftId is not null)
+            .Select(r => r.OnboardingDraftId!.Value).ToHashSet();
+
         foreach (var row in rows.Where(r => r.Status == BulkOnboardingBatchRowStatus.Valid))
         {
             var originalRaw = JsonSerializer.Deserialize<Dictionary<string, string>>(row.RawDataJson) ?? new();
-            var mapping = JsonSerializer.Deserialize<Dictionary<string, string?>>(batch.ColumnMappingJson ?? "{}") ?? new();
-            var resolutionState = ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingResolutionStateSerializer
-                .Deserialize(batch.ResolutionStateJson);
             var raw = ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingResolutionStateSerializer
                 .BuildEffectiveRawData(originalRaw, mapping, resolutionState, row.RowNumber);
             string? Get(string field)
@@ -127,11 +137,29 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
                 return mapping.TryGetValue(field, out var col) && col is not null && raw.TryGetValue(col, out var v) ? v : null;
             }
 
+            var workEmail = Get("workEmail") ?? string.Empty;
+
+            // A pass stopped between saving a draft and writing the row's outcome left a draft behind with no row
+            // pointing at it: link that one instead of creating the employee's draft a second time.
+            if (!string.IsNullOrWhiteSpace(workEmail))
+            {
+                var existingDraftId = await draftRepository.FindOpenDraftIdAsync(
+                    batch.TenantId, batch.LegalEntityId, batch.CreatedByUserId, workEmail, batch.CreatedAt,
+                    linkedDraftIds, ct);
+                if (existingDraftId is { } draftId)
+                {
+                    linkedDraftIds.Add(draftId);
+                    await batchRepository.SaveRowOutcomeAsync(
+                        batch.TenantId, row.Id, BulkOnboardingBatchRowStatus.DraftCreated, draftId, null, clock.UtcNow, ct);
+                    continue;
+                }
+            }
+
             var command = new SaveOnboardingDraftCommand(
                 DraftId: null,
                 FirstName: Get("firstName") ?? string.Empty,
                 LastName: Get("lastName") ?? string.Empty,
-                WorkEmail: Get("workEmail") ?? string.Empty,
+                WorkEmail: workEmail,
                 LegalEntityId: batch.LegalEntityId,
                 DepartmentId: row.ResolvedDepartmentId,
                 PositionId: row.ResolvedPositionId,
@@ -148,20 +176,20 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
             var result = await writeService.SaveAsync(batch.TenantId, batch.CreatedByUserId, command, ct);
             if (result.IsSuccess)
             {
-                row.Status = BulkOnboardingBatchRowStatus.DraftCreated;
-                row.OnboardingDraftId = result.Value!.Id;
-                row.ErrorMessage = null;
+                linkedDraftIds.Add(result.Value!.Id);
+                await batchRepository.SaveRowOutcomeAsync(
+                    batch.TenantId, row.Id, BulkOnboardingBatchRowStatus.DraftCreated, result.Value!.Id, null, clock.UtcNow, ct);
             }
             else
             {
-                row.Status = BulkOnboardingBatchRowStatus.DraftFailed;
-                row.ErrorMessage = result.Error;
+                await batchRepository.SaveRowOutcomeAsync(
+                    batch.TenantId, row.Id, BulkOnboardingBatchRowStatus.DraftFailed, row.OnboardingDraftId, result.Error,
+                    clock.UtcNow, ct);
             }
         }
 
-        batch.Status = BulkOnboardingBatchStatus.DraftsCreated;
-        batch.CompletedAt = null;
-        await batchRepository.SaveChangesAsync(ct);
+        await batchRepository.SetBatchStatusAsync(
+            batch.TenantId, batch.Id, BulkOnboardingBatchStatus.DraftsCreated, completedAt: null, clock.UtcNow, ct);
     }
 
     private static async Task ProcessFinalizeAsync(
@@ -169,37 +197,44 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
         IOnboardingDraftWriteService writeService, IDateTimeProvider clock, CancellationToken ct)
     {
         var selectedIds = JsonSerializer.Deserialize<List<Guid>>(batch.SelectedDraftIdsJson ?? "[]") ?? new();
-        var rows = await batchRepository.ListTrackedRowsAsync(batch.TenantId, batch.Id, ct);
+        var rows = await batchRepository.ListRowsAsync(batch.TenantId, batch.Id, ct);
 
-        foreach (var row in rows.Where(r => r.OnboardingDraftId is not null && selectedIds.Contains(r.OnboardingDraftId!.Value)))
+        // A row already finalized (by an earlier, interrupted pass) is not finalized again.
+        foreach (var row in rows.Where(r => r.OnboardingDraftId is not null
+            && selectedIds.Contains(r.OnboardingDraftId!.Value)
+            && r.Status != BulkOnboardingBatchRowStatus.Finalized))
         {
             var result = await writeService.FinalizeAsync(batch.TenantId, batch.CreatedByUserId, row.OnboardingDraftId!.Value, ct);
+            string status;
+            string? error = null;
             if (!result.IsSuccess)
             {
                 // FinalizeAsync persists WaitingForSeat on the draft then returns 409 Conflict
                 // when seats are blocked - map that onto the batch row instead of finalize_failed.
-                row.Status = result.StatusCode == 409
+                status = result.StatusCode == 409
                     && result.Error is not null
                     && result.Error.Contains("seat", StringComparison.OrdinalIgnoreCase)
                     ? BulkOnboardingBatchRowStatus.WaitingForSeat
                     : BulkOnboardingBatchRowStatus.FinalizeFailed;
-                row.ErrorMessage = result.Error;
-                continue;
+                error = result.Error;
+            }
+            else
+            {
+                status = result.Value!.Status switch
+                {
+                    OnboardingDraftStatus.WaitingForSeat => BulkOnboardingBatchRowStatus.WaitingForSeat,
+                    OnboardingDraftStatus.WaitingForPositionApproval => BulkOnboardingBatchRowStatus.WaitingForPositionApproval,
+                    OnboardingDraftStatus.Finalized => BulkOnboardingBatchRowStatus.Finalized,
+                    _ => BulkOnboardingBatchRowStatus.FinalizeFailed,
+                };
             }
 
-            var outcome = result.Value!;
-            row.Status = outcome.Status switch
-            {
-                OnboardingDraftStatus.WaitingForSeat => BulkOnboardingBatchRowStatus.WaitingForSeat,
-                OnboardingDraftStatus.WaitingForPositionApproval => BulkOnboardingBatchRowStatus.WaitingForPositionApproval,
-                OnboardingDraftStatus.Finalized => BulkOnboardingBatchRowStatus.Finalized,
-                _ => BulkOnboardingBatchRowStatus.FinalizeFailed,
-            };
-            row.ErrorMessage = null;
+            await batchRepository.SaveRowOutcomeAsync(
+                batch.TenantId, row.Id, status, row.OnboardingDraftId, error, clock.UtcNow, ct);
         }
 
-        batch.Status = BulkOnboardingBatchStatus.FinalizeCompleted;
-        batch.CompletedAt = clock.UtcNow;
-        await batchRepository.SaveChangesAsync(ct);
+        var now = clock.UtcNow;
+        await batchRepository.SetBatchStatusAsync(
+            batch.TenantId, batch.Id, BulkOnboardingBatchStatus.FinalizeCompleted, now, now, ct);
     }
 }
