@@ -10,7 +10,7 @@ namespace ONEVO.Infrastructure.Persistence.Seeders;
 /// <summary>
 /// Development/Test-only: gives the Dapi smoke tenant a working attendance setup (an active
 /// full-company ClockInPolicy, web-enabled work modes) so Clock In / Start Break actually work for
-/// a live demo. The attendance history itself comes from DapiHistorySeeder (rolling last 60 days).
+/// a live demo. No attendance history is seeded; it builds up as people use the app.
 /// Idempotent. Must run after DevSmokeTestTenantSeeder (tenant + legal entity must exist).
 /// </summary>
 public sealed class DapiAttendanceDemoSeeder : IHostedService
@@ -20,7 +20,7 @@ public sealed class DapiAttendanceDemoSeeder : IHostedService
     private static readonly Guid DapiOwnerUserId = Guid.Parse("cd49a0c2-e978-4055-b8be-7d46a3727e94");
 
     private static readonly Guid ClockInPolicyId =
-        WorkManagementDapiDemoSeeder.DeterministicGuid("dapi-attendance:policy:full-company");
+        DapiSeedIds.DeterministicGuid("dapi-attendance:policy:full-company");
 
     private readonly IServiceProvider _services;
     private readonly IHostEnvironment _environment;

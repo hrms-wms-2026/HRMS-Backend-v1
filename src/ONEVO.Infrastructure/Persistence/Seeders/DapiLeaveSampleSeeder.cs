@@ -15,7 +15,7 @@ namespace ONEVO.Infrastructure.Persistence.Seeders;
 /// <summary>
 /// Development/Test-only: seeds leave types, one company-wide policy per type, and 2026 entitlements
 /// on the dapi smoke tenant so Time Off screens are not empty. Idempotent via deterministic
-/// Guids. Must run after DevSmokeTestTenantSeeder and WorkManagementDapiDemoSeeder.
+/// Guids. Must run after DevSmokeTestTenantSeeder and DapiOrgStructureSeeder.
 /// </summary>
 public sealed class DapiLeaveSampleSeeder : IHostedService
 {
@@ -23,9 +23,9 @@ public sealed class DapiLeaveSampleSeeder : IHostedService
     private static readonly Guid DapiOwnerUserId = Guid.Parse("cd49a0c2-e978-4055-b8be-7d46a3727e94");
     private static readonly Guid DapiLegalEntityId = Guid.Parse("57fecfe8-1c1e-4a82-be4b-2c8451436420");
 
-    private static readonly Guid AnnualTypeId = WorkManagementDapiDemoSeeder.DeterministicGuid("dapi-leave:type:annual");
-    private static readonly Guid SickTypeId = WorkManagementDapiDemoSeeder.DeterministicGuid("dapi-leave:type:sick");
-    private static readonly Guid CasualTypeId = WorkManagementDapiDemoSeeder.DeterministicGuid("dapi-leave:type:casual");
+    private static readonly Guid AnnualTypeId = DapiSeedIds.DeterministicGuid("dapi-leave:type:annual");
+    private static readonly Guid SickTypeId = DapiSeedIds.DeterministicGuid("dapi-leave:type:sick");
+    private static readonly Guid CasualTypeId = DapiSeedIds.DeterministicGuid("dapi-leave:type:casual");
 
     private const int SeedYear = 2026;
 
@@ -147,7 +147,7 @@ public sealed class DapiLeaveSampleSeeder : IHostedService
                     continue;
 
                 var hours = decimal.Round(days * workHours, 2, MidpointRounding.AwayFromZero);
-                var entitlementId = WorkManagementDapiDemoSeeder.DeterministicGuid(
+                var entitlementId = DapiSeedIds.DeterministicGuid(
                     $"dapi-leave:entitlement:{employeeId:N}:{typeId:N}:{SeedYear}");
                 policyByType.TryGetValue(typeId, out var policy);
                 db.LeaveEntitlements.Add(new LeaveEntitlement
@@ -168,7 +168,7 @@ public sealed class DapiLeaveSampleSeeder : IHostedService
                 });
                 db.LeaveBalanceAudits.Add(new LeaveBalanceAudit
                 {
-                    Id = WorkManagementDapiDemoSeeder.DeterministicGuid(
+                    Id = DapiSeedIds.DeterministicGuid(
                         $"dapi-leave:audit:{employeeId:N}:{typeId:N}:{SeedYear}"),
                     TenantId = DapiTenantId,
                     EmployeeId = employeeId,
@@ -230,7 +230,7 @@ public sealed class DapiLeaveSampleSeeder : IHostedService
         if (await db.LeavePolicies.AnyAsync(p => p.TenantId == DapiTenantId && p.LeaveTypeId == typeId, ct))
             return;
 
-        var policyId = WorkManagementDapiDemoSeeder.DeterministicGuid($"dapi-leave:policy:{typeId:N}");
+        var policyId = DapiSeedIds.DeterministicGuid($"dapi-leave:policy:{typeId:N}");
         var effectiveFrom = new DateOnly(SeedYear, 1, 1);
         db.LeavePolicies.Add(new LeavePolicy
         {
@@ -244,7 +244,7 @@ public sealed class DapiLeaveSampleSeeder : IHostedService
         });
         db.LeavePolicyVersions.Add(new LeavePolicyVersion
         {
-            Id = WorkManagementDapiDemoSeeder.DeterministicGuid($"dapi-leave:policy-version:{typeId:N}:1"),
+            Id = DapiSeedIds.DeterministicGuid($"dapi-leave:policy-version:{typeId:N}:1"),
             TenantId = DapiTenantId,
             LeavePolicyId = policyId,
             VersionNumber = 1,
@@ -259,7 +259,7 @@ public sealed class DapiLeaveSampleSeeder : IHostedService
         });
         db.LeavePolicyAssignments.Add(new LeavePolicyAssignment
         {
-            Id = WorkManagementDapiDemoSeeder.DeterministicGuid($"dapi-leave:policy-assignment:{typeId:N}"),
+            Id = DapiSeedIds.DeterministicGuid($"dapi-leave:policy-assignment:{typeId:N}"),
             TenantId = DapiTenantId,
             LeavePolicyId = policyId,
             LeaveTypeId = typeId,

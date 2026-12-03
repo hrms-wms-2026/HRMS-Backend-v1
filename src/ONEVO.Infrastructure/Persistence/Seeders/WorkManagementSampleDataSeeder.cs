@@ -29,10 +29,9 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
     private const int TargetMilestonesPerProject = 2;
     private const string SampleIdentifierPrefix = "SMK";
 
-    // WorkManagementDapiDemoSeeder is now the sole source of Work Management data for this
-    // tenant (5 hand-designed projects, 22 named employees) - without this guard, every one of
-    // those 22 employees would also pick up 2 generic "SMK..." sample projects here, burying the
-    // curated dataset under 44 unrelated rows on every dev boot.
+    // The dapi tenant is skipped on purpose: its employees come in through bulk onboarding
+    // (DEC-174), and every one of them would otherwise pick up 2 generic "SMK..." sample
+    // projects on the next dev boot.
     private const string DapiTenantSlug = "dapi";
 
     private static readonly string[] CategoryNames =

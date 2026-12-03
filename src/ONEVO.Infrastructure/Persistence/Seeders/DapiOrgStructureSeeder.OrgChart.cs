@@ -133,55 +133,43 @@ public sealed partial class DapiOrgStructureSeeder
     }
 
     /// <summary>
-    /// The HR Manager position covers every department as its primary manager (manual coverage, owner order 1), the
-    /// way an admin sets it up under Positions > Management Coverage. An existing HR Manager row for a department is
-    /// moved to primary when that slot is free; a department whose primary slot another position holds is left alone.
+    /// Gives each position its "Default system role" (PositionAccessTemplate), the same row
+    /// SetPositionAccessCommandHandler writes from Positions > Default system role. Onboarding
+    /// finalize grants this role to people placed in the position. No approval is required.
     /// </summary>
-    private static async Task SeedHrDepartmentCoverageAsync(
+    private static async Task SeedPositionAccessTemplatesAsync(
         ApplicationDbContext db,
-        Dictionary<string, Guid> departmentIdByCode,
-        Guid hrManagerPositionId,
+        Dictionary<string, Guid> positionIdByCode,
+        Dictionary<string, Guid> roleIdByName,
         DateTimeOffset now,
         CancellationToken ct)
     {
-        foreach (var def in DapiOrgStructureData.Departments)
+        foreach (var def in DapiOrgStructureData.Positions)
         {
-            var departmentId = departmentIdByCode[def.Code];
-            var active = await db.ManagementCoverageRecords
-                .Where(c => c.TenantId == DapiTenantId
-                    && c.LegalEntityId == DapiLegalEntityId
-                    && c.CoveredTargetType == ManagementCoverageRecord.TargetDepartment
-                    && c.CoveredDepartmentId == departmentId
-                    && c.Status == ManagementCoverageRecord.StatusActive)
-                .ToListAsync(ct);
-            var primaryTaken = active.Any(c => c.OwnerOrder == 1 && c.OwnerPositionId != hrManagerPositionId);
-            var existing = active.FirstOrDefault(c => c.OwnerPositionId == hrManagerPositionId);
-            if (existing is not null)
+            var positionId = positionIdByCode[def.Code];
+            var roleId = roleIdByName[def.DefaultRoleName];
+
+            var template = await db.PositionAccessTemplates
+                .FirstOrDefaultAsync(t => t.TenantId == DapiTenantId && t.PositionId == positionId, ct);
+            if (template is null)
             {
-                if (existing.OwnerOrder != 1 && !primaryTaken)
+                db.PositionAccessTemplates.Add(new PositionAccessTemplate
                 {
-                    existing.OwnerOrder = 1;
-                    existing.UpdatedAt = now;
-                }
+                    Id = DeterministicGuid($"dapi-org:access-template:{def.Code}"),
+                    TenantId = DapiTenantId,
+                    PositionId = positionId,
+                    RoleId = roleId,
+                    RequiresApproval = false,
+                    IsActive = true,
+                    CreatedAt = now
+                });
                 continue;
             }
-            if (primaryTaken)
-                continue;
 
-            db.ManagementCoverageRecords.Add(new ManagementCoverageRecord
-            {
-                Id = DeterministicGuid($"dapi-org:hr-department-coverage:{def.Code}"),
-                TenantId = DapiTenantId,
-                LegalEntityId = DapiLegalEntityId,
-                OwnerPositionId = hrManagerPositionId,
-                CoveredTargetType = ManagementCoverageRecord.TargetDepartment,
-                CoveredDepartmentId = departmentId,
-                OwnerOrder = 1,
-                Source = ManagementCoverageRecord.SourceManual,
-                IsLocked = false,
-                Status = ManagementCoverageRecord.StatusActive,
-                CreatedAt = now
-            });
+            template.RoleId = roleId;
+            template.RequiresApproval = false;
+            template.IsActive = true;
+            template.UpdatedAt = now;
         }
     }
 

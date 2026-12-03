@@ -101,37 +101,4 @@ public sealed partial class DapiOrgStructureSeeder
 
         return permissions;
     }
-
-    private static async Task AssignRoleAsync(
-        ApplicationDbContext db,
-        Guid userId,
-        Guid roleId,
-        CancellationToken ct)
-    {
-        // Checks Local first: a role that equals a new hire's own baseline "Employee" role (or
-        // any other same-batch duplicate call) would otherwise be Added twice before either add
-        // is flushed - AnyAsync alone only sees what's already in the database.
-        var alreadyTracked = db.UserRoles.Local.Any(
-            ur => ur.TenantId == DapiTenantId && ur.UserId == userId && ur.RoleId == roleId);
-        if (alreadyTracked)
-        {
-            return;
-        }
-
-        var exists = await db.UserRoles.AnyAsync(
-            ur => ur.TenantId == DapiTenantId && ur.UserId == userId && ur.RoleId == roleId, ct);
-        if (exists)
-        {
-            return;
-        }
-
-        db.UserRoles.Add(new UserRole
-        {
-            TenantId = DapiTenantId,
-            UserId = userId,
-            RoleId = roleId,
-            AssignedAt = DateTimeOffset.UtcNow,
-            AssignedBy = DapiOwnerUserId
-        });
-    }
 }

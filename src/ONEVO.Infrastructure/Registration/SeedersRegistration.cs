@@ -30,11 +30,9 @@ internal static class SeedersRegistration
         services.AddHostedService<SystemConfigurationTemplateSeeder>();
         services.AddHostedService<ModuleCatalogSeeder>();
         services.AddHostedService<DevSmokeTestTenantSeeder>();
-        services.AddHostedService<WorkManagementDapiDemoSeeder>();
         services.AddHostedService<DapiOrgStructureSeeder>();
         services.AddHostedService<DapiLeaveSampleSeeder>();
         services.AddHostedService<DapiAttendanceDemoSeeder>();
-        services.AddHostedService<DapiHistorySeeder>();
         services.AddHostedService<PlatformOAuthProviderMetadataSeeder>();
         services.AddHostedService<WorkManagementSampleDataSeeder>();
         services.AddHostedService<ReferenceSeedingLock.Release>();

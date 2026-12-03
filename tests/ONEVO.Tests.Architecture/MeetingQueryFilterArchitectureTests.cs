@@ -64,7 +64,6 @@ public sealed class MeetingQueryFilterArchitectureTests
     [
         "EfWorkTaskRepository.cs#AnyActiveByStatusIdAsync",
         "EfWorkTaskRepository.cs#AnyActiveByCategoryIdAsync",
-        "WorkManagementDapiDemoSeeder.Tasks.cs",
     ];
 
     /// <summary>Files that ignore ExcludeMeetings; each must also apply MeetingVisibility.ForCaller (spec 5.1).</summary>
