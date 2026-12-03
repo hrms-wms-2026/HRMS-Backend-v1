@@ -90,4 +90,22 @@ public class XlsxBatchParserTests
         result.Value!.Rows[0]["Start Date"].Should().NotMatchRegex(@"^\d+(\.\d+)?$");
         result.Value.Rows[0]["Start Date"].Should().Contain("2026");
     }
+
+    [Fact]
+    public void Parse_Writes_Date_Cells_As_Year_Month_Day_So_The_Validator_Accepts_Them()
+    {
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Sheet1");
+        sheet.Cell(1, 1).Value = "Start Date";
+        sheet.Cell(2, 1).Value = new DateTime(2026, 12, 3);
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+
+        var result = XlsxBatchParser.Parse(stream.ToArray());
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Rows[0]["Start Date"].Should().Be("2026-12-03");
+        BulkOnboardingDateParser.TryParse(result.Value.Rows[0]["Start Date"], out var date).Should().BeTrue();
+        date.Should().Be(new DateOnly(2026, 12, 3));
+    }
 }
