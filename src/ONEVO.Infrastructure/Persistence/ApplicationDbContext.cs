@@ -204,6 +204,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<PlatformUserRole> PlatformUserRoles => Set<PlatformUserRole>();
     public DbSet<PlatformUserSession> PlatformUserSessions => Set<PlatformUserSession>();
     public DbSet<PlatformAuthEvent> PlatformAuthEvents => Set<PlatformAuthEvent>();
+    public DbSet<ONEVO.Domain.Features.DevPlatform.Audit.Entities.PlatformAuditLog> PlatformAuditLogs
+        => Set<ONEVO.Domain.Features.DevPlatform.Audit.Entities.PlatformAuditLog>();
 
     // Developer Platform
     public DbSet<Tenant> Tenants => Set<Tenant>();
@@ -470,6 +472,7 @@ public class ApplicationDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
         ONEVO.Infrastructure.Persistence.Integrity.ReferenceForeignKeys.Apply(modelBuilder);
         ONEVO.Infrastructure.Persistence.Integrity.StatusCheckConstraints.Apply(modelBuilder);
+        ONEVO.Infrastructure.Persistence.Integrity.CascadeDeleteRules.Apply(modelBuilder);
 
         // Case-sensitive so = keeps PostgreSQL behaviour on hashes, tokens and unique indexes.
         modelBuilder.UseCollation("Latin1_General_100_CS_AS_SC");

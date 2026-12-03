@@ -40,6 +40,7 @@ public class CreateTenantCommandHandler
     private readonly ITenantOwnerInvitationService _invitationService;
     private readonly IWritableTenantContext _tenantContext;
     private readonly IWorkModeSeeder _workModeSeeder;
+    private readonly ILegalEntityDefaultsSeeder _legalEntityDefaults;
 
     public CreateTenantCommandHandler(
         ITenantRepository tenants,
@@ -53,7 +54,8 @@ public class CreateTenantCommandHandler
         IDateTimeProvider clock,
         ITenantOwnerInvitationService invitationService,
         IWritableTenantContext tenantContext,
-        IWorkModeSeeder workModeSeeder)
+        IWorkModeSeeder workModeSeeder,
+        ILegalEntityDefaultsSeeder legalEntityDefaults)
     {
         _tenants = tenants;
         _legalEntities = legalEntities;
@@ -67,6 +69,7 @@ public class CreateTenantCommandHandler
         _invitationService = invitationService;
         _tenantContext = tenantContext;
         _workModeSeeder = workModeSeeder;
+        _legalEntityDefaults = legalEntityDefaults;
     }
 
     public async Task<Result<CreateTenantDraftResponseDto>> Handle(
@@ -106,7 +109,8 @@ public class CreateTenantCommandHandler
             return Result<CreateTenantDraftResponseDto>.Failure("Trial period days and unpaid grace period days must be non-negative.", 400);
 
         var now = _clock.UtcNow;
-        var settingsJson = JsonSerializer.Serialize(new { default_timezone = request.Timezone.Trim() });
+        var timezone = request.Timezone.Trim();
+        var settingsJson = JsonSerializer.Serialize(new { default_timezone = timezone });
         var companySize = request.CompanySizeRange.Trim();
         var billingCycle = request.Subscription.BillingCycle;
         var isAnnual = billingCycle.Equals("annual", StringComparison.OrdinalIgnoreCase);
@@ -135,9 +139,18 @@ public class CreateTenantCommandHandler
             CountryCode = request.Country.Trim().ToUpperInvariant(),
             CurrencyCode = request.Currency.Trim().ToUpperInvariant(),
             IsPrimary = true,
+            Timezone = timezone,
             CreatedAt = now
         };
+        // Office defaults (DEC-136/137): Mon-Fri, 09:00-18:00, 60 min break; the wizard's timezone
+        // is kept, the country's single zone is only a fallback. In memory only, so the tenant
+        // still commits once at step 11.
+        _legalEntityDefaults.ApplyOfficeDefaults(primaryLegalEntity, timezone);
         await _legalEntities.AddAsync(primaryLegalEntity, ct);
+
+        // Default full-company clock-in policy (DEC-136): added, not saved - part of step 11.
+        // created_by stays empty: the actor is a platform admin, not a user of this tenant.
+        await _legalEntityDefaults.AddDefaultClockInPolicyAsync(primaryLegalEntity, createdById: null, ct);
 
         // 6. Tenant auth policy
         await _authPolicies.AddAsync(
@@ -224,7 +237,8 @@ public class CreateTenantCommandHandler
             await _invitationService.QueueInviteEmailAsync(pendingInvite, ct);
         }
 
-        // 11. ONE commit covering tenant + legal entity + auth policy + subscription
+        // 11. ONE commit covering tenant + legal entity (with office defaults) + clock-in policy
+        //     + auth policy + subscription
         //     + owner role + invite records + email outbox message.
         //     The outbox worker delivers the email after this commit.
         await _unitOfWork.SaveChangesAsync(ct);
