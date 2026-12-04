@@ -69,10 +69,16 @@ public sealed class LeaveCreditService : ILeaveCreditService
             .ToDictionary(g => g.Key, g => (IReadOnlyList<LeaveBalanceAudit>)g.ToList());
 
         var monthSnapshots = new Dictionary<int, IReadOnlyDictionary<Guid, IReadOnlyList<ResolvedLeavePolicy>>>();
+        var monthEndSnapshots = new Dictionary<int, IReadOnlyDictionary<Guid, IReadOnlyList<ResolvedLeavePolicy>>>();
         for (var month = 1; month <= 12; month++)
         {
             var date = new DateOnly(year, month, 1);
             monthSnapshots[month] = await _resolver.ResolveForEmployeesAsync(tenantId, employeeIds, date, ct);
+            // A policy that started after the 1st still earns that month (see BuildMonthPolicies).
+            // The current month's end is the as-of snapshot below, so only finished months need a lookup.
+            if (month < asOf.Month)
+                monthEndSnapshots[month] = await _resolver.ResolveForEmployeesAsync(
+                    tenantId, employeeIds, date.AddMonths(1).AddDays(-1), ct);
         }
         var asOfSnapshot = await _resolver.ResolveForEmployeesAsync(tenantId, employeeIds, asOf, ct);
 
@@ -83,7 +89,8 @@ public sealed class LeaveCreditService : ILeaveCreditService
             var current = asOfSnapshot.GetValueOrDefault(employee.Id) ?? [];
             var typeIds = existing.Keys.Where(k => k.EmployeeId == employee.Id).Select(k => k.LeaveTypeId)
                 .Concat(current.Select(p => p.LeaveTypeId))
-                .Concat(monthSnapshots.Values.SelectMany(s => s.GetValueOrDefault(employee.Id) ?? []).Select(p => p.LeaveTypeId))
+                .Concat(monthSnapshots.Values.Concat(monthEndSnapshots.Values)
+                    .SelectMany(s => s.GetValueOrDefault(employee.Id) ?? []).Select(p => p.LeaveTypeId))
                 .Distinct()
                 .ToList();
 
@@ -97,7 +104,8 @@ public sealed class LeaveCreditService : ILeaveCreditService
                     continue;
                 }
 
-                var policies = BuildMonthPolicies(employee.Id, leaveTypeId, asOf, monthSnapshots, current);
+                var policies = BuildMonthPolicies(
+                    employee.Id, leaveTypeId, asOf, monthSnapshots, monthEndSnapshots, current);
                 if (policies.Count == 0)
                 {
                     outcomes.Add(new(employee.Id, leaveTypeId, 0m, 0m, "No policy assigned"));
@@ -233,19 +241,31 @@ public sealed class LeaveCreditService : ILeaveCreditService
             await _entitlements.SaveCreditChangesAsync(writes, ct);
     }
 
+    /// <summary>Picks the policy that earns each month. The policy in force on the 1st wins, so a
+    /// mid-month change takes effect next month. When nothing applied on the 1st (the policy was
+    /// created or assigned later in the month), the policy in force at the month's end (or today,
+    /// for the current month) earns the whole month instead, the same way a mid-month eligibility
+    /// date earns its month in full.</summary>
     private static List<LeaveMonthPolicy> BuildMonthPolicies(
         Guid employeeId,
         Guid leaveTypeId,
         DateOnly asOf,
         IReadOnlyDictionary<int, IReadOnlyDictionary<Guid, IReadOnlyList<ResolvedLeavePolicy>>> snapshots,
+        IReadOnlyDictionary<int, IReadOnlyDictionary<Guid, IReadOnlyList<ResolvedLeavePolicy>>> monthEndSnapshots,
         IReadOnlyList<ResolvedLeavePolicy> current)
     {
+        ResolvedLeavePolicy? Find(IReadOnlyDictionary<Guid, IReadOnlyList<ResolvedLeavePolicy>>? snapshot) =>
+            (snapshot?.GetValueOrDefault(employeeId) ?? []).FirstOrDefault(p => p.LeaveTypeId == leaveTypeId);
+
         var currentPolicy = current.FirstOrDefault(p => p.LeaveTypeId == leaveTypeId);
         var result = new List<LeaveMonthPolicy>();
         for (var month = 1; month <= 12; month++)
         {
-            var historical = (snapshots[month].GetValueOrDefault(employeeId) ?? [])
-                .FirstOrDefault(p => p.LeaveTypeId == leaveTypeId);
+            var historical = Find(snapshots[month]);
+            if (historical is null && month < asOf.Month)
+                historical = Find(monthEndSnapshots.GetValueOrDefault(month));
+            else if (historical is null && month == asOf.Month)
+                historical = currentPolicy;
             var selected = month < asOf.Month
                 ? historical
                 : currentPolicy?.Version.AmountPeriod == LeaveAmountPeriods.Month ? historical : currentPolicy;

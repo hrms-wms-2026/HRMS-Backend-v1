@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Leave.Entitlement.Services;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Services;
@@ -24,14 +25,17 @@ public sealed class EmployeeLeavePolicyCommandHandler
     private readonly ICurrentUser _currentUser;
     private readonly LeavePolicyAssignmentService _assignments;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly LeaveCreditRefresher? _credits;
 
     public EmployeeLeavePolicyCommandHandler(
-        ILeavePolicyRepository policies, ICurrentUser currentUser, LeavePolicyAssignmentService assignments, IUnitOfWork unitOfWork)
+        ILeavePolicyRepository policies, ICurrentUser currentUser, LeavePolicyAssignmentService assignments, IUnitOfWork unitOfWork,
+        LeaveCreditRefresher? credits = null)
     {
         _policies = policies;
         _currentUser = currentUser;
         _assignments = assignments;
         _unitOfWork = unitOfWork;
+        _credits = credits;
     }
 
     public async Task<Result> Handle(SetEmployeeLeavePolicyCommand request, CancellationToken ct)
@@ -68,6 +72,8 @@ public sealed class EmployeeLeavePolicyCommandHandler
             return true;
         }, ct);
 
+        if (_credits is not null)
+            await _credits.RefreshAsync(tenantId, [request.EmployeeId], actorId, ct);
         return Result.Success();
     }
 
@@ -83,6 +89,8 @@ public sealed class EmployeeLeavePolicyCommandHandler
 
         _assignments.End(current, _currentUser.UserId);
         await _policies.SaveChangesAsync(ct);
+        if (_credits is not null)
+            await _credits.RefreshAsync(tenantId, [request.EmployeeId], _currentUser.UserId, ct);
         return Result.Success();
     }
 
