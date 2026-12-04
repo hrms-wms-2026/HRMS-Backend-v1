@@ -44,6 +44,7 @@ internal static class LeaveRegistration
         services.AddScoped<
             ONEVO.Application.Features.Leave.Entitlement.Services.ILeaveCreditService,
             ONEVO.Application.Features.Leave.Entitlement.Services.LeaveCreditService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Entitlement.Services.LeaveCreditRefresher>();
 
         services.AddOptions<ONEVO.Application.Features.Leave.Entitlement.Options.LeaveEntitlementYearOptions>()
             .Bind(configuration.GetSection(ONEVO.Application.Features.Leave.Entitlement.Options.LeaveEntitlementYearOptions.SectionName))
