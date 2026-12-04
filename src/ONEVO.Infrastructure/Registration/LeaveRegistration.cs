@@ -84,6 +84,10 @@ internal static class LeaveRegistration
             ONEVO.Application.Features.Leave.Request.Services.LeaveApproverResolver>();
         services.AddScoped<ONEVO.Application.Features.Leave.Request.Services.ILeaveTeamAbsenceWarningService,
             ONEVO.Application.Features.Leave.Request.Services.LeaveTeamAbsenceWarningService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Blackout.RepositoryInterfaces.ILeaveBlackoutRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.Leave.Blackout.EfLeaveBlackoutRepository>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService,
+            ONEVO.Application.Features.Leave.Blackout.Services.LeaveBlackoutWarningService>();
         services.AddScoped<ONEVO.Application.Features.Leave.Request.Services.LeaveRequestSubmissionEvaluator>();
         services.AddOptions<ONEVO.Application.Features.Leave.Approval.Options.LeaveApprovalOptions>()
             .Bind(configuration.GetSection(ONEVO.Application.Features.Leave.Approval.Options.LeaveApprovalOptions.SectionName))

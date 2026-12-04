@@ -19,7 +19,7 @@ public class HostTenantResolutionMiddlewareTests
 
     private bool _nextCalled;
 
-    private HostTenantResolutionMiddleware Build(string rootDomain = "onevo.com", string? mode = null)
+    private HostTenantResolutionMiddleware Build(string rootDomain = "onevo.com", string? mode = null, string? localAlias = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -27,6 +27,8 @@ public class HostTenantResolutionMiddlewareTests
         };
         if (mode is not null)
             settings["Tenancy:Mode"] = mode;
+        if (localAlias is not null)
+            settings["Tenancy:LocalRootHostAliases:0"] = localAlias;
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
             .Build();
@@ -349,6 +351,58 @@ public class HostTenantResolutionMiddlewareTests
         var ctx = MakeContext("localhost", path);
 
         await Build().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+    }
+
+    // Development only: localhost acts as the bare root host so Google sign-in can run there.
+    [Fact]
+    public async Task LocalRootAlias_ExactHost_SystemModeAndPassesThrough()
+    {
+        var ctx = MakeContext("localhost", "/api/v1/auth/google-config");
+
+        await Build(localAlias: "localhost").InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(200);
+        _nextCalled.Should().BeTrue();
+        _ctx.Verify(c => c.SetSystemMode(), Times.Once);
+        _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
+        _ctx.Verify(c => c.SetAdminMode(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("acme.localhost")]
+    [InlineData("admin.localhost")]
+    [InlineData("localhost.evil.com")]
+    public async Task LocalRootAlias_OnlyTheExactHost_OthersStill400(string host)
+    {
+        var ctx = MakeContext(host);
+
+        await Build(localAlias: "localhost").InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+        _tenants.Verify(r => r.GetBySlugAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LocalRootAlias_NotConfigured_LocalhostStill400()
+    {
+        var ctx = MakeContext("localhost");
+
+        await Build().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LocalRootAlias_IgnoredInSingleHostMode()
+    {
+        var ctx = MakeContext("localhost");
+
+        await Build("app.example.net", "SingleHost", localAlias: "localhost").InvokeAsync(ctx);
 
         ctx.Response.StatusCode.Should().Be(400);
         _nextCalled.Should().BeFalse();

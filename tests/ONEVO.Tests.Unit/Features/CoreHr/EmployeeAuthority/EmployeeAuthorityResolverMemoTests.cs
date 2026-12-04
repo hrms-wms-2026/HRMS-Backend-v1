@@ -37,7 +37,7 @@ public sealed class EmployeeAuthorityResolverMemoTests
 
         Assert.Contains(covered, first.EmployeeIds);
         Assert.Contains(covered, second.EmployeeIds);
-        Assert.Equal(1, graph.CallCounts.GetValueOrDefault("Position.ListCoverageByOwnerPositionAsync"));
+        Assert.Equal(1, graph.CallCounts.GetValueOrDefault("Position.ListActiveCoverageByLegalEntityAsync"));
         Assert.Equal(1, graph.CallCounts.GetValueOrDefault("Employee.GetByUserAndLegalEntityAsync"));
         Assert.Equal(2, graph.CallCounts.GetValueOrDefault("Permission.UserHasPermissionCodeAsync"));
     }
@@ -86,6 +86,6 @@ public sealed class EmployeeAuthorityResolverMemoTests
         await graph.BuildResolver().ResolveVisibilityAsync(request);
         await graph.BuildResolver().ResolveVisibilityAsync(request);
 
-        Assert.Equal(2, graph.CallCounts.GetValueOrDefault("Position.ListCoverageByOwnerPositionAsync"));
+        Assert.Equal(2, graph.CallCounts.GetValueOrDefault("Position.ListActiveCoverageByLegalEntityAsync"));
     }
 }

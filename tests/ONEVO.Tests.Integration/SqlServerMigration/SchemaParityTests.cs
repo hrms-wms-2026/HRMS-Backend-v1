@@ -84,12 +84,16 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "rate_limit_settings", "rate_limit_setting_changes",
         // 20261120141304_AddInboxItems (task 37a)
         "inbox_items", "inbox_item_assignees",
+        // 20261130075249_AddLeaveBlackoutPeriods (MTG-12)
+        "leave_blackout_periods",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
     // Add a column here in the same change as the migration that creates it.
     private static readonly string[] ColumnsAddedAfterBaseline =
     [
+        // 20261202050512_AddGoogleLoginSubjectLookup
+        "mfa_challenges.pending_external_identity_json",
         // 20261119155238_AddPermissionLifecycle
         "permissions.retired_at",
     ];
