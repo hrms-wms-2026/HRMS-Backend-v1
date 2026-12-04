@@ -3019,6 +3019,27 @@
         }
       }
     },
+    "/api/v1/work/projects/member-candidates": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/work/projects/mine": {
       "get": {
         "tags": [
