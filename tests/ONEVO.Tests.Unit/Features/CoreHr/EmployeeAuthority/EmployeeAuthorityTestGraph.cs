@@ -131,7 +131,8 @@ internal sealed class EmployeeAuthorityTestGraph
         Guid? coveredDepartmentId,
         int ownerOrder,
         bool active = true,
-        Guid? responsibleEmployeeId = null)
+        Guid? responsibleEmployeeId = null,
+        string? source = null)
     {
         _coverage.Add(new ManagementCoverageRecord
         {
@@ -145,6 +146,7 @@ internal sealed class EmployeeAuthorityTestGraph
             OwnerOrder = ownerOrder,
             Status = active ? ManagementCoverageRecord.StatusActive : ManagementCoverageRecord.StatusInactive,
             ResponsibleEmployeeId = responsibleEmployeeId,
+            Source = source ?? ManagementCoverageRecord.SourceReportingStructure,
         });
     }
 
@@ -427,6 +429,18 @@ internal sealed class EmployeeAuthorityTestGraph
 
         public Task<DomainPosition?> GetByIdAsync(Guid tenantId, Guid positionId, CancellationToken ct = default)
             => Task.FromResult(_graph._positions.FirstOrDefault(p => p.TenantId == tenantId && p.Id == positionId));
+
+        public Task<IReadOnlyList<ManagementCoverageRecord>> ListActiveCoverageByLegalEntityAsync(
+            Guid tenantId, Guid legalEntityId, CancellationToken ct = default)
+        {
+            _graph.RecordCall("Position.ListActiveCoverageByLegalEntityAsync");
+            var rows = _graph._coverage
+                .Where(c => c.TenantId == tenantId && c.LegalEntityId == legalEntityId
+                    && c.Status == ManagementCoverageRecord.StatusActive)
+                .OrderBy(c => c.OwnerOrder)
+                .ToList();
+            return Task.FromResult<IReadOnlyList<ManagementCoverageRecord>>(rows);
+        }
 
         // Mirrors EfPositionRepository.ListCoverageByOwnerPositionAsync exactly: no Status filter
         // (it backs the coverage-management UI, which shows inactive rows too) - the resolver is
