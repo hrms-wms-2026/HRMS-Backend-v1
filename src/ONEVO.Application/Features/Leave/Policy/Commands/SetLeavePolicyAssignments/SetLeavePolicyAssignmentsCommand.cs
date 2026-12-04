@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Leave.Entitlement.Services;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Services;
@@ -28,13 +29,16 @@ public sealed class SetLeavePolicyAssignmentsCommandHandler
     private readonly ILeavePolicyRepository _policies;
     private readonly ICurrentUser _currentUser;
     private readonly LeavePolicyAssignmentService _assignments;
+    private readonly LeaveCreditRefresher? _credits;
 
     public SetLeavePolicyAssignmentsCommandHandler(
-        ILeavePolicyRepository policies, ICurrentUser currentUser, LeavePolicyAssignmentService assignments)
+        ILeavePolicyRepository policies, ICurrentUser currentUser, LeavePolicyAssignmentService assignments,
+        LeaveCreditRefresher? credits = null)
     {
         _policies = policies;
         _currentUser = currentUser;
         _assignments = assignments;
+        _credits = credits;
     }
 
     public async Task<Result<LeavePolicyWriteResult>> Handle(SetLeavePolicyAssignmentsCommand request, CancellationToken ct)
@@ -55,7 +59,11 @@ public sealed class SetLeavePolicyAssignmentsCommandHandler
             return Result<LeavePolicyWriteResult>.Success(LeavePolicyWriteResult.NeedsConfirmation(plan.Conflicts));
 
         if (plan.ToEnd.Count > 0 || plan.ToAdd.Count > 0)
+        {
             await _assignments.ApplyAsync(tenantId, policy, plan, _currentUser.UserId, ct);
+            if (_credits is not null)
+                await _credits.RefreshAsync(tenantId, null, _currentUser.UserId, ct);
+        }
 
         return Result<LeavePolicyWriteResult>.Success(LeavePolicyWriteResult.Written(policy.Id));
     }
