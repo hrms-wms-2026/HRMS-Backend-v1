@@ -92,6 +92,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
     // Add a column here in the same change as the migration that creates it.
     private static readonly string[] ColumnsAddedAfterBaseline =
     [
+        // 20261202050512_AddGoogleLoginSubjectLookup
+        "mfa_challenges.pending_external_identity_json",
         // 20261119155238_AddPermissionLifecycle
         "permissions.retired_at",
     ];

@@ -19393,6 +19393,18 @@
         }
       }
     },
+    "/api/v1/auth/google-config": {
+      "get": {
+        "tags": [
+          "AuthLogin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/auth/mfa/enable": {
       "post": {
         "tags": [
