@@ -58,6 +58,11 @@ public sealed class FilesController : ControllerBase
             // browser cache for a later XHR/fetch of the same URL, which needs the CORS headers.
             Response.Headers.Vary = "Cookie, Origin";
             Response.Headers["X-Content-Type-Options"] = "nosniff";
+            // Set here, not only in UserFileResponseFilter: the 304 below is not a FileResult, so the
+            // filter skips it and the middleware's same-origin CORP would go out instead. The browser
+            // merges a 304's headers into the cached image, which then blocks the cross-port <img>
+            // (web :4200 -> API :7229) once max-age runs out, and the avatar falls back to initials.
+            Response.Headers["Cross-Origin-Resource-Policy"] = "same-site";
         }
 
         if (download.NotModified)

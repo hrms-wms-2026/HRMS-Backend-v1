@@ -43,7 +43,8 @@ public sealed class WeeklyWorkProgressWidgetDataProviderTests
     {
         var kit = new WidgetProviderTestKit(activeModules: ["tasks"]);
         var response = new WeeklyWorkProgressResponse(new DateOnly(2026, 10, 26), new DateOnly(2026, 11, 1), new DateOnly(2026, 10, 28),
-            "Asia/Colombo", false, Week(), Week(), new WeekTaskWeightsDto(3, 5, 2, 1));
+            "Asia/Colombo", false, Week(), Week(), new WeekTaskWeightsDto(3, 5, 2, 1),
+            new WeeklyWorkScheduleDto(true, 480, 60, 1, [1, 2, 3, 4, 5]));
         kit.Mediator.Setup(m => m.Send(It.IsAny<GetMyWeeklyWorkProgressQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<WeeklyWorkProgressResponse>.Success(response));
 
