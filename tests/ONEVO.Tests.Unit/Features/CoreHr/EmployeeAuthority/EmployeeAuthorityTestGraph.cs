@@ -327,6 +327,9 @@ internal sealed class EmployeeAuthorityTestGraph
         public Task<bool> EmployeeExistsInLegalEntityAsync(
             Guid tenantId, Guid legalEntityId, string email, Guid? excludeId, CancellationToken ct = default)
             => throw new NotImplementedException();
+        public Task<Guid?> FindIdByEmailInLegalEntityAsync(
+            Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default)
+            => throw new NotImplementedException();
         public Task<bool> EmployeeNumberExistsAsync(Guid tenantId, string employeeNumber, Guid? excludeId, CancellationToken ct = default)
             => throw new NotImplementedException();
         public Task<int> GetNextEmployeeNumberSequenceAsync(Guid tenantId, string prefix, CancellationToken ct = default)

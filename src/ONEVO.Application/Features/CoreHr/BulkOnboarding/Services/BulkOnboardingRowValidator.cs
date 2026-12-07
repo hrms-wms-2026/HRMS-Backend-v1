@@ -39,7 +39,8 @@ public class BulkOnboardingRowValidator : IBulkOnboardingRowValidator
     public async Task<RowValidationOutcome> ValidateRowAsync(
         Guid tenantId, BulkOnboardingBatch batch, Dictionary<string, string> rawData,
         IReadOnlyDictionary<string, string?> mapping, ISet<string> emailsSeenInThisFile, CancellationToken ct,
-        BulkOnboardingResolutionState? resolutionState = null)
+        BulkOnboardingResolutionState? resolutionState = null,
+        IReadOnlySet<string>? workEmailsInFile = null)
     {
         resolutionState ??= new BulkOnboardingResolutionState();
 
@@ -166,30 +167,44 @@ public class BulkOnboardingRowValidator : IBulkOnboardingRowValidator
             }
         }
 
+        // A Reporting Manager cell is always honoured, whatever the position tree says - like the
+        // Add Employee wizard, any current employee of this company can be picked. A manager who is
+        // not active yet (invited, or another row of this same file) is linked when the rows are
+        // finalized, because only then does their employee record exist with a seat.
         Guid? resolvedReportsToEmployeeId = null;
-        if (resolvedPosition?.ReportsToPositionId is { } reportsToPositionId)
+        var reportingManagerRaw = Get("reportingManager")?.Trim();
+        if (!string.IsNullOrEmpty(reportingManagerRaw))
+        {
+            if (string.Equals(reportingManagerRaw, workEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+                return Invalid(
+                    BulkOnboardingIssueTypes.ReportingManagerNotFound, "reportingManager",
+                    "An employee cannot be their own reporting manager.",
+                    reportingManagerRaw, resolvedPosition?.ReportsToPositionId?.ToString());
+
+            var existingManagerId = await _employeeRepository.FindIdByEmailInLegalEntityAsync(
+                tenantId, batch.LegalEntityId, reportingManagerRaw, ct);
+            if (existingManagerId is { } managerId
+                && await _positionAssignments.GetActivePrimaryAsync(tenantId, managerId, ct) is not null)
+            {
+                resolvedReportsToEmployeeId = managerId;
+            }
+            else if (existingManagerId is null
+                && workEmailsInFile?.Contains(reportingManagerRaw.ToLowerInvariant()) != true)
+            {
+                return Invalid(
+                    BulkOnboardingIssueTypes.ReportingManagerNotFound, "reportingManager",
+                    $"No current employee of this company, and no other row in this file, has the work email '{reportingManagerRaw}'. Enter the reporting manager's work email.",
+                    reportingManagerRaw, resolvedPosition?.ReportsToPositionId?.ToString());
+            }
+        }
+        else if (resolvedPosition?.ReportsToPositionId is { } reportsToPositionId)
         {
             var activeHolders = await _positionAssignments.GetActiveHoldersAsync(tenantId, reportsToPositionId, ct);
             if (activeHolders.Count > 1)
-            {
-                var reportingManagerRaw = Get("reportingManager");
-                if (string.IsNullOrWhiteSpace(reportingManagerRaw))
-                    return Invalid(
-                        BulkOnboardingIssueTypes.ReportingManagerRequired, "reportingManager",
-                        "This position reports to a manager role held by more than one person. Choose which employee should be the reporting manager.",
-                        relatedEntityId: reportsToPositionId.ToString());
-
-                var matchedHolder = activeHolders.FirstOrDefault(h =>
-                    string.Equals(h.WorkEmail, reportingManagerRaw.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (matchedHolder is null)
-                    return Invalid(
-                        BulkOnboardingIssueTypes.ReportingManagerNotFound, "reportingManager",
-                        "The reporting manager could not be matched to a current holder of the manager position. Choose an eligible employee.",
-                        reportingManagerRaw,
-                        reportsToPositionId.ToString());
-
-                resolvedReportsToEmployeeId = matchedHolder.EmployeeId;
-            }
+                return Invalid(
+                    BulkOnboardingIssueTypes.ReportingManagerRequired, "reportingManager",
+                    "This position reports to a manager role held by more than one person. Choose which employee should be the reporting manager.",
+                    relatedEntityId: reportsToPositionId.ToString());
         }
 
         Guid? workModeId = batch.DefaultWorkModeId;
