@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.EmployeeHierarchyClosure.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.DTOs.Responses;
 using ONEVO.Application.Features.OrgStructure.Services;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using ONEVO.Infrastructure.Persistence;
@@ -14,7 +15,8 @@ public sealed class ReportingLineMoveService(
     ApplicationDbContext db,
     IPositionPeopleChartReader chartReader,
     IEmployeeHierarchyClosureRepository hierarchyClosure,
-    IDateTimeProvider clock) : IReportingLineMoveService
+    IDateTimeProvider clock,
+    IOutboxWriter outbox) : IReportingLineMoveService
 {
     private const int MaxSelectedEmployees = 100;
     private const int MaxReasonLength = 500;
@@ -184,7 +186,7 @@ public sealed class ReportingLineMoveService(
                 $"{names} now report{(newManagerGroup.Count() == 1 ? "s" : string.Empty)} directly to you.");
         }
 
-        await db.Notifications.AddRangeAsync(messagesByUserId.Select(entry => new Notification
+        var notifications = messagesByUserId.Select(entry => new Notification
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -195,7 +197,10 @@ public sealed class ReportingLineMoveService(
             RelatedEntityType = "reporting_manager_change",
             RelatedEntityId = batchId,
             CreatedAt = createdAt
-        }), ct);
+        }).ToList();
+        await db.Notifications.AddRangeAsync(notifications, ct);
+        foreach (var notification in notifications)
+            await outbox.EnqueueNotificationRealtimeAsync(notification, ct);
     }
 
     private static string JoinNames(IEnumerable<string> names)

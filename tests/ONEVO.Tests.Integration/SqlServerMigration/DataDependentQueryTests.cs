@@ -189,14 +189,21 @@ public sealed class DataDependentQueryTests
         db.ChangeTracker.Clear();
         var clock = new SystemDateTimeProvider();
         var service = new ReportingLineMoveService(
-            db, new PositionPeopleChartReader(db), new EfEmployeeHierarchyClosureRepository(db, clock), clock);
+            db, new PositionPeopleChartReader(db), new EfEmployeeHierarchyClosureRepository(db, clock), clock,
+            new ONEVO.Infrastructure.Services.SharedPlatform.Outbox.OutboxWriter(db, new ONEVO.Infrastructure.Security.NoOpEncryptionService(), clock));
 
         var result = await service.MoveAsync(h.TenantId, h.LegalEntityId, [lead.Id], newManager.Id, "Realignment");
 
         Assert.True(result.IsSuccess, result.Error);
         var assignment = await db.PositionAssignments.AsNoTracking().SingleAsync(a => a.EmployeeId == lead.Id);
         Assert.Equal(newManager.Id, assignment.ReportsToEmployeeId);
-        Assert.NotEmpty(await db.Notifications.AsNoTracking().ToListAsync());
+        var notifications = await db.Notifications.AsNoTracking().ToListAsync();
+        Assert.NotEmpty(notifications);
+        // The live bell pushes commit with the move: one per notification row.
+        var pushes = await db.Set<ONEVO.Domain.Features.SharedPlatform.Outbox.Entities.OutboxMessage>().AsNoTracking()
+            .Where(m => m.Type == ONEVO.Application.Common.ServiceInterfaces.OutboxMessageTypes.NotificationWebRealtime)
+            .CountAsync();
+        Assert.Equal(notifications.Count, pushes);
     }
 
     [Fact]

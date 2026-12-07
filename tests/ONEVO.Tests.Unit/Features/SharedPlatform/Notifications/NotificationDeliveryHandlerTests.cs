@@ -6,6 +6,7 @@ using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
@@ -22,6 +23,7 @@ public class NotificationDeliveryHandlerTests
     private readonly Mock<IUserRepository> _users = new();
     private readonly Mock<ITransactionalEmailSender> _email = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
+    private readonly Mock<IOutboxWriter> _outbox = new();
     private readonly List<Notification> _inboxRows = [];
     private readonly Guid _tenant = Guid.NewGuid();
     private readonly Guid _recipient = Guid.NewGuid();
@@ -36,7 +38,7 @@ public class NotificationDeliveryHandlerTests
     private NotificationDeliveryOutboxHandler Build() => new(
         _deliveries,
         [
-            new NotificationInAppDeliveryHandler(_inbox.Object, _clock.Object),
+            new NotificationInAppDeliveryHandler(_inbox.Object, _outbox.Object, _clock.Object),
             new NotificationEmailDeliveryHandler(_users.Object, _email.Object, _clock.Object)
         ],
         NullLogger<NotificationDeliveryOutboxHandler>.Instance);
@@ -73,6 +75,9 @@ public class NotificationDeliveryHandlerTests
         row.RelatedEntityId.Should().Be(d.RelatedEntityId);
         d.NotificationId.Should().Be(row.Id);
         d.Status.Should().Be(NotificationDeliveryStatus.AvailableInInbox);
+        _outbox.Verify(o => o.EnqueueAsync(
+            OutboxMessageTypes.NotificationWebRealtime, new NotificationWebRealtimePayload(_tenant, _recipient, row.Id),
+            _tenant, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -84,6 +89,9 @@ public class NotificationDeliveryHandlerTests
         await Build().HandleAsync(Payload(d), default);
 
         _inboxRows.Should().ContainSingle();
+        _outbox.Verify(o => o.EnqueueAsync(
+            OutboxMessageTypes.NotificationWebRealtime, It.IsAny<NotificationWebRealtimePayload>(),
+            It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

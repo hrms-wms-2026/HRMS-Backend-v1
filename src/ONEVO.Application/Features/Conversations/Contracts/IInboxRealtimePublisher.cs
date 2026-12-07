@@ -1,4 +1,5 @@
 using ONEVO.Application.Features.Conversations.DTOs;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 
 namespace ONEVO.Application.Features.Conversations.Contracts;
 
@@ -37,4 +38,7 @@ public interface IInboxRealtimePublisher
     /// <summary>Someone was removed or left. Sent to the remaining members and to that person (their panel closes).</summary>
     Task ParticipantRemovedAsync(
         Guid tenantId, IReadOnlyCollection<Guid> recipientEmployeeIds, Guid conversationId, Guid employeeId, CancellationToken ct = default);
+
+    /// <summary>A bell notification was created for one user (addressed by user, not employee).</summary>
+    Task NotificationCreatedAsync(Guid tenantId, Guid userId, NotificationRealtimeDto notification, CancellationToken ct = default);
 }

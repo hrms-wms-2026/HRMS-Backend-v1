@@ -123,7 +123,7 @@ public class NotificationEventMigrationTests
             new NotificationTestFakes.FakeRuleRepository(), store, new NotificationTestFakes.FakeDeliveryRepository(),
             new NotificationTemplateRenderer(), new Mock<IOutboxWriter>().Object, clock.Object,
             NullLogger<NotificationOrchestrator>.Instance, inbox.Object);
-        var dispatcher = new NotificationDispatcher(inbox.Object, orchestrator);
+        var dispatcher = new NotificationDispatcher(inbox.Object, new Mock<IOutboxWriter>().Object, orchestrator);
 
         var variables = Placeholder.Matches(seeded.InAppTitleTemplate + seeded.InAppBodyTemplate)
             .Select(m => m.Groups[1].Value).Distinct().ToDictionary(v => v, v => $"<{v}>");
