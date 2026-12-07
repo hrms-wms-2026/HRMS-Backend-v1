@@ -980,6 +980,19 @@ public class EfEmployeeRepository : IEmployeeRepository
         return await query.AnyAsync(ct);
     }
 
+    public async Task<Guid?> FindIdByEmailInLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default)
+    {
+        var normalized = email.Trim().ToLower();
+        return await _db.Employees.AsNoTracking()
+            .Where(e => e.TenantId == tenantId
+                && e.LegalEntityId == legalEntityId
+                && e.EmploymentStatusId == EmploymentStatusIds.Active
+                && e.Email.ToLower() == normalized)
+            .Select(e => (Guid?)e.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task<bool> EmployeeNumberExistsAsync(Guid tenantId, string employeeNumber, Guid? excludeId, CancellationToken ct = default)
     {
         // Ignore soft-delete filter: the unique index is tenant+employee_number with no
