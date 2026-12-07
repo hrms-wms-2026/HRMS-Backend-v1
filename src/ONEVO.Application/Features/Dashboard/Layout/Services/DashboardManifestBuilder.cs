@@ -61,7 +61,7 @@ public sealed class DashboardManifestBuilder(
                 if (dashboardKey is not (DashboardKeys.MyWork or DashboardKeys.MyTeam))
                     return null;
 
-                var dashboard = await dashboards.GetByKeyAsync(
+                var dashboard = await dashboards.GetAsync(
                     currentUser.TenantId,
                     currentUser.UserId,
                     dashboardKey,

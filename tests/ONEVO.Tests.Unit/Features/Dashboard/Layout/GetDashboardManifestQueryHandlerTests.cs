@@ -73,7 +73,7 @@ public sealed class GetDashboardManifestQueryHandlerTests
         });
         _repo.Setup(r => r.GetByIdAsync(TenantId, dashboard.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(dashboard);
-        _repo.Setup(r => r.GetByKeyAsync(TenantId, UserId, dashboardKey, It.IsAny<CancellationToken>()))
+        _repo.Setup(r => r.GetAsync(TenantId, UserId, dashboardKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync(dashboard);
         _repo.Setup(r => r.SaveWithVersionAsync(dashboard, It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
@@ -269,7 +269,7 @@ public sealed class GetDashboardManifestQueryHandlerTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(422, result.StatusCode);
-        _repo.Verify(r => r.GetByKeyAsync(
+        _repo.Verify(r => r.GetAsync(
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -281,7 +281,7 @@ public sealed class GetDashboardManifestQueryHandlerTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(403, result.StatusCode);
-        _repo.Verify(r => r.GetByKeyAsync(
+        _repo.Verify(r => r.GetAsync(
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
