@@ -9,7 +9,6 @@ using ONEVO.Application.Features.Dashboard.Layout.Commands.ResetDashboard;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.SaveDashboardLayout;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetAvailableWidgets;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardBootstrap;
-using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifest;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifestByKey;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetMyDashboards;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetWidgetData;
@@ -39,14 +38,6 @@ public sealed partial class DashboardLayoutController(IMediator mediator) : Cont
         Guid id, [FromQuery] string breakpoint = Breakpoints.Desktop, CancellationToken ct = default)
     {
         var result = await mediator.Send(new GetDashboardBootstrapQuery(id, breakpoint), ct);
-        return result.IsSuccess ? Ok(result.Value) : Error(result.Error, result.StatusCode);
-    }
-
-    [HttpGet("{id:guid}/manifest")]
-    public async Task<IActionResult> Manifest(
-        Guid id, [FromQuery] string breakpoint = Breakpoints.Desktop, CancellationToken ct = default)
-    {
-        var result = await mediator.Send(new GetDashboardManifestQuery(id, breakpoint), ct);
         return result.IsSuccess ? Ok(result.Value) : Error(result.Error, result.StatusCode);
     }
 

@@ -8,7 +8,6 @@ using ONEVO.Application.Features.Dashboard.Layout.Commands.AddDashboardWidget;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.RemoveDashboardWidget;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.SaveDashboardLayout;
 using ONEVO.Application.Features.Dashboard.Layout.DTOs;
-using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifest;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifestByKey;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetWidgetData;
 using ONEVO.Application.Features.Dashboard.Layout.Services;
@@ -96,24 +95,6 @@ public sealed class DashboardLayoutControllerTests
     }
 
     [Fact]
-    public async Task Manifest_returns_200_and_forwards_breakpoint()
-    {
-        var (controller, mediator) = Create();
-        var dto = new DashboardManifestDto(
-            DashboardId, "my-work", "My Work", 3, "digest",
-            new GridSpecDto("mobile", 4, 96, 12), [], true, false);
-        mediator.Setup(m => m.Send(
-                It.Is<GetDashboardManifestQuery>(query =>
-                    query.DashboardId == DashboardId && query.Breakpoint == "mobile"),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<DashboardManifestDto>.Success(dto));
-
-        var result = await controller.Manifest(DashboardId, "mobile", default);
-
-        Assert.Same(dto, Assert.IsType<OkObjectResult>(result).Value);
-    }
-
-    [Fact]
     public async Task Manifest_by_key_returns_200_and_dispatches_key_and_breakpoint()
     {
         var (controller, mediator) = Create();
@@ -138,6 +119,19 @@ public sealed class DashboardLayoutControllerTests
         var get = (HttpGetAttribute)Attribute.GetCustomAttribute(method, typeof(HttpGetAttribute))!;
 
         Assert.Equal("by-key/{dashboardKey}/manifest", get.Template);
+    }
+
+    [Fact]
+    public void Manifest_is_served_only_by_key()
+    {
+        var manifestRoutes = typeof(DashboardLayoutController).GetMethods()
+            .SelectMany(method => method.GetCustomAttributes(typeof(HttpGetAttribute), inherit: false))
+            .Cast<HttpGetAttribute>()
+            .Select(attribute => attribute.Template)
+            .Where(template => template is not null && template.EndsWith("/manifest", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(["by-key/{dashboardKey}/manifest"], manifestRoutes);
     }
 
     [Fact]

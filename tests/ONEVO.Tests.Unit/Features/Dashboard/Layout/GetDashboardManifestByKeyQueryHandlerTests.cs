@@ -5,7 +5,6 @@ using ONEVO.Application.Features.Dashboard.Layout.Access;
 using ONEVO.Application.Features.Dashboard.Layout.Data;
 using ONEVO.Application.Features.Dashboard.Layout.DTOs;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardBootstrap;
-using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifest;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifestByKey;
 using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
@@ -15,7 +14,7 @@ using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.Dashboard.Layout;
 
-public sealed class GetDashboardManifestQueryHandlerTests
+public sealed class GetDashboardManifestByKeyQueryHandlerTests
 {
     private static readonly Guid TenantId = Guid.NewGuid();
     private static readonly Guid UserId = Guid.NewGuid();
@@ -101,8 +100,8 @@ public sealed class GetDashboardManifestQueryHandlerTests
     {
         var dashboard = Seed();
         var builder = Builder();
-        var manifest = await new GetDashboardManifestQueryHandler(builder)
-            .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
+        var manifest = await new GetDashboardManifestByKeyQueryHandler(builder)
+            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, Breakpoints.Desktop), default);
 
         var bootstrap = await BootstrapHandler(builder)
             .Handle(new GetDashboardBootstrapQuery(dashboard.Id, Breakpoints.Desktop), default);
@@ -143,8 +142,8 @@ public sealed class GetDashboardManifestQueryHandlerTests
         Allow(dashboardKey, allowed);
         var builder = Builder();
 
-        var manifest = await new GetDashboardManifestQueryHandler(builder)
-            .Handle(new GetDashboardManifestQuery(dashboard.Id, breakpoint), default);
+        var manifest = await new GetDashboardManifestByKeyQueryHandler(builder)
+            .Handle(new GetDashboardManifestByKeyQuery(dashboardKey, breakpoint), default);
         var bootstrap = await BootstrapHandler(builder)
             .Handle(new GetDashboardBootstrapQuery(dashboard.Id, breakpoint), default);
 
@@ -165,43 +164,14 @@ public sealed class GetDashboardManifestQueryHandlerTests
             .Where(key => key != "action-center"));
         var builder = Builder();
 
-        var manifest = await new GetDashboardManifestQueryHandler(builder)
-            .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
+        var manifest = await new GetDashboardManifestByKeyQueryHandler(builder)
+            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, Breakpoints.Desktop), default);
         var bootstrap = await BootstrapHandler(builder)
             .Handle(new GetDashboardBootstrapQuery(dashboard.Id, Breakpoints.Desktop), default);
 
         Assert.Equal(
             bootstrap.Value!.Widgets.Select(widget => (widget.InstanceId, widget.Layout)),
             manifest.Value!.Widgets.Select(widget => (widget.InstanceId, widget.Layout)));
-    }
-
-    [Fact]
-    public async Task Other_users_dashboard_is_not_found()
-    {
-        var dashboard = Seed();
-        dashboard.UserId = Guid.NewGuid();
-
-        var result = await new GetDashboardManifestQueryHandler(Builder())
-            .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
-
-        Assert.False(result.IsSuccess);
-        Assert.Equal(404, result.StatusCode);
-    }
-
-    [Fact]
-    public async Task Key_query_returns_the_exact_same_authorized_manifest_as_id_query()
-    {
-        var dashboard = Seed();
-        var builder = Builder();
-
-        var byId = await new GetDashboardManifestQueryHandler(builder)
-            .Handle(new GetDashboardManifestQuery(dashboard.Id, Breakpoints.Desktop), default);
-        var byKey = await new GetDashboardManifestByKeyQueryHandler(builder)
-            .Handle(new GetDashboardManifestByKeyQuery(DashboardKeys.MyWork, Breakpoints.Desktop), default);
-
-        Assert.True(byId.IsSuccess);
-        Assert.True(byKey.IsSuccess);
-        byKey.Value.Should().BeEquivalentTo(byId.Value, options => options.WithStrictOrdering());
     }
 
     [Fact]
