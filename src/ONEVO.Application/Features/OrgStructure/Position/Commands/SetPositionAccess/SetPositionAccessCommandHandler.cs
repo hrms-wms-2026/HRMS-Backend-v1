@@ -1,6 +1,10 @@
 using MediatR;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
+using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
+using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Roles.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.DTOs.Responses;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
@@ -14,17 +18,29 @@ public class SetPositionAccessCommandHandler : IRequestHandler<SetPositionAccess
     private readonly IRoleRepository _roleRepository;
     private readonly ITenantContext _tenantContext;
     private readonly IDateTimeProvider _clock;
+    private readonly ICurrentUser _currentUser;
+    private readonly IPermissionRepository _permissions;
+    private readonly IPositionRoleSync _positionRoleSync;
+    private readonly IUnitOfWork _unitOfWork;
 
     public SetPositionAccessCommandHandler(
         IPositionRepository repository,
         IRoleRepository roleRepository,
         ITenantContext tenantContext,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        ICurrentUser currentUser,
+        IPermissionRepository permissions,
+        IPositionRoleSync positionRoleSync,
+        IUnitOfWork unitOfWork)
     {
         _repository = repository;
         _roleRepository = roleRepository;
         _tenantContext = tenantContext;
         _clock = clock;
+        _currentUser = currentUser;
+        _permissions = permissions;
+        _positionRoleSync = positionRoleSync;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<Result<PositionAccessTemplateResponse>> Handle(SetPositionAccessCommand request, CancellationToken ct)
@@ -39,32 +55,49 @@ public class SetPositionAccessCommandHandler : IRequestHandler<SetPositionAccess
             return Result<PositionAccessTemplateResponse>.Failure("Selected System Access Role does not exist.", 422);
 
         var now = _clock.UtcNow;
-        var template = await _repository.GetAccessTemplateByPositionIncludingInactiveAsync(tenantId, request.PositionId, ct);
 
-        if (template is null)
+        // The people already in the position take its role too, the same as someone onboarded into
+        // it. A role that needs approval is handed to them only by someone who could approve it
+        // (roles:manage); otherwise they only lose the position's old role.
+        var allowGrants = !request.RequiresApproval
+            || await _permissions.UserHasPermissionCodeAsync(_currentUser.UserId, PermissionCatalog.Roles.Manage, now, ct);
+
+        var template = await _unitOfWork.ExecuteInTransactionAsync(async txnCt =>
         {
-            template = new PositionAccessTemplate
+            var template = await _repository.GetAccessTemplateByPositionIncludingInactiveAsync(tenantId, request.PositionId, txnCt);
+
+            if (template is null)
             {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                PositionId = request.PositionId,
-                RoleId = request.RoleId,
-                RequiresApproval = request.RequiresApproval,
-                IsActive = true,
-                CreatedAt = now
-            };
-            await _repository.AddAccessTemplateAsync(template, ct);
-        }
-        else
-        {
-            template.RoleId = request.RoleId;
-            template.RequiresApproval = request.RequiresApproval;
-            template.IsActive = true;
-            template.UpdatedAt = now;
-            _repository.UpdateAccessTemplate(template);
-        }
+                template = new PositionAccessTemplate
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    PositionId = request.PositionId,
+                    RoleId = request.RoleId,
+                    RequiresApproval = request.RequiresApproval,
+                    IsActive = true,
+                    CreatedAt = now
+                };
+                await _repository.AddAccessTemplateAsync(template, txnCt);
+            }
+            else
+            {
+                template.RoleId = request.RoleId;
+                template.RequiresApproval = request.RequiresApproval;
+                template.IsActive = true;
+                template.UpdatedAt = now;
+                _repository.UpdateAccessTemplate(template);
+            }
 
-        await _repository.SaveChangesAsync(ct);
+            // Saved first: the holders' grants are read from the database.
+            await _repository.SaveChangesAsync(txnCt);
+
+            await _positionRoleSync.ReconcilePositionHoldersAsync(
+                tenantId, request.PositionId, new PositionRoleSyncOptions(_currentUser.UserId, AllowGrants: allowGrants), txnCt);
+            await _unitOfWork.SaveChangesAsync(txnCt);
+
+            return template;
+        }, ct);
 
         return Result<PositionAccessTemplateResponse>.Success(new PositionAccessTemplateResponse(
             template.PositionId, template.RoleId, role.Name, template.RequiresApproval, template.IsActive));
