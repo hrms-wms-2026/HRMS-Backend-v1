@@ -29,6 +29,7 @@ public sealed class SetPositionAccessCommandHandlerTests
     public SetPositionAccessCommandHandlerTests()
     {
         _currentUser.Setup(c => c.UserId).Returns(_callerUserId);
+        GrantRolesManage(true);
         _positions
             .Setup(p => p.GetByIdForLegalEntityAsync(_tenantId, _legalEntityId, _positionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ONEVO.Domain.Features.OrgStructure.Entities.Position { Id = _positionId, TenantId = _tenantId, LegalEntityId = _legalEntityId });
@@ -44,6 +45,11 @@ public sealed class SetPositionAccessCommandHandlerTests
             .Callback(() => _calls.Add("reconcile"))
             .ReturnsAsync([]);
     }
+
+    private void GrantRolesManage(bool granted) =>
+        _permissions
+            .Setup(p => p.UserHasPermissionCodeAsync(_callerUserId, "roles:manage", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(granted);
 
     private SetPositionAccessCommandHandler CreateHandler() => new(
         _positions.Object,
@@ -96,14 +102,15 @@ public sealed class SetPositionAccessCommandHandlerTests
         Assert.Equal(["save-template", "reconcile"], _calls);
     }
 
-    [Fact]
-    public async Task A_role_needing_approval_is_not_handed_out_by_someone_without_roles_manage()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Without_roles_manage_the_holders_only_lose_the_old_role(bool requiresApproval)
     {
-        _permissions
-            .Setup(p => p.UserHasPermissionCodeAsync(_callerUserId, "roles:manage", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
+        // The endpoint needs only org:manage: it must not become a way to hand out roles.
+        GrantRolesManage(false);
 
-        await Send(requiresApproval: true);
+        await Send(requiresApproval);
 
         _positionRoleSync.Verify(s => s.ReconcilePositionHoldersAsync(
             _tenantId, _positionId, It.Is<PositionRoleSyncOptions>(o => !o.AllowGrants), It.IsAny<CancellationToken>()), Times.Once);
@@ -112,10 +119,6 @@ public sealed class SetPositionAccessCommandHandlerTests
     [Fact]
     public async Task A_role_needing_approval_is_handed_out_by_a_roles_manage_holder()
     {
-        _permissions
-            .Setup(p => p.UserHasPermissionCodeAsync(_callerUserId, "roles:manage", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
         await Send(requiresApproval: true);
 
         _positionRoleSync.Verify(s => s.ReconcilePositionHoldersAsync(

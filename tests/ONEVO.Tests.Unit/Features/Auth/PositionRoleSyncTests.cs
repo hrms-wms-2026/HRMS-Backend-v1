@@ -17,6 +17,7 @@ public sealed class PositionRoleSyncTests
     private readonly Mock<IPositionRoleSyncRepository> _repository = new();
     private readonly List<PositionRoleGrant> _grants = [];
     private readonly List<UserRole> _rows = [];
+    private readonly List<(Guid UserId, Guid PositionId)> _planned = [];
     private readonly List<UserRole> _added = [];
     private readonly List<UserRole> _removed = [];
 
@@ -25,6 +26,9 @@ public sealed class PositionRoleSyncTests
         _repository
             .Setup(r => r.ListGrantsForUsersAsync(_tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _grants);
+        _repository
+            .Setup(r => r.ListPlannedPositionsForUsersAsync(_tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => _planned);
         _repository
             .Setup(r => r.ListUserRolesTrackedAsync(_tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _rows);
@@ -97,6 +101,32 @@ public sealed class PositionRoleSyncTests
 
         Assert.Equal(PositionRoleChangeKind.Removed, Assert.Single(changes).Kind);
         Assert.Same(stale, Assert.Single(_removed));
+    }
+
+    [Fact]
+    public async Task Keeps_the_role_of_an_invited_employee_whose_seat_is_still_planned()
+    {
+        var positionId = Guid.NewGuid();
+        _planned.Add((_userId, positionId));
+        _rows.Add(Row(Guid.NewGuid(), positionId: positionId));
+
+        var changes = await Reconcile();
+
+        Assert.Empty(changes);
+        Assert.Empty(_removed);
+    }
+
+    [Fact]
+    public async Task A_planned_seat_grants_nothing_until_it_is_active()
+    {
+        // A position change waiting for approval: the new seat is planned and the position has a
+        // role, but the grant only comes from active seats, which the repository returns.
+        _planned.Add((_userId, Guid.NewGuid()));
+
+        var changes = await Reconcile();
+
+        Assert.Empty(changes);
+        Assert.Empty(_added);
     }
 
     [Fact]

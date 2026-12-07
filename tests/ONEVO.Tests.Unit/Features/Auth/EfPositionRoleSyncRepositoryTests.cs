@@ -56,6 +56,22 @@ public sealed class EfPositionRoleSyncRepositoryTests
     }
 
     [Fact]
+    public async Task ListPlannedPositionsForUsersAsync_returns_only_planned_primary_seats()
+    {
+        await using var db = BuildInMemoryDb();
+        var (userId, employeeId) = AddEmployee(db);
+        var plannedPositionId = Guid.NewGuid();
+        AddAssignment(db, employeeId, plannedPositionId, status: PositionAssignmentStatus.Planned);
+        AddAssignment(db, employeeId, Guid.NewGuid());
+        AddAssignment(db, employeeId, Guid.NewGuid(), status: PositionAssignmentStatus.Cancelled);
+        await db.SaveChangesAsync();
+
+        var planned = await new EfPositionRoleSyncRepository(db).ListPlannedPositionsForUsersAsync(_tenantId, [userId]);
+
+        Assert.Equal((userId, plannedPositionId), Assert.Single(planned));
+    }
+
+    [Fact]
     public async Task ListHolderUserIdsAsync_returns_active_primary_holders_with_a_login()
     {
         await using var db = BuildInMemoryDb();

@@ -56,11 +56,12 @@ public class SetPositionAccessCommandHandler : IRequestHandler<SetPositionAccess
 
         var now = _clock.UtcNow;
 
-        // The people already in the position take its role too, the same as someone onboarded into
-        // it. A role that needs approval is handed to them only by someone who could approve it
-        // (roles:manage); otherwise they only lose the position's old role.
-        var allowGrants = !request.RequiresApproval
-            || await _permissions.UserHasPermissionCodeAsync(_currentUser.UserId, PermissionCatalog.Roles.Manage, now, ct);
+        // The people already in the position take its new role. This endpoint needs only
+        // org:manage, so the role is handed out only when the caller could assign roles anyway
+        // (roles:manage); otherwise the holders only lose the position's old role, and someone with
+        // roles:manage saves the position again (or runs the backfill) to grant the new one.
+        var allowGrants = await _permissions.UserHasPermissionCodeAsync(
+            _currentUser.UserId, PermissionCatalog.Roles.Manage, now, ct);
 
         var template = await _unitOfWork.ExecuteInTransactionAsync(async txnCt =>
         {

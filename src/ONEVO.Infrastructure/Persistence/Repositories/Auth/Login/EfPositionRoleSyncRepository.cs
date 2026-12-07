@@ -41,6 +41,27 @@ public sealed class EfPositionRoleSyncRepository : IPositionRoleSyncRepository
             .ToList();
     }
 
+    public async Task<IReadOnlyList<(Guid UserId, Guid PositionId)>> ListPlannedPositionsForUsersAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
+    {
+        if (userIds.Count == 0)
+            return [];
+
+        var ids = userIds.ToList();
+        var planned = await (
+                from e in _db.Employees.AsNoTracking()
+                where e.TenantId == tenantId && ids.Contains(e.UserId)
+                join pa in _db.PositionAssignments.AsNoTracking() on e.Id equals pa.EmployeeId
+                where pa.TenantId == tenantId
+                    && pa.AssignmentKind == PositionAssignmentKind.PrimaryEmployment
+                    && pa.AssignmentStatus == PositionAssignmentStatus.Planned
+                select new { e.UserId, pa.PositionId })
+            .Distinct()
+            .ToListAsync(ct);
+
+        return planned.Select(p => (p.UserId, p.PositionId)).ToList();
+    }
+
     public async Task<IReadOnlyList<UserRole>> ListUserRolesTrackedAsync(
         Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {

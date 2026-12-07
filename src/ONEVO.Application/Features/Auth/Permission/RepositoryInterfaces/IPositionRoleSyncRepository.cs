@@ -19,6 +19,11 @@ public interface IPositionRoleSyncRepository
     Task<IReadOnlyList<PositionRoleGrant>> ListGrantsForUsersAsync(
         Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
 
+    /// <summary>(UserId, PositionId) of the users' planned PrimaryEmployment seats: an invited
+    /// employee who has not accepted yet, or a position change waiting for approval.</summary>
+    Task<IReadOnlyList<(Guid UserId, Guid PositionId)>> ListPlannedPositionsForUsersAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
+
     /// <summary>Every user_roles row of these users, direct and position-sourced, tracked so
     /// changes go through SaveChanges (and its session-cache invalidation).</summary>
     Task<IReadOnlyList<UserRole>> ListUserRolesTrackedAsync(

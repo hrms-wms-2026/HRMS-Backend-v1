@@ -31,6 +31,7 @@ public sealed class PositionRoleSync : IPositionRoleSync
             return [];
 
         var grants = await _repository.ListGrantsForUsersAsync(tenantId, ids, ct);
+        var planned = await _repository.ListPlannedPositionsForUsersAsync(tenantId, ids, ct);
         var rows = await _repository.ListUserRolesTrackedAsync(tenantId, ids, ct);
         var now = _clock.UtcNow;
         var changes = new List<PositionRoleChange>();
@@ -44,11 +45,19 @@ public sealed class PositionRoleSync : IPositionRoleSync
                 .GroupBy(g => g.RoleId)
                 .ToDictionary(g => g.Key, g => g.OrderBy(x => x.PositionId).First());
             var userRows = rows.Where(r => r.UserId == userId).ToList();
+            // Onboarding grants the role when the wizard finishes, but the seat stays planned until
+            // the invitation is accepted. A row whose position the user has a planned seat in is
+            // kept; it is never granted from a planned seat (a pending position change must not
+            // hand out the new role before approval).
+            var plannedPositionIds = planned.Where(p => p.UserId == userId).Select(p => p.PositionId).ToHashSet();
 
             foreach (var row in userRows.Where(r => r.SourcePositionId is not null))
             {
                 if (!desired.TryGetValue(row.RoleId, out var grant))
                 {
+                    if (plannedPositionIds.Contains(row.SourcePositionId!.Value))
+                        continue;
+
                     changes.Add(new PositionRoleChange(tenantId, userId, row.RoleId, row.SourcePositionId, PositionRoleChangeKind.Removed));
                     if (options.Apply)
                         _repository.Remove(row);
