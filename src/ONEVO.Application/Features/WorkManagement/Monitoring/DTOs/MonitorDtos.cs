@@ -9,6 +9,10 @@ public sealed record ModuleCapacityCheckResponse(
     decimal DailyHours, int WorkingDays, int MemberCount, decimal CapacityHours, decimal AllocatedHours,
     IReadOnlyList<MonitorWarning> Warnings, decimal? ConversionRate = null, decimal? PredictedHours = null);
 
+/// <summary>The Create Project form's ceiling: MaxAllocatedHours = MemberCount x WorkingDays x DailyHours (whole hours,
+/// rounded down) - the team's productive hours between the dates. Allocated hours may not exceed it.</summary>
+public sealed record ProjectCapacityCheckResponse(decimal DailyHours, int WorkingDays, int MemberCount, decimal MaxAllocatedHours);
+
 public sealed record TaskLoadCheckResponse(IReadOnlyList<MonitorWarning> Warnings);
 
 /// <summary>InAchievedModule: the target is an achieved Module or sits under one - shown for
