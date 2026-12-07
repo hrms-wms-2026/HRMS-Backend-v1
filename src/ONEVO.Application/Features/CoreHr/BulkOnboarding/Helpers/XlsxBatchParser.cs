@@ -45,7 +45,10 @@ public static class XlsxBatchParser
                 for (var i = 0; i < headers.Count; i++)
                 {
                     var cell = dataRow.Cell(i + 1);
-                    row[headers[i]] = cell.GetString().Trim();
+                    // A real date cell would otherwise be written in the server's culture, with a time of day.
+                    row[headers[i]] = cell.DataType == XLDataType.DateTime
+                        ? BulkOnboardingDateParser.Format(cell.GetDateTime())
+                        : cell.GetString().Trim();
                 }
                 rows.Add(row);
             }

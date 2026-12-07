@@ -20,7 +20,11 @@ public sealed record EmployeeListFilter(
     // participants) that should only ever offer someone who could actually attend. Same
     // definition of "active" as MilestoneMembershipCoordinator.GetActiveAssigneeAsync and
     // CreateProjectCommandHandler already use elsewhere for assignment eligibility.
-    bool ActiveOnly = false);
+    bool ActiveOnly = false,
+    // Multi-select list filters (match any). Used alongside / instead of the single-id fields above.
+    IReadOnlyCollection<Guid>? DepartmentIds = null,
+    IReadOnlyCollection<Guid>? PositionIds = null,
+    IReadOnlyCollection<Guid>? ReportingManagerIds = null);
 /// <summary>
 /// Enables the employee-list repository to calculate attendance warnings in one batch query. A
 /// null option means attendance-sensitive data must not be projected.
@@ -106,6 +110,12 @@ public interface IEmployeeRepository
     /// stays tenant-wide and is retained for any caller that genuinely needs that broader check.</summary>
     Task<bool> EmployeeExistsInLegalEntityAsync(
         Guid tenantId, Guid legalEntityId, string email, Guid? excludeId, CancellationToken ct = default);
+
+    /// <summary>The employee in this legal entity whose work email matches (trimmed, case-insensitive) and whose
+    /// employment status is active - invited new hires included, anyone offboarding or gone excluded - or null.
+    /// Bulk onboarding resolves the Reporting Manager column with it.</summary>
+    Task<Guid?> FindIdByEmailInLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default);
 
     /// <summary>Tenant-scoped uniqueness check matching the <c>ix_employees_tenant_id_employee_number</c>
     /// unique index. Includes soft-deleted rows so a number held by an archived employee is still

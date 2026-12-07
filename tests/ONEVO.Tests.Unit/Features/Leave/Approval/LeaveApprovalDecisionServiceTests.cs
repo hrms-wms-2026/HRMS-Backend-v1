@@ -50,6 +50,26 @@ public class LeaveApprovalDecisionServiceTests
     }
 
     [Fact]
+    public async Task ApproveAsync_InCompanyBlackout_StillApproves_AndReturnsTheBlackoutWarning()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending);
+        harness.Blackouts.Setup(x => x.FindMatchingAsync(
+                It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<Guid?>(), harness.Request.LeaveTypeId,
+                It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ONEVO.Domain.Features.Leave.Blackout.Entities.LeaveBlackoutPeriod
+            {
+                Id = Guid.NewGuid(), Name = "Audit week", IsActive = true,
+                StartDate = new DateOnly(2026, 8, 1), EndDate = new DateOnly(2026, 8, 31)
+            }]);
+
+        var result = await harness.Sut.ApproveAsync(harness.Request.Id, null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        harness.Request.Status.Should().Be(LeaveRequestStatuses.Approved);
+        result.Value!.CurrentWarnings.Should().ContainSingle(w => w.Code == "company_blackout");
+    }
+
+    [Fact]
     public async Task ApproveAsync_WhenAnyOneApproves_MovesPaidHoursFromPendingToUsed()
     {
         var harness = Harness.Create(LeaveRequestStatuses.Pending, paidHours: 3m, pendingHours: 3m, usedHours: 5m);
@@ -264,6 +284,7 @@ public class LeaveApprovalDecisionServiceTests
         public List<LeaveRequestApprover> AddedApprovers { get; } = [];
         /// <summary>Task 37: every inbox header the service staged, in order.</summary>
         public List<InboxEntryState> StagedHeaders { get; } = [];
+        public Mock<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService> Blackouts { get; } = new();
         public LeaveApprovalDecisionService Sut { get; }
 
         private IInboxEntryStore InboxStore()
@@ -396,12 +417,15 @@ public class LeaveApprovalDecisionServiceTests
             var conflicts = new Mock<ILeaveRequestConflictProvider>();
             conflicts.Setup(x => x.ListConflictsAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
+            Blackouts.Setup(x => x.FindMatchingAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
 
             Sut = new LeaveApprovalDecisionService(
                 currentUser.Object, clock.Object, employees.Object, repo.Object,
                 outbox.Object, notifications.Object, conflicts.Object,
                 Options.Create(new LeaveApprovalOptions { AllowSelfApproval = false }),
-                new LeaveInboxEntrySync(InboxStore(), repo.Object));
+                new LeaveInboxEntrySync(InboxStore(), repo.Object),
+                Blackouts.Object);
         }
 
         public static Harness Create(

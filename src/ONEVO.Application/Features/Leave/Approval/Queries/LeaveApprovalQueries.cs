@@ -10,6 +10,8 @@ using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Common;
+using ONEVO.Application.Features.Leave.Approval.Services;
+using ONEVO.Application.Features.Leave.Blackout.Services;
 
 namespace ONEVO.Application.Features.Leave.Approval.Queries;
 
@@ -105,15 +107,18 @@ public sealed class GetLeaveApprovalDetailQueryHandler
     private readonly ILeaveApprovalRepository _repository;
     private readonly ILeaveRequestConflictProvider _conflicts;
     private readonly IDateTimeProvider _clock;
+    private readonly ILeaveBlackoutWarningService _blackouts;
 
     public GetLeaveApprovalDetailQueryHandler(
         ICurrentUser currentUser,
         IEmployeeRepository employees,
         ILeaveApprovalRepository repository,
         ILeaveRequestConflictProvider conflicts,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        ILeaveBlackoutWarningService blackouts)
     {
         _clock = clock;
+        _blackouts = blackouts;
         _currentUser = currentUser;
         _employees = employees;
         _repository = repository;
@@ -153,6 +158,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
             DateOnly.FromDateTime(state.Request.EndAt.UtcDateTime),
             ct);
         var warnings = conflicts.Select(c => new LeaveApprovalWarningResponse("current_conflict", c.Title)).ToList();
+        warnings.AddRange(await LeaveApprovalBlackoutWarnings.BuildAsync(_blackouts, _currentUser.TenantId, state, ct));
         var remaining = state.Entitlement is null
             ? 0m
             : LeaveApprovalMapper.CalculateRemaining(

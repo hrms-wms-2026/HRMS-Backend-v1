@@ -77,31 +77,35 @@ public class EmployeesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(
         [FromQuery] string? search = null,
-        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid[]? departmentId = null,
         [FromQuery] Guid? legalEntityId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25,
-        [FromQuery] Guid? positionId = null,
+        [FromQuery] Guid[]? positionId = null,
         [FromQuery(Name = "employmentType")] string[]? employmentTypes = null,
-        [FromQuery] Guid? managerId = null,
+        [FromQuery] Guid[]? managerId = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] string? sortDir = null,
         [FromQuery] bool activeOnly = false,
         CancellationToken ct = default)
     {
          var result = await _mediator.Send(
+            // departmentId / positionId / managerId may repeat (multi-select header filters): match any.
             new ListEmployeesQuery(
                 search,
-                departmentId,
+                null,
                 legalEntityId,
                 page,
                 pageSize,
-                positionId,
+                null,
                 employmentTypes,
-                managerId,
+                null,
                 sortBy,
                 string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase),
-                activeOnly), ct);
+                activeOnly,
+                departmentId is { Length: > 0 } ? departmentId : null,
+                positionId is { Length: > 0 } ? positionId : null,
+                managerId is { Length: > 0 } ? managerId : null), ct);
 
 
         return result.IsSuccess

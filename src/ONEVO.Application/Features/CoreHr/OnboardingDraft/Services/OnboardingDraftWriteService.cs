@@ -158,7 +158,8 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
             if (position is null || !position.IsActive || (request.DepartmentId is not null && position.DepartmentId != request.DepartmentId))
                 return Result<OnboardingDraftResponse>.Failure("The selected position does not exist, is inactive, or does not match the selected legal entity and department.");
 
-            if (position.ReportsToPositionId is { } reportsToPositionId && request.ReportsToEmployeeId is null)
+            if (position.ReportsToPositionId is { } reportsToPositionId && request.ReportsToEmployeeId is null
+                && !request.ReportingManagerSetAtFinalize)
             {
                 var activeHolders = await _positionAssignmentRepository.GetActiveHoldersAsync(tenantId, reportsToPositionId, ct);
                 if (activeHolders.Count > 1)

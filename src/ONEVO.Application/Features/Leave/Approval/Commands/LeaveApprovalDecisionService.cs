@@ -8,6 +8,8 @@ using ONEVO.Application.Features.Leave.Approval.Mappers;
 using ONEVO.Application.Features.Leave.Approval.Options;
 using ONEVO.Application.Features.Leave.Approval.OutboxHandlers;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
+using ONEVO.Application.Features.Leave.Approval.Services;
+using ONEVO.Application.Features.Leave.Blackout.Services;
 using ONEVO.Application.Features.Leave.Inbox;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
@@ -28,6 +30,7 @@ public sealed class LeaveApprovalDecisionService
     private readonly ILeaveRequestConflictProvider _conflicts;
     private readonly LeaveApprovalOptions _options;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ILeaveBlackoutWarningService _blackouts;
 
     public LeaveApprovalDecisionService(
         ICurrentUser currentUser,
@@ -38,7 +41,8 @@ public sealed class LeaveApprovalDecisionService
         INotificationDispatcher notifications,
         ILeaveRequestConflictProvider conflicts,
         IOptions<LeaveApprovalOptions> options,
-        LeaveInboxEntrySync inboxEntries)
+        LeaveInboxEntrySync inboxEntries,
+        ILeaveBlackoutWarningService blackouts)
     {
         _currentUser = currentUser;
         _clock = clock;
@@ -49,6 +53,7 @@ public sealed class LeaveApprovalDecisionService
         _conflicts = conflicts;
         _options = options.Value;
         _inboxEntries = inboxEntries;
+        _blackouts = blackouts;
     }
 
     public Task<Result<LeaveApprovalDecisionResponse>> ApproveAsync(Guid requestId, string? comment, CancellationToken ct) =>
@@ -532,7 +537,9 @@ public sealed class LeaveApprovalDecisionService
             DateOnly.FromDateTime(state.Request.StartAt.UtcDateTime),
             DateOnly.FromDateTime(state.Request.EndAt.UtcDateTime),
             ct);
-        return conflicts.Select(c => new LeaveApprovalWarningResponse("current_conflict", c.Title)).ToList();
+        var warnings = conflicts.Select(c => new LeaveApprovalWarningResponse("current_conflict", c.Title)).ToList();
+        warnings.AddRange(await LeaveApprovalBlackoutWarnings.BuildAsync(_blackouts, _currentUser.TenantId, state, ct));
+        return warnings;
     }
 
     private async Task NotifyEmployeeAsync(LeaveApprovalState state, string template, IReadOnlyDictionary<string, string> placeholders, CancellationToken ct)

@@ -88,14 +88,25 @@ public sealed class BulkOnboardingValidationRunner : IBulkOnboardingValidationRu
             tenantId, batch.LegalEntityId, includeInactive: false, departmentId: null, ct);
         var positionsById = positionsCache.ToDictionary(p => p.Id);
 
+        var effectiveRawByRow = rows.ToDictionary<BulkOnboardingBatchRow, BulkOnboardingBatchRow, Dictionary<string, string>>(
+            r => r,
+            r => BulkOnboardingResolutionStateSerializer.BuildEffectiveRawData(
+                JsonSerializer.Deserialize<Dictionary<string, string>>(r.RawDataJson) ?? new(),
+                mapping, resolutionState, r.RowNumber),
+            ReferenceEqualityComparer.Instance);
+        // Reporting Manager cells may name someone imported by another row of this same file.
+        var workEmailsInFile = effectiveRawByRow.Values
+            .Select(raw => BulkOnboardingFieldReader.Get(raw, mapping, "workEmail")?.Trim().ToLowerInvariant())
+            .Where(e => !string.IsNullOrEmpty(e))
+            .Select(e => e!)
+            .ToHashSet();
+
         foreach (var row in rows.OrderBy(r => r.RowNumber))
         {
-            var originalRaw = JsonSerializer.Deserialize<Dictionary<string, string>>(row.RawDataJson) ?? new();
-            var effectiveRaw = BulkOnboardingResolutionStateSerializer.BuildEffectiveRawData(
-                originalRaw, mapping, resolutionState, row.RowNumber);
+            var effectiveRaw = effectiveRawByRow[row];
 
             var outcome = await _rowValidator.ValidateRowAsync(
-                tenantId, batch, effectiveRaw, mapping, emailsSeen, ct, resolutionState);
+                tenantId, batch, effectiveRaw, mapping, emailsSeen, ct, resolutionState, workEmailsInFile);
 
             row.ResolvedDepartmentId = outcome.DepartmentId;
             row.ResolvedPositionId = outcome.PositionId;
@@ -127,6 +138,8 @@ public sealed class BulkOnboardingValidationRunner : IBulkOnboardingValidationRu
                 positionBoundRows.Add((row, positionId, outcome.DepartmentId));
         }
 
+        MarkCircularReportingManagers(rows, effectiveRawByRow, mapping, results, errorPairs);
+
         var canManageOrg = _currentUser.HasPermission(PermissionCatalog.Org.Manage);
         var capacityIssues = await ApplyBatchPositionCapacityAsync(
             tenantId, batch.LegalEntityId, positionsById, positionBoundRows, results, errorPairs, canManageOrg, ct);
@@ -153,6 +166,59 @@ public sealed class BulkOnboardingValidationRunner : IBulkOnboardingValidationRu
         }
 
         return new ValidateBulkOnboardingBatchResult(validCount, invalidCount, batch.TotalRows, results, issues);
+    }
+
+    /// <summary>Rows whose Reporting Manager chain, followed through other rows of this file, comes back to
+    /// themselves (A reports to B, B reports to A) can never be finalized in order, so each is marked invalid.</summary>
+    private static void MarkCircularReportingManagers(
+        IReadOnlyList<BulkOnboardingBatchRow> rows,
+        IReadOnlyDictionary<BulkOnboardingBatchRow, Dictionary<string, string>> effectiveRawByRow,
+        IReadOnlyDictionary<string, string?> mapping,
+        List<RowValidationResultItem> results,
+        List<(int RowNumber, RowValidationError Error)> errorPairs)
+    {
+        var managerByEmail = new Dictionary<string, string>();
+        var rowByEmail = new Dictionary<string, BulkOnboardingBatchRow>();
+        foreach (var row in rows.Where(r => r.Status == BulkOnboardingBatchRowStatus.Valid))
+        {
+            var raw = effectiveRawByRow[row];
+            var email = BulkOnboardingFieldReader.Get(raw, mapping, "workEmail")?.Trim().ToLowerInvariant();
+            var manager = BulkOnboardingFieldReader.Get(raw, mapping, "reportingManager")?.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(email) || !rowByEmail.TryAdd(email, row))
+                continue;
+            if (!string.IsNullOrEmpty(manager))
+                managerByEmail[email] = manager;
+        }
+
+        foreach (var (email, row) in rowByEmail)
+        {
+            var visited = new HashSet<string> { email };
+            var current = email;
+            var circular = false;
+            while (managerByEmail.TryGetValue(current, out var next) && rowByEmail.ContainsKey(next))
+            {
+                if (next == email) { circular = true; break; }
+                if (!visited.Add(next)) break; // a loop further up the chain; its own rows are marked
+                current = next;
+            }
+            if (!circular)
+                continue;
+
+            var managerEmail = managerByEmail[email];
+            var error = new RowValidationError(
+                BulkOnboardingIssueTypes.ReportingManagerNotFound, "reportingManager",
+                $"The reporting managers in this file form a loop that leads back to this employee. Change the reporting manager '{managerEmail}'.",
+                managerEmail);
+            row.Status = BulkOnboardingBatchRowStatus.Invalid;
+            row.ErrorMessage = error.Message;
+            errorPairs.RemoveAll(e => e.RowNumber == row.RowNumber);
+            errorPairs.Add((row.RowNumber, error));
+            var idx = results.FindIndex(r => r.RowNumber == row.RowNumber);
+            if (idx >= 0)
+                results[idx] = new RowValidationResultItem(
+                    row.RowNumber, BulkOnboardingBatchRowStatus.Invalid, error.Message,
+                    [new BulkOnboardingRowErrorDto(error.Code, error.Field, error.Message, error.ImportedValue)]);
+        }
     }
 
     private async Task<Dictionary<string, (BulkOnboardingIssueContext Context, IReadOnlyList<BulkOnboardingIssueSuggestion> Suggestions)>> ApplyBatchPositionCapacityAsync(
