@@ -24,6 +24,16 @@ public static class ValidationRuleExtensions
             .WithMessage($"'{{PropertyName}}' must be {maxLength} characters or fewer.");
     }
 
+    /// <summary>The E.164 form the web phone fields send: "+", a calling code that does not start with 0, and 7 to 15
+    /// digits in all (e.g. "+94771234567"). Blank passes; add NotEmpty when the phone is required. The per-country
+    /// length is checked by the web client, which holds the numbering table.</summary>
+    public static IRuleBuilderOptions<T, string?> ValidPhone<T>(this IRuleBuilder<T, string?> rule) =>
+        rule.Must(value => string.IsNullOrWhiteSpace(value) || E164Phone.IsMatch(value))
+            .WithMessage("Enter the phone number with its country code, for example +94771234567.");
+
+    private static readonly System.Text.RegularExpressions.Regex E164Phone =
+        new(@"^\+[1-9][0-9]{6,14}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
     /// <summary>User-written rich text (HTML): at most <paramref name="maxLength"/> characters and no active
     /// content (scripts, embedded frames, inline event handlers, script URLs). Emptiness is left to the handler,
     /// because some fields may be empty when files are attached.</summary>
