@@ -141,11 +141,19 @@ public sealed class SubmitLeaveRequestCommandHandler
             await _unitOfWork.ExecuteInTransactionAsync(async transactionCt =>
             {
                 // Task 37: the inbox header is staged first, so the request's own save writes it in this transaction.
-                await _inboxEntries.StageAsync(new LeaveApprovalState(request, draft.Entitlement, draft.TargetEmployee,
-                    draft.LeaveType.Name, draft.LeaveType.Code, draft.ApprovalMode, approvers), transactionCt);
+                var approvalState = new LeaveApprovalState(request, draft.Entitlement, draft.TargetEmployee,
+                    draft.LeaveType.Name, draft.LeaveType.Code, draft.ApprovalMode, approvers);
+                await _inboxEntries.StageAsync(approvalState, transactionCt);
                 await _requests.AddPendingRequestAsync(
                     new LeaveRequestWriteSet(request, approvers, documents, dayAllocations, draft.Entitlement),
                     transactionCt);
+
+                // The request is in the approvers' Inbox now; the bell tells them so (it only shows notification rows).
+                if (draft.ApprovalMode != LeaveApprovalModes.None && approvers.Count > 0)
+                {
+                    await _decisions.NotifySubmittedAsync(approvalState, transactionCt);
+                    await _unitOfWork.SaveChangesAsync(transactionCt);
+                }
 
                 if (draft.ApprovalMode == LeaveApprovalModes.None)
                 {

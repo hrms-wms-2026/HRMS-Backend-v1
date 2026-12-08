@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Application.Features.Leave.Blackout.Services;
 using ONEVO.Application.Features.Leave.Inbox;
 using ONEVO.Application.Features.Leave.Request.Services;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
@@ -551,13 +552,30 @@ public sealed class LeaveApprovalDecisionService
             ONEVO.Application.Features.Inbox.Contracts.InboxNotificationNavigation.RelatedEntityType("leave", "request"), state.Request.Id, ct);
     }
 
-    private async Task NotifyApproverAsync(Guid approverEmployeeId, LeaveApprovalState state, CancellationToken ct)
+    /// <summary>
+    /// Tells the approvers who can act on a just-submitted request now (the same rule the Inbox uses: everyone for
+    /// any_one/all_must_approve, the first in line for in_order). Later approvers get leave_request_next_approval_required
+    /// when their turn comes. The submitter is never notified about their own request. The caller saves.
+    /// </summary>
+    public async Task NotifySubmittedAsync(LeaveApprovalState state, CancellationToken ct)
+    {
+        foreach (var approverEmployeeId in state.Approvers.Select(a => a.ApproverEmployeeId).Distinct())
+        {
+            if (approverEmployeeId == state.Request.EmployeeId || !LeavePendingApprovals.IsActionable(state, approverEmployeeId))
+                continue;
+            await NotifyApproverAsync(approverEmployeeId, state, ct, NotificationEventCatalog.LeaveRequestSubmittedEventKey, skipCurrentUser: true);
+        }
+    }
+
+    private async Task NotifyApproverAsync(
+        Guid approverEmployeeId, LeaveApprovalState state, CancellationToken ct,
+        string template = "leave_request_next_approval_required", bool skipCurrentUser = false)
     {
         var approver = await _employees.GetByIdAsync(_currentUser.TenantId, approverEmployeeId, ct);
-        if (approver is null || approver.UserId == Guid.Empty)
+        if (approver is null || approver.UserId == Guid.Empty || (skipCurrentUser && approver.UserId == _currentUser.UserId))
             return;
         await _notifications.SendTemplatedAsync(
-            _currentUser.TenantId, approver.UserId, "leave_request_next_approval_required",
+            _currentUser.TenantId, approver.UserId, template,
             new Dictionary<string, string>
             {
                 ["employeeName"] = LeaveEntitlementName(state.Employee),

@@ -6265,6 +6265,18 @@
         }
       }
     },
+    "/api/v1/settings/notifications/always-sent-emails": {
+      "get": {
+        "tags": [
+          "NotificationSettings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/settings/notifications/{eventKey}": {
       "put": {
         "tags": [
