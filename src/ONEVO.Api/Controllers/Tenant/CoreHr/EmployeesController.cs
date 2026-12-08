@@ -455,6 +455,77 @@ public class EmployeesController : ControllerBase
             : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
+    /// <summary>HR edit of another employee's Personal Information and addresses. Same contract
+    /// as PUT me/personal-information: Version must match personalInformation.version from
+    /// GET {id}/detail, or this returns 409. The handler also enforces manage scope and the
+    /// offboarding lock (IEmployeeProfileEditGuard).</summary>
+    [HttpPut("{id:guid}/personal-information")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdatePersonalInformation(
+        Guid id, [FromBody] UpdatePersonalInformationRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new UpdatePersonalInformationCommand(
+                request.FirstName, request.LastName, request.Phone, request.DateOfBirth,
+                request.Gender, request.NationalityId, request.DisplayTimezone,
+                request.Addresses.Select(a => new UpdateAddressInput(a.AddressType, a.AddressJson, a.IsPrimary)).ToList(),
+                request.Version,
+                id),
+            ct);
+
+        return result.IsSuccess
+            ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: add an emergency contact to another employee's profile.</summary>
+    [HttpPost("{id:guid}/emergency-contacts")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> AddEmergencyContact(
+        Guid id, [FromBody] UpsertEmergencyContactRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new AddEmergencyContactCommand(request.Name, request.Relationship, request.Phone, request.Email, request.IsPrimary, id), ct);
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetDetail), new { id }, new { id = result.Value })
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: update one of another employee's emergency contacts.</summary>
+    [HttpPut("{id:guid}/emergency-contacts/{contactId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdateEmergencyContact(
+        Guid id, Guid contactId, [FromBody] UpsertEmergencyContactRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new UpdateEmergencyContactCommand(contactId, request.Name, request.Relationship, request.Phone, request.Email, request.IsPrimary, id), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: remove one of another employee's emergency contacts.</summary>
+    [HttpDelete("{id:guid}/emergency-contacts/{contactId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> DeleteEmergencyContact(Guid id, Guid contactId, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new DeleteEmergencyContactCommand(contactId, id), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: replace another employee's bank details. Requires employees:write here and
+    /// employees:read:sensitive as well (checked in UpdateBankDetailsCommandHandler - only one
+    /// RequirePermission attribute fits on an action).</summary>
+    [HttpPut("{id:guid}/payroll")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdatePayroll(Guid id, [FromBody] UpdateBankDetailsRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new UpdateBankDetailsCommand(
+                request.BankName, request.BranchName, request.AccountHolderName,
+                request.AccountNumber, request.AccountType, request.RoutingNumber, id),
+            ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
     /// <summary>Promote/transfer many employees into one position. Each employee goes through the
     /// single change-position rules; the response reports the outcome per employee.</summary>
     [HttpPost("bulk/change-position")]
