@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.Commands.ResetNotificationSetting;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.Commands.UpdateNotificationSetting;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.DTOs;
@@ -26,6 +27,13 @@ public sealed class NotificationSettingsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
         => ToResponse(await _mediator.Send(new GetNotificationSettingsQuery(), ct));
+
+    /// <summary>The emails sent whatever these settings say, shown read-only on the settings screen.</summary>
+    [HttpGet("always-sent-emails")]
+    public IActionResult AlwaysSentEmails()
+        => Ok(NotificationEventCatalog.AlwaysSentEmails
+            .Select(e => new AlwaysSentEmailResponse(e.Key, e.Name, e.Description))
+            .ToList());
 
     [HttpPut("{eventKey}")]
     public async Task<IActionResult> Update(string eventKey, [FromBody] UpdateNotificationSettingRequest request, CancellationToken ct)
