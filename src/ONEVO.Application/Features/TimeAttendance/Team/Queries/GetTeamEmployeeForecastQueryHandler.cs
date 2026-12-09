@@ -6,6 +6,7 @@ using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.TimeAttendance.Team.DTOs;
 using ONEVO.Application.Features.TimeAttendance.Team.Services;
@@ -32,13 +33,27 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
     IConversionRateReader rates,
     IForecastTaskReader tasks,
     IDateTimeProvider clock,
-    ITaskRateSettingRepository rateSettings)
+    ITaskRateSettingRepository rateSettings,
+    IEmployeeWorkScheduleProvider workSchedules)
     : IRequestHandler<GetTeamEmployeeForecastQuery, Result<TeamEmployeeForecastResponse>>
 {
     public static readonly IReadOnlyList<string> Sorts = ["overtime", "requiredRate", "rate", "name"];
     private const string NotFoundMessage = "Current employee record was not found.";
 
     private sealed record Row(TeamEmployeeForecastItem Item, ForecastFigures Figures);
+
+    /// <summary>The capacity calendar for one schedule: same rules as WorkCapacityCalculator.FromLegalEntity
+    /// (default daily hours when start/end are missing; no valid working day means Monday to Friday).</summary>
+    private static WorkCalendar CapacityCalendar(EffectiveWorkSchedule schedule)
+    {
+        var days = schedule.WorkingDays
+            .Where(d => d is >= 1 and <= 7)
+            .Select(d => d == 7 ? DayOfWeek.Sunday : (DayOfWeek)d)
+            .ToHashSet();
+        return new WorkCalendar(
+            WorkCapacityCalculator.DailyHours(schedule.Start, schedule.End, schedule.BreakMinutes),
+            days.Count == 0 ? WorkCapacityCalculator.MondayToFriday : days);
+    }
 
     public async Task<Result<TeamEmployeeForecastResponse>> Handle(GetTeamEmployeeForecastQuery query, CancellationToken ct)
     {
@@ -59,8 +74,7 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
         if (legalEntity is null)
             return Result<TeamEmployeeForecastResponse>.NotFound(NotFoundMessage);
 
-        var today = AttendanceScheduleResolver.Resolve(legalEntity, clock.UtcNow).WorkDate;
-        var calendar = WorkCapacityCalculator.FromLegalEntity(legalEntity);
+        var today = AttendanceScheduleResolver.LocalClock(legalEntity, clock.UtcNow).WorkDate;
         // The viewer's Legal Entity: the population and the tasks are scoped to it.
         var maxTaskRate = await rateSettings.MaxTaskRateAsync(tenantId, legalEntityId, ct);
         var covered = await CoveredTeam.CoveredEmployeeIdsAsync(authority, currentUser.UserId, legalEntityId, actor.Id, ct);
@@ -75,6 +89,8 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             memberModules = await tasks.ListMemberModulesAsync(tenantId, legalEntityId, covered, ct);
         }
         var rateSet = await rates.ReadAsync(tenantId, legalEntity, covered, ct);
+        // Each member's capacity follows the schedule they work today (their own version, or the legal entity's hours).
+        var schedules = await workSchedules.LoadAsync(tenantId, covered, today, ct);
         var tasksByEmployee = openTasks.ToLookup(t => t.EmployeeId);
         var membershipsByEmployee = memberModules.ToLookup(m => m.EmployeeId);
 
@@ -86,7 +102,7 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             var window = OvertimeForecast.EmployeeWindows(
                 mine.Where(t => t.DueDate is not null && t.EstimatedHours is > 0)
                     .Select(t => (t.DueDate!.Value, Share(t))),
-                calendar, today, rate?.Rate, maxTaskRate);
+                CapacityCalendar(schedules.For(id, legalEntity, today)), today, rate?.Rate, maxTaskRate);
             var figures = window?.Figures
                 ?? new ForecastFigures(0m, 0m, rate?.Rate, 0m, 0m, 0m, ForecastStatuses.OnTrack);
             var status = window?.Status ?? ForecastStatuses.OnTrack;

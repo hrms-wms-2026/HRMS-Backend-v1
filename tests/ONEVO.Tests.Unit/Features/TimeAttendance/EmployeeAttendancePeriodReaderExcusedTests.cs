@@ -11,6 +11,7 @@ using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -40,7 +41,7 @@ public sealed class EmployeeAttendancePeriodReaderExcusedTests
         var calendar = new Mock<ICalendarEventRepository>();
         calendar.Setup(c => c.ListHolidayDatesAsync(_tenantId, August.From, August.To, It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<DateOnly>());
         return new(_attendance.Object, leaves.Object, new Mock<ILegalEntityRepository>().Object,
-            _clock.Object, new Mock<IEmployeeRepository>().Object, calendar.Object, lookup, policies);
+            _clock.Object, new Mock<IEmployeeRepository>().Object, calendar.Object, FakeWorkScheduleProvider.None(), lookup, policies);
     }
 
     [Fact]

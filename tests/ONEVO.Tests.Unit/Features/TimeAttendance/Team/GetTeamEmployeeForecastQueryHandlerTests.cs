@@ -12,6 +12,7 @@ using ONEVO.Application.Features.WorkManagement.Monitoring.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using Xunit;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance.Team;
 
@@ -42,6 +43,7 @@ public class GetTeamEmployeeForecastQueryHandlerTests
     private readonly Mock<IDateTimeProvider> _clock = new();
     private readonly Mock<ONEVO.Application.Features.WorkManagement.Monitoring.RepositoryInterfaces.ITaskRateSettingRepository> _rateSettings = new();
     private List<ForecastOpenTask> _open = [];
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
 
     public GetTeamEmployeeForecastQueryHandlerTests()
     {
@@ -81,7 +83,21 @@ public class GetTeamEmployeeForecastQueryHandlerTests
             due, estimate, completed, assignees);
 
     private GetTeamEmployeeForecastQueryHandler Handler() => new(_user.Object, _employees.Object, _legalEntities.Object, _authority.Object,
-        _attendance.Object, _rates.Object, _tasks.Object, _clock.Object, _rateSettings.Object);
+        _attendance.Object, _rates.Object, _tasks.Object, _clock.Object, _rateSettings.Object, _schedules);
+
+    [Fact]
+    public async Task Capacity_uses_each_employees_own_schedule()
+    {
+        // From today Arun works 10:00-14:00 with no break: 4h a day, so the Fri 13 window holds 5 x 4h = 20h.
+        _schedules.Add(A, Today, new TimeOnly(10, 0), new TimeOnly(14, 0), 0, 1, 2, 3, 4, 5);
+        _open = [Task(A, ModuleX, Fri13, 30m), Task(B, ModuleX, Fri13, 30m)];
+
+        var r = (await Handler().Handle(new GetTeamEmployeeForecastQuery(), default)).Value!;
+
+        Assert.Equal(20m, r.Items.Single(i => i.Name == "Arun").CapacityHours);
+        Assert.Equal(40m, r.Items.Single(i => i.Name == "Bala").CapacityHours); // legal entity default, unchanged
+        Assert.Equal(1, _schedules.LoadCalls);
+    }
 
     [Fact]
     public async Task WithoutAttendanceRead_IsForbidden()

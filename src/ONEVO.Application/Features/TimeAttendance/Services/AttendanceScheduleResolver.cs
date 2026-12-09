@@ -26,6 +26,16 @@ public static class AttendanceScheduleResolver
         return new AttendanceScheduleResolution(timezone, zone, localNow, workDate, schedule);
     }
 
+    /// <summary>The legal entity's local clock only (timezone, local now, local work date). For readers that
+    /// need "today" or a day window but no working hours, so they don't load anyone's schedule.</summary>
+    public static AttendanceLocalClock LocalClock(LegalEntity legalEntity, DateTimeOffset utcNow)
+    {
+        var timezone = !string.IsNullOrWhiteSpace(legalEntity.Timezone) ? legalEntity.Timezone! : "UTC";
+        TryFindTimezone(timezone, out var zone);
+        var localNow = TimeZoneInfo.ConvertTime(utcNow, zone);
+        return new AttendanceLocalClock(timezone, zone, localNow, DateOnly.FromDateTime(localNow.DateTime));
+    }
+
     public static AttendanceScheduleResolution ResolveForDate(
         LegalEntity legalEntity, DateOnly workDate, DateTimeOffset utcNow) =>
         ResolveForDate(legalEntity, _ => EffectiveWorkSchedule.FromLegalEntity(legalEntity), workDate, utcNow);
@@ -117,6 +127,12 @@ public static class AttendanceScheduleResolver
 
     private static int ToIsoDay(DayOfWeek day) => day == DayOfWeek.Sunday ? 7 : (int)day;
 }
+
+public sealed record AttendanceLocalClock(
+    string Timezone,
+    TimeZoneInfo TimeZone,
+    DateTimeOffset LocalNow,
+    DateOnly WorkDate);
 
 public sealed record AttendanceScheduleResolution(
     string Timezone,

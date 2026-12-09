@@ -2,12 +2,16 @@ using Moq;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
+using ONEVO.Application.Features.CoreHr.EmployeeAuthority.Models;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
@@ -94,9 +98,80 @@ public sealed class AttendanceTodayStateServiceTests
         Assert.Equal(403, result.StatusCode);
     }
 
+    // 2026-08-21T10:00Z is Friday 21 Aug, 15:30 in Asia/Colombo.
+    private static readonly DateOnly FridayAug21 = new(2026, 8, 21);
+
+    private static (Mock<ICurrentUser> User, Mock<IEmployeeRepository> Employees, Employee Employee) TodayIdentity()
+    {
+        var tenantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var currentUser = new Mock<ICurrentUser>();
+        currentUser.Setup(c => c.IsAuthenticated).Returns(true);
+        currentUser.Setup(c => c.TenantId).Returns(tenantId);
+        currentUser.Setup(c => c.UserId).Returns(userId);
+        var employee = new Employee { Id = Guid.NewGuid(), TenantId = tenantId, UserId = userId, LegalEntityId = Guid.NewGuid() };
+        var employees = new Mock<IEmployeeRepository>();
+        employees.Setup(e => e.GetDefaultForUserAsync(tenantId, userId, It.IsAny<CancellationToken>())).ReturnsAsync(employee);
+        return (currentUser, employees, employee);
+    }
+
+    [Fact]
+    public async Task Today_UsesEmployeeOverride()
+    {
+        var (user, employees, employee) = TodayIdentity();
+        var schedules = FakeWorkScheduleProvider.None()
+            .Add(employee.Id, FridayAug21.AddDays(-10), new TimeOnly(10, 0), new TimeOnly(14, 0), 30, 1, 3, 5);
+
+        var result = await CreateSut(user.Object, employees.Object, schedules).GetTodayAsync(CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var today = result.Value!;
+        Assert.Equal("10:00", today.ScheduledStartTime);
+        Assert.Equal("14:00", today.ScheduledEndTime);
+        Assert.Equal(240, today.RequiredWorkMinutes);
+        Assert.Equal(30, today.BreakAllowanceMinutes);
+        Assert.True(today.IsWorkingDay);
+        Assert.Equal(new[] { 1, 3, 5 }, today.WorkingDays);
+        Assert.Equal(1, schedules.LoadCalls);
+        Assert.True(schedules.LastUpTo >= FridayAug21);
+    }
+
+    [Fact]
+    public async Task Today_NoOverride_Unchanged()
+    {
+        var (user, employees, _) = TodayIdentity();
+
+        var result = await CreateSut(user.Object, employees.Object, FakeWorkScheduleProvider.None())
+            .GetTodayAsync(CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var today = result.Value!;
+        Assert.Equal("09:00", today.ScheduledStartTime);
+        Assert.Equal("17:30", today.ScheduledEndTime);
+        Assert.Equal(510, today.RequiredWorkMinutes);
+        Assert.Equal(60, today.BreakAllowanceMinutes);
+        Assert.True(today.IsWorkingDay);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, today.WorkingDays);
+    }
+
+    [Fact]
+    public async Task Today_OverrideStartingTomorrow_StillUsesLegalEntityToday()
+    {
+        var (user, employees, employee) = TodayIdentity();
+        var schedules = FakeWorkScheduleProvider.None()
+            .Add(employee.Id, FridayAug21.AddDays(1), new TimeOnly(10, 0), new TimeOnly(14, 0), 30, 6);
+
+        var today = (await CreateSut(user.Object, employees.Object, schedules).GetTodayAsync(CancellationToken.None)).Value!;
+
+        Assert.Equal("09:00", today.ScheduledStartTime);
+        Assert.Equal(60, today.BreakAllowanceMinutes);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, today.WorkingDays);
+    }
+
     private static AttendanceTodayStateService CreateSut(
         ICurrentUser currentUser,
-        IEmployeeRepository employees)
+        IEmployeeRepository employees,
+        IEmployeeWorkScheduleProvider? workSchedules = null)
     {
         var legalEntity = new ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity
         {
@@ -118,8 +193,12 @@ public sealed class AttendanceTodayStateServiceTests
             .ReturnsAsync([]);
 
         var attendance = new Mock<IAttendanceReadRepository>();
+        attendance.Setup(x => x.ListBreaksAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<BreakRecord>());
 
         var authority = new Mock<IEmployeeAuthorityResolver>();
+        authority.Setup(x => x.ResolveVisibilityAsync(It.IsAny<EmployeeAuthorityVisibilityRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EmployeeAuthorityVisibilityScope(Guid.Empty, legalEntity.Id, true, []));
 
         var expectedWorkAreas = new Mock<IExpectedWorkAreaResolver>();
         expectedWorkAreas
@@ -149,6 +228,7 @@ public sealed class AttendanceTodayStateServiceTests
             authority.Object,
             expectedWorkAreas.Object,
             workModes.Object,
-            toggles.Object);
+            toggles.Object,
+            workSchedules ?? FakeWorkScheduleProvider.None());
     }
 }
