@@ -39,6 +39,7 @@ public static class NotificationEventCatalog
         ("attendance_to_approve", "Attendance requests to approve", ["attendance_correction_request_created", "work_area_change_request_created"]),
         ("attendance_request_updates", "Attendance request updates",
             ["attendance_correction_request_decided", "attendance_correction_request_cancelled", "work_area_change_request_decided", "work_area_change_request_cancelled"]),
+        ("attendance_schedule", "Work schedule changes", ["employee_work_schedule_changed"]),
         ("onboarding_position_approvals", "Position access to approve", [OnboardingPositionApprovalRequestedEventKey]),
         ("onboarding_seat_increases", "Seat increase requests", [OnboardingSeatIncreaseRequestedEventKey]),
         ("calendar_invitations", "Meeting invitations and changes",
@@ -101,6 +102,7 @@ public static class NotificationEventCatalog
         // Time & Attendance
         "attendance_correction_request_created", "attendance_correction_request_decided", "attendance_correction_request_cancelled",
         "work_area_change_request_created", "work_area_change_request_decided", "work_area_change_request_cancelled",
+        "employee_work_schedule_changed",
         // Leave
         "leave_request_approved", "leave_request_rejected", "leave_request_next_approval_required",
         "leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled", "leave_request_decision_undone",
@@ -172,6 +174,7 @@ public static class NotificationEventCatalog
         Shared("work_area_change_request_created", "time_attendance", "Work area change request created", [V("employeeName"), V("requestedWorkArea"), V("date")]),
         Shared("work_area_change_request_decided", "time_attendance", "Work area change request decided", [V("decision"), V("date"), V("reviewComment")]),
         Shared("work_area_change_request_cancelled", "time_attendance", "Work area change request cancelled", [V("employeeName"), V("date")]),
+        Shared("employee_work_schedule_changed", "time_attendance", "Employee work schedule changed", [V("effectiveFrom"), V("schedule")]),
         Shared("work_project_member_invited", "work_management", "Work project member invited", [V("inviterName"), V("projectName")]),
         Shared("work_objective_invitation_created", "work_management", "Work objective invitation created", [V("inviterName"), V("objectiveName"), V("inviteType")]),
         Shared("work_project_member_accepted", "work_management", "Work project member accepted", [V("accepterName"), V("projectName")]),
