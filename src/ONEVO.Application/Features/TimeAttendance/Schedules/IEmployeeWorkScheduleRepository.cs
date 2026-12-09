@@ -19,4 +19,8 @@ public interface IEmployeeWorkScheduleRepository
     void Add(EmployeeWorkSchedule schedule);
 
     void Remove(EmployeeWorkSchedule schedule);
+
+    /// <summary>Saves every staged change on the shared DbContext (the version and any staged notification rows
+    /// together). A duplicate (tenant, employee, date) surfaces as UniqueConstraintConflictException.</summary>
+    Task<int> SaveChangesAsync(CancellationToken ct);
 }

@@ -1,10 +1,10 @@
 using MediatR;
+using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
-using IUnitOfWork = ONEVO.Application.Common.RepositoryInterfaces.IUnitOfWork;
 
 namespace ONEVO.Application.Features.TimeAttendance.Schedules.Commands.AddEmployeeWorkSchedule;
 
@@ -14,7 +14,6 @@ public sealed class AddEmployeeWorkScheduleCommandHandler(
     CommonEmployees employees,
     ILegalEntityRepository legalEntities,
     IEmployeeWorkScheduleRepository schedules,
-    IUnitOfWork unitOfWork,
     INotificationDispatcher notifications,
     IDateTimeProvider clock) : IRequestHandler<AddEmployeeWorkScheduleCommand, Result<Guid>>
 {
@@ -47,13 +46,22 @@ public sealed class AddEmployeeWorkScheduleCommandHandler(
         EmployeeWorkScheduleTarget.Apply(row, request);
 
         schedules.Add(row);
-        await unitOfWork.SaveChangesAsync(ct);
 
-        // An employee who never got a user account has no bell to notify.
+        // The dispatcher only stages the bell rows; send before the save so the change and its
+        // notification commit together. An employee who never got a user account has no bell.
         if (target.Employee.UserId != Guid.Empty)
             await notifications.SendTemplatedAsync(
                 tenantId, target.Employee.UserId, EmployeeWorkScheduleTarget.NotificationTemplate,
                 EmployeeWorkScheduleTarget.Placeholders(row), EmployeeWorkScheduleTarget.RelatedEntityType, row.Id, ct);
+
+        try
+        {
+            await schedules.SaveChangesAsync(ct);
+        }
+        catch (UniqueConstraintConflictException)
+        {
+            return Result<Guid>.Conflict(EmployeeWorkScheduleTarget.DuplicateDate);
+        }
 
         return Result<Guid>.Success(row.Id);
     }

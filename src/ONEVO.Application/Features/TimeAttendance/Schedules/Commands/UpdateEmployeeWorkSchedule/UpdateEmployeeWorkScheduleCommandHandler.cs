@@ -1,9 +1,9 @@
 using MediatR;
+using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
-using IUnitOfWork = ONEVO.Application.Common.RepositoryInterfaces.IUnitOfWork;
 
 namespace ONEVO.Application.Features.TimeAttendance.Schedules.Commands.UpdateEmployeeWorkSchedule;
 
@@ -13,7 +13,6 @@ public sealed class UpdateEmployeeWorkScheduleCommandHandler(
     CommonEmployees employees,
     ILegalEntityRepository legalEntities,
     IEmployeeWorkScheduleRepository schedules,
-    IUnitOfWork unitOfWork,
     INotificationDispatcher notifications,
     IDateTimeProvider clock) : IRequestHandler<UpdateEmployeeWorkScheduleCommand, Result<Unit>>
 {
@@ -45,12 +44,21 @@ public sealed class UpdateEmployeeWorkScheduleCommandHandler(
 
         EmployeeWorkScheduleTarget.Apply(row, request);
         row.UpdatedAt = now;
-        await unitOfWork.SaveChangesAsync(ct);
 
+        // Staged before the save so the edit and its bell notification commit together.
         if (target.Employee.UserId != Guid.Empty)
             await notifications.SendTemplatedAsync(
                 tenantId, target.Employee.UserId, EmployeeWorkScheduleTarget.NotificationTemplate,
                 EmployeeWorkScheduleTarget.Placeholders(row), EmployeeWorkScheduleTarget.RelatedEntityType, row.Id, ct);
+
+        try
+        {
+            await schedules.SaveChangesAsync(ct);
+        }
+        catch (UniqueConstraintConflictException)
+        {
+            return Result<Unit>.Conflict(EmployeeWorkScheduleTarget.DuplicateDate);
+        }
 
         return Result<Unit>.Success(Unit.Value);
     }

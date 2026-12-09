@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Moq;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.Access;
 using ONEVO.Application.Features.CoreHr.Employee.DTOs.Responses;
@@ -17,7 +18,6 @@ using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
-using IUnitOfWork = ONEVO.Application.Common.RepositoryInterfaces.IUnitOfWork;
 using VisibleEmployees = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
@@ -40,7 +40,6 @@ public class EmployeeWorkScheduleHandlerTests
     private readonly Mock<IEmployeeVisibilityScopeResolver> _scopes = new();
     private readonly Mock<ILegalEntityRepository> _legalEntities = new();
     private readonly Mock<IEmployeeWorkScheduleRepository> _repo = new();
-    private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<INotificationDispatcher> _notifications = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
 
@@ -102,13 +101,13 @@ public class EmployeeWorkScheduleHandlerTests
         new(_user.Object, _viewAccess.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _clock.Object);
 
     private AddEmployeeWorkScheduleCommandHandler AddHandler() =>
-        new(_user.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _uow.Object, _notifications.Object, _clock.Object);
+        new(_user.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _notifications.Object, _clock.Object);
 
     private UpdateEmployeeWorkScheduleCommandHandler UpdateHandler() =>
-        new(_user.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _uow.Object, _notifications.Object, _clock.Object);
+        new(_user.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _notifications.Object, _clock.Object);
 
     private DeleteEmployeeWorkScheduleCommandHandler DeleteHandler() =>
-        new(_user.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _uow.Object, _clock.Object);
+        new(_user.Object, Access(), _employees.Object, _legalEntities.Object, _repo.Object, _clock.Object);
 
     private AddEmployeeWorkScheduleCommand AddCommand(Guid employeeId, DateOnly effectiveFrom) =>
         new(employeeId, effectiveFrom, false, new TimeOnly(8, 0), new TimeOnly(16, 0), 30, [1, 2, 3, 4, 5]);
@@ -223,7 +222,7 @@ public class EmployeeWorkScheduleHandlerTests
         added.WorkingDays.Should().Be("[1,2,3,4,5]");
         added.CreatedByUserId.Should().Be(_userId);
         added.CreatedAt.Should().Be(Now);
-        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _repo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -252,7 +251,7 @@ public class EmployeeWorkScheduleHandlerTests
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().Be("There is already a change on this date.");
-        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _repo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -341,7 +340,71 @@ public class EmployeeWorkScheduleHandlerTests
             It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    /// <summary>Records "send" and "save" in call order. The dispatcher only stages notification rows, so a
+    /// send after the save would never be persisted.</summary>
+    private List<string> RecordSendAndSaveOrder()
+    {
+        var calls = new List<string>();
+        _notifications.Setup(n => n.SendTemplatedAsync(
+                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(),
+                It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("send")).Returns(Task.CompletedTask);
+        _repo.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("save")).ReturnsAsync(1);
+        return calls;
+    }
+
+    [Fact]
+    public async Task Add_StagesNotificationBeforeSaving()
+    {
+        var calls = RecordSendAndSaveOrder();
+
+        var result = await AddHandler().Handle(AddCommand(_target.Id, Today), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        calls.Should().Equal("send", "save");
+    }
+
+    [Fact]
+    public async Task Add_ConcurrentDuplicateDate_Returns409()
+    {
+        _repo.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UniqueConstraintConflictException(new InvalidOperationException("duplicate key")));
+
+        var result = await AddHandler().Handle(AddCommand(_target.Id, Today), CancellationToken.None);
+
+        result.StatusCode.Should().Be(409);
+        result.Error.Should().Be("There is already a change on this date.");
+    }
+
     // ---------- UPDATE ----------
+
+    [Fact]
+    public async Task Update_StagesNotificationBeforeSaving()
+    {
+        var version = Version(Today.AddDays(1));
+        Stored(version);
+        var calls = RecordSendAndSaveOrder();
+
+        var result = await UpdateHandler().Handle(UpdateCommand(version.Id, Today.AddDays(1)), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        calls.Should().Equal("send", "save");
+    }
+
+    [Fact]
+    public async Task Update_ConcurrentDuplicateDate_Returns409()
+    {
+        var version = Version(Today.AddDays(1));
+        Stored(version);
+        _repo.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UniqueConstraintConflictException(new InvalidOperationException("duplicate key")));
+
+        var result = await UpdateHandler().Handle(UpdateCommand(version.Id, Today.AddDays(3)), CancellationToken.None);
+
+        result.StatusCode.Should().Be(409);
+        result.Error.Should().Be("There is already a change on this date.");
+    }
 
     private UpdateEmployeeWorkScheduleCommand UpdateCommand(Guid versionId, DateOnly effectiveFrom) =>
         new(_target.Id, versionId, effectiveFrom, false, new TimeOnly(7, 30), new TimeOnly(15, 30), 30, [1, 3, 5]);
@@ -357,7 +420,7 @@ public class EmployeeWorkScheduleHandlerTests
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().Be("This change has already started and can't be edited.");
         version.Start.Should().Be(new TimeOnly(10, 0));
-        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _repo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -373,7 +436,7 @@ public class EmployeeWorkScheduleHandlerTests
         version.End.Should().Be(new TimeOnly(15, 30));
         version.WorkingDays.Should().Be("[1,3,5]");
         version.UpdatedAt.Should().Be(Now);
-        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _repo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         _notifications.Verify(n => n.SendTemplatedAsync(
             _tenantId, _target.UserId, "employee_work_schedule_changed",
             It.Is<IReadOnlyDictionary<string, string>>(p => p["schedule"] == "07:30–15:30, Mon, Wed, Fri"),
@@ -416,7 +479,7 @@ public class EmployeeWorkScheduleHandlerTests
 
         result.IsSuccess.Should().BeTrue(result.Error);
         _repo.Verify(r => r.Remove(version), Times.Once);
-        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _repo.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

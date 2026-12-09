@@ -3,7 +3,6 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
-using IUnitOfWork = ONEVO.Application.Common.RepositoryInterfaces.IUnitOfWork;
 
 namespace ONEVO.Application.Features.TimeAttendance.Schedules.Commands.DeleteEmployeeWorkSchedule;
 
@@ -13,7 +12,6 @@ public sealed class DeleteEmployeeWorkScheduleCommandHandler(
     CommonEmployees employees,
     ILegalEntityRepository legalEntities,
     IEmployeeWorkScheduleRepository schedules,
-    IUnitOfWork unitOfWork,
     IDateTimeProvider clock) : IRequestHandler<DeleteEmployeeWorkScheduleCommand, Result<Unit>>
 {
     public async Task<Result<Unit>> Handle(DeleteEmployeeWorkScheduleCommand request, CancellationToken ct)
@@ -34,7 +32,7 @@ public sealed class DeleteEmployeeWorkScheduleCommandHandler(
             return Result<Unit>.Failure(EmployeeWorkScheduleTarget.AlreadyStartedDelete);
 
         schedules.Remove(row);
-        await unitOfWork.SaveChangesAsync(ct);
+        await schedules.SaveChangesAsync(ct);
         return Result<Unit>.Success(Unit.Value);
     }
 }

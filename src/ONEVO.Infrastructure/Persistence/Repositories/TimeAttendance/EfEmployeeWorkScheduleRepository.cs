@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using ONEVO.Application.Common.Exceptions;
+using ONEVO.Infrastructure.Persistence.SqlServer;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
@@ -32,4 +34,17 @@ public sealed class EfEmployeeWorkScheduleRepository(ApplicationDbContext db) : 
     public void Add(EmployeeWorkSchedule schedule) => db.EmployeeWorkSchedules.Add(schedule);
 
     public void Remove(EmployeeWorkSchedule schedule) => db.EmployeeWorkSchedules.Remove(schedule);
+
+    public async Task<int> SaveChangesAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (SqlServerErrors.IsUniqueViolation(ex))
+        {
+            // Two requests raced past ExistsOnDateAsync for the same (tenant, employee, date).
+            throw new UniqueConstraintConflictException(ex);
+        }
+    }
 }
