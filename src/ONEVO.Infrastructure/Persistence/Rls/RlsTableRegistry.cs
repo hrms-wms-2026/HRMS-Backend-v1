@@ -98,6 +98,7 @@ public static class RlsTableRegistry
             ["employee_emergency_contacts"] = RlsPredicate.Tenant,
             ["employee_hierarchy_closure"] = RlsPredicate.Tenant,
             ["employee_monitoring_overrides"] = RlsPredicate.Tenant,
+            ["employee_work_schedules"] = RlsPredicate.Tenant,
             ["employee_work_locations"] = RlsPredicate.Tenant,
             ["employee_work_sessions"] = RlsPredicate.Tenant,
             ["employees"] = RlsPredicate.Tenant,
