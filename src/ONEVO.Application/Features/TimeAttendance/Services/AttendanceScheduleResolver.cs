@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
@@ -10,70 +11,53 @@ namespace ONEVO.Application.Features.TimeAttendance.Services;
 /// </summary>
 public static class AttendanceScheduleResolver
 {
-    public static AttendanceScheduleResolution Resolve(LegalEntity legalEntity, DateTimeOffset utcNow)
-    {
-        var configuredTimezone = !string.IsNullOrWhiteSpace(legalEntity.Timezone);
-        var timezone = configuredTimezone ? legalEntity.Timezone! : "UTC";
-        var timezoneResolved = TryFindTimezone(timezone, out var zone);
-        var localNow = TimeZoneInfo.ConvertTime(utcNow, zone);
-        var workDate = DateOnly.FromDateTime(localNow.DateTime);
-        var configuredStart = legalEntity.WorkStartTime;
-        var configuredEnd = legalEntity.WorkEndTime;
-        var scheduleConfigured = configuredTimezone
-            && timezoneResolved
-            && configuredStart is not null
-            && configuredEnd is not null
-            && configuredStart.Value < configuredEnd.Value;
+    public static AttendanceScheduleResolution Resolve(LegalEntity legalEntity, DateTimeOffset utcNow) =>
+        Resolve(legalEntity, _ => EffectiveWorkSchedule.FromLegalEntity(legalEntity), utcNow);
 
-        if (!scheduleConfigured)
-        {
-            return new AttendanceScheduleResolution(
-                timezone,
-                zone,
-                localNow,
-                workDate,
-                new AttendanceSchedule("not_configured", false, null, null, null));
-        }
-
-        var start = configuredStart!.Value;
-        var end = configuredEnd!.Value;
-        var isWorkingDay = ParseWorkingDays(legalEntity.StandardWorkingDays)
-            .Contains(ToIsoDay(localNow.DayOfWeek));
-
-        return new AttendanceScheduleResolution(
-            timezone,
-            zone,
-            localNow,
-            workDate,
-            new AttendanceSchedule(
-                "configured",
-                isWorkingDay,
-                start,
-                end,
-                (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes));
-    }
-
-    public static AttendanceScheduleResolution ResolveForDate(
-        LegalEntity legalEntity, DateOnly workDate, DateTimeOffset utcNow)
+    public static AttendanceScheduleResolution Resolve(
+        LegalEntity legalEntity, Func<DateOnly, EffectiveWorkSchedule> scheduleFor, DateTimeOffset utcNow)
     {
         var configuredTimezone = !string.IsNullOrWhiteSpace(legalEntity.Timezone);
         var timezone = configuredTimezone ? legalEntity.Timezone! : "UTC";
         TryFindTimezone(timezone, out var zone);
         var localNow = TimeZoneInfo.ConvertTime(utcNow, zone);
-        var configuredStart = legalEntity.WorkStartTime;
-        var configuredEnd = legalEntity.WorkEndTime;
-
-        var schedule = !IsScheduleConfigured(legalEntity)
-            ? new AttendanceSchedule("not_configured", false, null, null, null)
-            : new AttendanceSchedule(
-                "configured",
-                ParseWorkingDays(legalEntity.StandardWorkingDays)
-                    .Contains(workDate.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)workDate.DayOfWeek),
-                configuredStart,
-                configuredEnd,
-                (int)(configuredEnd!.Value.ToTimeSpan() - configuredStart!.Value.ToTimeSpan()).TotalMinutes);
-
+        var workDate = DateOnly.FromDateTime(localNow.DateTime);
+        var schedule = BuildSchedule(legalEntity, scheduleFor(workDate), workDate);
         return new AttendanceScheduleResolution(timezone, zone, localNow, workDate, schedule);
+    }
+
+    public static AttendanceScheduleResolution ResolveForDate(
+        LegalEntity legalEntity, DateOnly workDate, DateTimeOffset utcNow) =>
+        ResolveForDate(legalEntity, _ => EffectiveWorkSchedule.FromLegalEntity(legalEntity), workDate, utcNow);
+
+    public static AttendanceScheduleResolution ResolveForDate(
+        LegalEntity legalEntity,
+        Func<DateOnly, EffectiveWorkSchedule> scheduleFor,
+        DateOnly workDate,
+        DateTimeOffset utcNow)
+    {
+        var configuredTimezone = !string.IsNullOrWhiteSpace(legalEntity.Timezone);
+        var timezone = configuredTimezone ? legalEntity.Timezone! : "UTC";
+        TryFindTimezone(timezone, out var zone);
+        var localNow = TimeZoneInfo.ConvertTime(utcNow, zone);
+        var schedule = BuildSchedule(legalEntity, scheduleFor(workDate), workDate);
+        return new AttendanceScheduleResolution(timezone, zone, localNow, workDate, schedule);
+    }
+
+    private static AttendanceSchedule BuildSchedule(
+        LegalEntity legalEntity, EffectiveWorkSchedule effective, DateOnly workDate)
+    {
+        if (!IsScheduleConfigured(legalEntity, effective))
+            return new AttendanceSchedule("not_configured", false, null, null, null);
+
+        var start = effective.Start!.Value;
+        var end = effective.End!.Value;
+        return new AttendanceSchedule(
+            "configured",
+            effective.WorkingDays.Contains(ToIsoDay(workDate.DayOfWeek)),
+            start,
+            end,
+            (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes);
     }
 
     public static bool ShouldHaveClockedIn(
@@ -92,11 +76,15 @@ public static class AttendanceScheduleResolver
     /// <summary>Same rule clock-in uses: timezone set and resolvable, start and end set, start &lt; end.
     /// When false, clock-in treats every day as a non-working day - the Overview must too.</summary>
     public static bool IsScheduleConfigured(LegalEntity legalEntity) =>
+        IsScheduleConfigured(legalEntity, EffectiveWorkSchedule.FromLegalEntity(legalEntity));
+
+    /// <summary>Timezone rule comes from the legal entity, the time rule from the given schedule.</summary>
+    public static bool IsScheduleConfigured(LegalEntity legalEntity, EffectiveWorkSchedule schedule) =>
         !string.IsNullOrWhiteSpace(legalEntity.Timezone)
         && TryFindTimezone(legalEntity.Timezone!, out _)
-        && legalEntity.WorkStartTime is not null
-        && legalEntity.WorkEndTime is not null
-        && legalEntity.WorkStartTime.Value < legalEntity.WorkEndTime.Value;
+        && schedule.Start is not null
+        && schedule.End is not null
+        && schedule.Start.Value < schedule.End.Value;
 
     private static bool TryFindTimezone(string timezone, out TimeZoneInfo zone)
     {

@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<
             ONEVO.Application.Features.Dashboard.Layout.Access.IDashboardWidgetAccess,
             ONEVO.Application.Features.Dashboard.Layout.Access.DashboardWidgetAccess>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Schedules.IEmployeeWorkScheduleProvider, ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardManifestBuilder>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardSeeder>();
         // Improvements task 47: admin API for rate limits.
