@@ -219,6 +219,9 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
     [
         "support_ticket_replied", // 20261112072239_AddPlatformSupport
         "support_ticket_status_changed", // 20261112072239_AddPlatformSupport
+        "leave_request_submitted", // NotificationTemplateSeeder (bell items for Inbox approvals)
+        "onboarding_position_approval_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
+        "onboarding_seat_increase_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
     ];
 
     // Provider cards (platform_providers.provider_key) seeded for integrations added after the baseline.
