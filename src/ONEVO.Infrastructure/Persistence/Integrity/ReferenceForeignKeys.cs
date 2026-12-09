@@ -420,7 +420,8 @@ public static class ReferenceForeignKeys
     // Task 39e: Inbox.
     private static void ApplyInbox(ModelBuilder b)
     {
-        Fk<InboxDecisionJournalEntry, Employee>(b, x => x.ActorEmployeeId);
+        // No key on ActorEmployeeId: SLA-sweep escalations store Guid.Empty as the actor (see
+        // InboxEscalationRecorder), so a key to employees would reject every one of them.
         Fk<InboxDecisionJournalEntry, InboxDecisionJournalEntry>(b, x => x.RevertedByJournalId);
     }
 

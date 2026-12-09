@@ -13,6 +13,9 @@ namespace ONEVO.Infrastructure.Migrations
         /// the Dapi demo tenant's seeded device ids get their missing tray_device_registrations row (same id),
         /// and any other value that is not a row of its parent stops the migration with 50039, naming each column.
         /// Nothing is deleted. The payment-gateway credential columns are left out (CredentialOwnershipCompletionArchitectureTests).
+        /// inbox_decision_journal.actor_employee_id gets no key: SLA-sweep escalations store Guid.Empty as the actor
+        /// (InboxEscalationRecorder), so a key to employees would reject them. 20261130041622 removes the key where the
+        /// earlier version of this migration already ran.
         /// </summary>
         public const string RepairOtherModuleReferencesSql = """
         SET NOCOUNT ON;
@@ -247,8 +250,6 @@ namespace ONEVO.Infrastructure.Migrations
         IF @n > 0 SET @unknown = CONCAT(@unknown, N' inactivity_capture_attempts.employee_id=', @n);
         SELECT @n = COUNT(*) FROM inactivity_capture_attempts x WHERE x.work_session_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM employee_work_sessions p WHERE p.id = x.work_session_id);
         IF @n > 0 SET @unknown = CONCAT(@unknown, N' inactivity_capture_attempts.work_session_id=', @n);
-        SELECT @n = COUNT(*) FROM inbox_decision_journal x WHERE x.actor_employee_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM employees p WHERE p.id = x.actor_employee_id);
-        IF @n > 0 SET @unknown = CONCAT(@unknown, N' inbox_decision_journal.actor_employee_id=', @n);
         SELECT @n = COUNT(*) FROM inbox_decision_journal x WHERE x.reverted_by_journal_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM inbox_decision_journal p WHERE p.id = x.reverted_by_journal_id);
         IF @n > 0 SET @unknown = CONCAT(@unknown, N' inbox_decision_journal.reverted_by_journal_id=', @n);
         SELECT @n = COUNT(*) FROM invitation_tokens x WHERE x.employee_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM employees p WHERE p.id = x.employee_id);
@@ -530,11 +531,6 @@ namespace ONEVO.Infrastructure.Migrations
                 name: "ix_invitation_tokens_user_id",
                 table: "invitation_tokens",
                 column: "user_id");
-
-            migrationBuilder.CreateIndex(
-                name: "ix_inbox_decision_journal_actor_employee_id",
-                table: "inbox_decision_journal",
-                column: "actor_employee_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_inbox_decision_journal_reverted_by_journal_id",
@@ -1232,13 +1228,6 @@ namespace ONEVO.Infrastructure.Migrations
                 principalColumn: "id");
 
             migrationBuilder.AddForeignKey(
-                name: "fk_inbox_decision_journal_employees_actor_employee_id",
-                table: "inbox_decision_journal",
-                column: "actor_employee_id",
-                principalTable: "employees",
-                principalColumn: "id");
-
-            migrationBuilder.AddForeignKey(
                 name: "fk_inbox_decision_journal_inbox_decision_journal_reverted_by_journal_id",
                 table: "inbox_decision_journal",
                 column: "reverted_by_journal_id",
@@ -1805,10 +1794,6 @@ namespace ONEVO.Infrastructure.Migrations
                 table: "inactivity_capture_attempts");
 
             migrationBuilder.DropForeignKey(
-                name: "fk_inbox_decision_journal_employees_actor_employee_id",
-                table: "inbox_decision_journal");
-
-            migrationBuilder.DropForeignKey(
                 name: "fk_inbox_decision_journal_inbox_decision_journal_reverted_by_journal_id",
                 table: "inbox_decision_journal");
 
@@ -2135,10 +2120,6 @@ namespace ONEVO.Infrastructure.Migrations
             migrationBuilder.DropIndex(
                 name: "ix_invitation_tokens_user_id",
                 table: "invitation_tokens");
-
-            migrationBuilder.DropIndex(
-                name: "ix_inbox_decision_journal_actor_employee_id",
-                table: "inbox_decision_journal");
 
             migrationBuilder.DropIndex(
                 name: "ix_inbox_decision_journal_reverted_by_journal_id",

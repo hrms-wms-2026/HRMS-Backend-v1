@@ -401,6 +401,17 @@ public class EfPositionRepository : IPositionRepository
         return result;
     }
 
+    public async Task<IReadOnlyList<ManagementCoverageRecord>> ListActiveCoverageByLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, CancellationToken ct = default)
+        => await _db.ManagementCoverageRecords
+            .AsNoTracking()
+            .Where(m => m.TenantId == tenantId
+                && m.LegalEntityId == legalEntityId
+                && m.Status == ManagementCoverageRecord.StatusActive)
+            .OrderBy(m => m.OwnerOrder)
+            .ThenBy(m => m.Id)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<ManagementCoverageRecord>> ListCoverageByOwnerPositionAsync(
         Guid tenantId, Guid legalEntityId, Guid ownerPositionId, CancellationToken ct = default)
     {

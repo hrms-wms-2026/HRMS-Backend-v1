@@ -44,6 +44,7 @@ internal static class TimeAttendanceRegistration
 
         services.AddScoped<IWorkModeRepository, EfWorkModeRepository>();
         services.AddScoped<IWorkModeSeeder, ONEVO.Infrastructure.Services.TimeAttendance.WorkModeSeeder>();
+        services.AddScoped<ILegalEntityDefaultsSeeder, ONEVO.Application.Features.OrgStructure.Services.LegalEntityDefaultsSeeder>();
 
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Team.Services.ITeamCompletedTaskReader,
             ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfTeamCompletedTaskReader>();

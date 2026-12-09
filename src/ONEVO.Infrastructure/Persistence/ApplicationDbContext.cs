@@ -57,6 +57,7 @@ using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using TaskStatusEntity = ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskStatus;
 using ONEVO.Domain.Features.WorkManagement.Versions.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
+using ONEVO.Domain.Features.Leave.Blackout.Entities;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 using ONEVO.Domain.Features.Leave.Request.Entities;
@@ -204,6 +205,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<PlatformUserRole> PlatformUserRoles => Set<PlatformUserRole>();
     public DbSet<PlatformUserSession> PlatformUserSessions => Set<PlatformUserSession>();
     public DbSet<PlatformAuthEvent> PlatformAuthEvents => Set<PlatformAuthEvent>();
+    public DbSet<ONEVO.Domain.Features.DevPlatform.Audit.Entities.PlatformAuditLog> PlatformAuditLogs
+        => Set<ONEVO.Domain.Features.DevPlatform.Audit.Entities.PlatformAuditLog>();
 
     // Developer Platform
     public DbSet<Tenant> Tenants => Set<Tenant>();
@@ -286,6 +289,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<LeavePolicy> LeavePolicies => Set<LeavePolicy>();
     public DbSet<LeavePolicyVersion> LeavePolicyVersions => Set<LeavePolicyVersion>();
     public DbSet<LeavePolicyBlackoutPeriod> LeavePolicyBlackoutPeriods => Set<LeavePolicyBlackoutPeriod>();
+    public DbSet<LeaveBlackoutPeriod> LeaveBlackoutPeriods => Set<LeaveBlackoutPeriod>();
     public DbSet<LeavePolicyAssignment> LeavePolicyAssignments => Set<LeavePolicyAssignment>();
     public DbSet<LeaveEntitlement> LeaveEntitlements => Set<LeaveEntitlement>();
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();

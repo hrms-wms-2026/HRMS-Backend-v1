@@ -2,7 +2,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.CoreHr.OnboardingDrafts.Commands.SaveOnboardingDraft;
+using ONEVO.Application.Features.CoreHr.OnboardingDrafts.DTOs.Responses;
 using ONEVO.Application.Features.CoreHr.BulkOnboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
@@ -195,6 +198,233 @@ public sealed class BulkOnboardingBatchProcessorTests : IAsyncLifetime
         Assert.All(rows, r => Assert.Equal(BulkOnboardingBatchRowStatus.WaitingForSeat, r.Status));
     }
 
+    [Fact]
+    public async Task ProcessOnce_RerunAfterPassStoppedBeforeRowsWereSaved_LinksExistingDraftsInsteadOfDuplicating()
+    {
+        var batch = await SeedValidatedBatchWithTwoValidRowsAsync(_tenantA, _legalEntityA, _userA);
+        await CreateProcessor().ProcessOnceAsync(CancellationToken.None);
+
+        // Simulate a pass that saved both drafts but stopped before writing the rows and the batch status.
+        Dictionary<Guid, Guid> draftByRow;
+        await using (var db = CreateContext(new TenantContextAccessor()))
+        {
+            var rows = await db.Set<BulkOnboardingBatchRow>().Where(r => r.BatchId == batch.Id).ToListAsync();
+            draftByRow = rows.ToDictionary(r => r.Id, r => r.OnboardingDraftId!.Value);
+            foreach (var row in rows)
+            {
+                row.Status = BulkOnboardingBatchRowStatus.Valid;
+                row.OnboardingDraftId = null;
+            }
+            var tracked = await db.Set<BulkOnboardingBatch>().SingleAsync(b => b.Id == batch.Id);
+            tracked.Status = BulkOnboardingBatchStatus.DraftCreationPending;
+            await db.SaveChangesAsync();
+        }
+
+        await CreateProcessor().ProcessOnceAsync(CancellationToken.None);
+
+        await using var check = CreateContext(new TenantContextAccessor());
+        var reloaded = await check.Set<BulkOnboardingBatch>().AsNoTracking().SingleAsync(b => b.Id == batch.Id);
+        Assert.Equal(BulkOnboardingBatchStatus.DraftsCreated, reloaded.Status);
+        var after = await check.Set<BulkOnboardingBatchRow>().AsNoTracking().Where(r => r.BatchId == batch.Id).ToListAsync();
+        Assert.All(after, r => Assert.Equal(BulkOnboardingBatchRowStatus.DraftCreated, r.Status));
+        Assert.All(after, r => Assert.Equal(draftByRow[r.Id], r.OnboardingDraftId));
+        var draftCount = await check.Set<OnboardingDraftEntity>().AsNoTracking()
+            .CountAsync(d => d.TenantId == _tenantA && d.StartedById == _userA && d.CreatedAt >= batch.CreatedAt);
+        Assert.Equal(2, draftCount);
+    }
+
+    [Fact]
+    public async Task ProcessOnce_ChangeTrackerClearedMidPass_StillSavesEveryRowAndCompletesBatch()
+    {
+        var batch = await SeedValidatedBatchWithTwoValidRowsAsync(_tenantA, _legalEntityA, _userA);
+
+        // The write service clears the shared change tracker when a seat-increase request fails; that used to drop
+        // the processor's tracked row edits, leave the batch pending and create every draft again on the next pass.
+        var processor = CreateProcessor(wrapWriteService: (sp, inner) =>
+            new TrackerClearingWriteService(inner, sp.GetRequiredService<IUnitOfWork>()));
+        await processor.ProcessOnceAsync(CancellationToken.None);
+        await processor.ProcessOnceAsync(CancellationToken.None);
+
+        await using var db = CreateContext(new TenantContextAccessor());
+        var reloaded = await db.Set<BulkOnboardingBatch>().AsNoTracking().SingleAsync(b => b.Id == batch.Id);
+        Assert.Equal(BulkOnboardingBatchStatus.DraftsCreated, reloaded.Status);
+        var rows = await db.Set<BulkOnboardingBatchRow>().AsNoTracking().Where(r => r.BatchId == batch.Id).ToListAsync();
+        Assert.All(rows, r => Assert.Equal(BulkOnboardingBatchRowStatus.DraftCreated, r.Status));
+        Assert.All(rows, r => Assert.NotNull(r.OnboardingDraftId));
+        var draftCount = await db.Set<OnboardingDraftEntity>().AsNoTracking()
+            .CountAsync(d => d.TenantId == _tenantA && d.StartedById == _userA && d.CreatedAt >= batch.CreatedAt);
+        Assert.Equal(2, draftCount);
+    }
+
+    [Fact]
+    public async Task ProcessOnce_FinalizeRerun_LeavesRowsAnEarlierPassFinalizedAlone()
+    {
+        var (batch, _) = await SeedFinalizePendingBatchAsync();
+
+        // An earlier pass finalized row 1 and stopped before the batch was marked complete.
+        Guid finalizedRowId;
+        await using (var db = CreateContext(new TenantContextAccessor()))
+        {
+            var row = await db.Set<BulkOnboardingBatchRow>().SingleAsync(r => r.BatchId == batch.Id && r.RowNumber == 1);
+            row.Status = BulkOnboardingBatchRowStatus.Finalized;
+            finalizedRowId = row.Id;
+            await db.SaveChangesAsync();
+        }
+
+        await CreateProcessor().ProcessOnceAsync(CancellationToken.None);
+
+        await using var check = CreateContext(new TenantContextAccessor());
+        var reloaded = await check.Set<BulkOnboardingBatch>().AsNoTracking().SingleAsync(b => b.Id == batch.Id);
+        Assert.Equal(BulkOnboardingBatchStatus.FinalizeCompleted, reloaded.Status);
+        var finalized = await check.Set<BulkOnboardingBatchRow>().AsNoTracking().SingleAsync(r => r.Id == finalizedRowId);
+        Assert.Equal(BulkOnboardingBatchRowStatus.Finalized, finalized.Status);
+        Assert.Null(finalized.ErrorMessage);
+        var other = await check.Set<BulkOnboardingBatchRow>().AsNoTracking()
+            .SingleAsync(r => r.BatchId == batch.Id && r.RowNumber == 2);
+        Assert.NotEqual(BulkOnboardingBatchRowStatus.DraftCreated, other.Status);
+    }
+
+    [Fact]
+    public async Task ProcessOnce_ReportingManagerIsAnotherRowOfTheFile_FinalizesManagerFirstAndLinksThem()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var managerEmail = $"lead-{suffix}@acme.com";
+        var memberEmail = $"dev-{suffix}@acme.com";
+        var batch = await SeedBatchAsync(
+            [
+                // The member comes first in the file; the manager is a later row.
+                ("Dev", "One", memberEmail, $"EMP-{suffix}-1", managerEmail.ToUpperInvariant()),
+                ("Lead", "Two", managerEmail, $"EMP-{suffix}-2", ""),
+            ]);
+        await CreateProcessor().ProcessOnceAsync(CancellationToken.None);
+        await MarkFinalizePendingAsync(batch.Id);
+
+        var finalized = new List<(string Email, Guid? ReportsTo)>();
+        await CreateProcessor(wrapWriteService: (sp, inner) =>
+                new EmployeeCreatingWriteService(inner, sp.GetRequiredService<ApplicationDbContext>(), finalized))
+            .ProcessOnceAsync(CancellationToken.None);
+
+        Assert.Equal([managerEmail, memberEmail], finalized.Select(f => f.Email));
+        Assert.Null(finalized[0].ReportsTo);
+        await using var db = CreateContext(new TenantContextAccessor());
+        var managerId = await db.Employees.IgnoreQueryFilters().Where(e => e.Email == managerEmail).Select(e => e.Id).SingleAsync();
+        Assert.Equal(managerId, finalized[1].ReportsTo);
+        var rows = await db.Set<BulkOnboardingBatchRow>().AsNoTracking().Where(r => r.BatchId == batch.Id).ToListAsync();
+        Assert.All(rows, r => Assert.Equal(BulkOnboardingBatchRowStatus.Finalized, r.Status));
+        Assert.All(rows, r => Assert.Null(r.ErrorMessage));
+    }
+
+    [Fact]
+    public async Task ProcessOnce_ReportingManagerRowNotOnboarded_FinalizesWithoutManagerAndSaysSo()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var managerEmail = $"lead-{suffix}@acme.com";
+        var batch = await SeedBatchAsync(
+            [
+                ("Dev", "One", $"dev-{suffix}@acme.com", $"EMP-{suffix}-1", managerEmail),
+                ("Lead", "Two", managerEmail, $"EMP-{suffix}-2", ""),
+            ]);
+        await CreateProcessor().ProcessOnceAsync(CancellationToken.None);
+        // Only the member is selected for finalize, so the manager never gets an employee record.
+        await MarkFinalizePendingAsync(batch.Id, onlyRowNumber: 1);
+
+        var finalized = new List<(string Email, Guid? ReportsTo)>();
+        await CreateProcessor(wrapWriteService: (sp, inner) =>
+                new EmployeeCreatingWriteService(inner, sp.GetRequiredService<ApplicationDbContext>(), finalized))
+            .ProcessOnceAsync(CancellationToken.None);
+
+        var only = Assert.Single(finalized);
+        Assert.Null(only.ReportsTo);
+        await using var db = CreateContext(new TenantContextAccessor());
+        var row = await db.Set<BulkOnboardingBatchRow>().AsNoTracking().SingleAsync(r => r.BatchId == batch.Id && r.RowNumber == 1);
+        Assert.Equal(BulkOnboardingBatchRowStatus.Finalized, row.Status);
+        Assert.Contains(managerEmail, row.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task FindIdByEmailInLegalEntity_MatchesCurrentEmployeesOnly()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var currentId = Guid.NewGuid();
+        var formerId = Guid.NewGuid();
+        await using (var seed = CreateContext(new TenantContextAccessor()))
+        {
+            seed.Employees.AddRange(
+                new ONEVO.Domain.Features.CoreHr.Entities.Employee
+                {
+                    Id = currentId, TenantId = _tenantA, LegalEntityId = _legalEntityA, UserId = Guid.NewGuid(),
+                    EmployeeNumber = $"CUR-{suffix}", FirstName = "Cur", LastName = "Rent",
+                    Email = $"current-{suffix}@acme.com", HireDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                },
+                new ONEVO.Domain.Features.CoreHr.Entities.Employee
+                {
+                    Id = formerId, TenantId = _tenantA, LegalEntityId = _legalEntityA, UserId = Guid.NewGuid(),
+                    EmployeeNumber = $"FOR-{suffix}", FirstName = "For", LastName = "Mer",
+                    Email = $"former-{suffix}@acme.com", HireDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                    EmploymentStatusId = EmploymentStatusIds.Terminated,
+                    TerminationDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                });
+            TestUsers.AddForNewEmployees(seed);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = CreateContext(new TenantContextAccessor());
+        var repository = new EfEmployeeRepository(db);
+        Assert.Equal(currentId, await repository.FindIdByEmailInLegalEntityAsync(
+            _tenantA, _legalEntityA, $" CURRENT-{suffix}@acme.com ", CancellationToken.None));
+        Assert.Null(await repository.FindIdByEmailInLegalEntityAsync(
+            _tenantA, _legalEntityA, $"former-{suffix}@acme.com", CancellationToken.None));
+        Assert.Null(await repository.FindIdByEmailInLegalEntityAsync(
+            _tenantA, _legalEntityB, $"current-{suffix}@acme.com", CancellationToken.None));
+    }
+
+    private async Task<BulkOnboardingBatch> SeedBatchAsync(
+        IReadOnlyList<(string First, string Last, string Email, string EmpNo, string Manager)> people)
+    {
+        await using var db = CreateContext(new TenantContextAccessor());
+        var mapping = new Dictionary<string, string?>
+        {
+            ["firstName"] = "First Name", ["lastName"] = "Last Name", ["workEmail"] = "Email",
+            ["startDate"] = "Start", ["employmentType"] = "Type", ["employeeNumber"] = "EmpNo",
+            ["reportingManager"] = "Manager",
+        };
+        var batch = new BulkOnboardingBatch
+        {
+            Id = Guid.NewGuid(), TenantId = _tenantA, LegalEntityId = _legalEntityA,
+            DefaultWorkModeId = _workModeIdA, DefaultEmploymentType = "full_time",
+            ColumnMappingJson = JsonSerializer.Serialize(mapping), OriginalFileName = "employees.csv",
+            Status = BulkOnboardingBatchStatus.DraftCreationPending,
+            TotalRows = people.Count, ValidRows = people.Count, InvalidRows = 0,
+            CreatedByUserId = _userA, CreatedAt = DateTimeOffset.UtcNow,
+        };
+        db.Set<BulkOnboardingBatch>().Add(batch);
+        db.Set<BulkOnboardingBatchRow>().AddRange(people.Select((p, i) => new BulkOnboardingBatchRow
+        {
+            Id = Guid.NewGuid(), TenantId = _tenantA, BatchId = batch.Id, RowNumber = i + 1,
+            Status = BulkOnboardingBatchRowStatus.Valid,
+            RawDataJson = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["First Name"] = p.First, ["Last Name"] = p.Last, ["Email"] = p.Email, ["Start"] = "2026-09-01",
+                ["Type"] = "full_time", ["EmpNo"] = p.EmpNo, ["Manager"] = p.Manager,
+            }),
+        }));
+        await db.SaveChangesAsync();
+        return batch;
+    }
+
+    private async Task MarkFinalizePendingAsync(Guid batchId, int? onlyRowNumber = null)
+    {
+        await using var db = CreateContext(new TenantContextAccessor());
+        var tracked = await db.Set<BulkOnboardingBatch>().SingleAsync(b => b.Id == batchId);
+        var rows = await db.Set<BulkOnboardingBatchRow>().Where(r => r.BatchId == batchId).ToListAsync();
+        Assert.All(rows, r => Assert.NotNull(r.OnboardingDraftId));
+        tracked.Status = BulkOnboardingBatchStatus.FinalizePending;
+        tracked.SelectedDraftIdsJson = JsonSerializer.Serialize(rows
+            .Where(r => onlyRowNumber is null || r.RowNumber == onlyRowNumber)
+            .Select(r => r.OnboardingDraftId!.Value));
+        await db.SaveChangesAsync();
+    }
+
     private async Task<(BulkOnboardingBatch Batch, List<Guid> DraftIds)> SeedFinalizePendingBatchAsync(
         bool includeEmployeeNumbers = false, ISeatEntitlementService? seats = null)
     {
@@ -281,7 +511,9 @@ public sealed class BulkOnboardingBatchProcessorTests : IAsyncLifetime
         };
     }
 
-    private BulkOnboardingBatchProcessor CreateProcessor(ISeatEntitlementService? seats = null)
+    private BulkOnboardingBatchProcessor CreateProcessor(
+        ISeatEntitlementService? seats = null,
+        Func<IServiceProvider, IOnboardingDraftWriteService, IOnboardingDraftWriteService>? wrapWriteService = null)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => new TenantContextAccessor());
@@ -305,7 +537,7 @@ public sealed class BulkOnboardingBatchProcessorTests : IAsyncLifetime
         services.AddScoped<ICurrentUser>(_ => new StubCurrentUser());
         services.AddScoped<IDateTimeProvider>(_ => _clock);
         services.AddScoped<IUnitOfWork>(sp => new UnitOfWork(sp.GetRequiredService<ApplicationDbContext>()));
-        services.AddScoped<IOnboardingDraftWriteService>(sp => new OnboardingDraftWriteService(
+        services.AddScoped<IOnboardingDraftWriteService>(sp => (wrapWriteService ?? ((_, inner) => inner))(sp, new OnboardingDraftWriteService(
             sp.GetRequiredService<IOnboardingDraftRepository>(),
             sp.GetRequiredService<IEmployeeRepository>(),
             null!, null!,
@@ -318,7 +550,7 @@ public sealed class BulkOnboardingBatchProcessorTests : IAsyncLifetime
             null!, null!, null!, null!, null!, null!, null!, null!,
             sp.GetRequiredService<ICurrentUser>(),
             sp.GetRequiredService<IDateTimeProvider>(),
-            sp.GetRequiredService<IUnitOfWork>()));
+            sp.GetRequiredService<IUnitOfWork>())));
 
         var provider = services.BuildServiceProvider();
         return new BulkOnboardingBatchProcessor(provider, NullLogger<BulkOnboardingBatchProcessor>.Instance);
@@ -354,5 +586,54 @@ public sealed class BulkOnboardingBatchProcessorTests : IAsyncLifetime
     {
         public Task<SeatDecision> EvaluateAsync(Guid tenantId, CancellationToken ct = default) =>
             Task.FromResult(new SeatDecision(SeatDecisionStatus.Blocked, 0, 0, 0, 0, false, true, "no seats"));
+    }
+
+    /// <summary>Clears the shared change tracker after every save, as OnboardingDraftWriteService does when a
+    /// seat-increase request fails.</summary>
+    private sealed class TrackerClearingWriteService(IOnboardingDraftWriteService inner, IUnitOfWork unitOfWork)
+        : IOnboardingDraftWriteService
+    {
+        public async Task<Result<OnboardingDraftResponse>> SaveAsync(
+            Guid tenantId, Guid actingUserId, SaveOnboardingDraftCommand request, CancellationToken ct)
+        {
+            var result = await inner.SaveAsync(tenantId, actingUserId, request, ct);
+            unitOfWork.ClearTracking();
+            return result;
+        }
+
+        public Task<Result<FinalizeOnboardingDraftResponse>> FinalizeAsync(
+            Guid tenantId, Guid actingUserId, Guid draftId, CancellationToken ct) =>
+            inner.FinalizeAsync(tenantId, actingUserId, draftId, ct);
+    }
+
+    /// <summary>Stands in for finalize: records the draft's reporting manager at that moment and creates the
+    /// employee record a real finalize would, so a later row can be linked to it.</summary>
+    private sealed class EmployeeCreatingWriteService(
+        IOnboardingDraftWriteService inner, ApplicationDbContext db, List<(string Email, Guid? ReportsTo)> finalized)
+        : IOnboardingDraftWriteService
+    {
+        public Task<Result<OnboardingDraftResponse>> SaveAsync(
+            Guid tenantId, Guid actingUserId, SaveOnboardingDraftCommand request, CancellationToken ct) =>
+            inner.SaveAsync(tenantId, actingUserId, request, ct);
+
+        public async Task<Result<FinalizeOnboardingDraftResponse>> FinalizeAsync(
+            Guid tenantId, Guid actingUserId, Guid draftId, CancellationToken ct)
+        {
+            var draft = await db.Set<OnboardingDraftEntity>().AsNoTracking().SingleAsync(d => d.Id == draftId, ct);
+            finalized.Add((draft.WorkEmail, draft.ReportsToEmployeeId));
+            var employeeId = Guid.NewGuid();
+            db.Employees.Add(new ONEVO.Domain.Features.CoreHr.Entities.Employee
+            {
+                Id = employeeId, TenantId = tenantId, LegalEntityId = draft.LegalEntityId, UserId = Guid.NewGuid(),
+                EmployeeNumber = draft.EmployeeNumber!, FirstName = draft.FirstName, LastName = draft.LastName,
+                Email = draft.WorkEmail, HireDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            });
+            TestUsers.AddForNewEmployees(db);
+            await db.SaveChangesAsync(ct);
+            return Result<FinalizeOnboardingDraftResponse>.Success(new FinalizeOnboardingDraftResponse(
+                draftId, employeeId, OnboardingDraftStatus.Finalized, draft.DraftReason,
+                InvitationQueued: true, PositionApprovalPending: false, ChecklistTasksCreated: false,
+                MessageKey: "onboarding.finalize.invitation_sent"));
+        }
     }
 }

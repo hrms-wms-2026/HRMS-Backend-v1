@@ -64,6 +64,11 @@ public sealed class InboxNotificationNavigationTests : IDisposable
             InboxRefs.AttendanceLocationChange(Guid.Empty), InboxRefs.AttendanceDeviceChange(Guid.Empty), InboxRefs.AttendanceAlert(Guid.Empty),
             InboxRefs.ExceptionCase(Guid.Empty), InboxRefs.CalendarMeetingException(Guid.Empty),
         }.Select(r => (r.Source, r.Kind)).ToHashSet();
+        // Onboarding approvals are addressed ("onboarding", kind, requestId) by OnboardingInboxSourceProvider.
+        known.Add((ONEVO.Application.Features.CoreHr.Onboarding.Inbox.OnboardingInboxKinds.Source,
+            ONEVO.Application.Features.CoreHr.Onboarding.Inbox.OnboardingInboxKinds.PositionApproval));
+        known.Add((ONEVO.Application.Features.CoreHr.Onboarding.Inbox.OnboardingInboxKinds.Source,
+            ONEVO.Application.Features.CoreHr.Onboarding.Inbox.OnboardingInboxKinds.SeatIncrease));
 
         InboxNotificationNavigation.ByTemplate.Values.Should().OnlyContain(target => known.Contains(target));
         InboxNotificationNavigation.RelatedEntityTypeFor("leave_request_approved").Should().Be("inbox:leave:request");

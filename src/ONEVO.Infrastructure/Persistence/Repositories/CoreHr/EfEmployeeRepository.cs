@@ -179,6 +179,24 @@ public class EfEmployeeRepository : IEmployeeRepository
             joined = joined.Where(row => row.manager != null && row.manager.Id == filter.ReportingManagerId.Value);
         }
 
+        if (filter.DepartmentIds is { Count: > 0 })
+        {
+            var departmentIds = filter.DepartmentIds.ToList();
+            joined = joined.Where(row => row.dept != null && departmentIds.Contains(row.dept.Id));
+        }
+
+        if (filter.PositionIds is { Count: > 0 })
+        {
+            var positionIds = filter.PositionIds.ToList();
+            joined = joined.Where(row => row.position != null && positionIds.Contains(row.position.Id));
+        }
+
+        if (filter.ReportingManagerIds is { Count: > 0 })
+        {
+            var managerIds = filter.ReportingManagerIds.ToList();
+            joined = joined.Where(row => row.manager != null && managerIds.Contains(row.manager.Id));
+        }
+
         if (filter.ActiveOnly)
         {
             joined = joined.Where(row => row.e.EmploymentStatusId == EmploymentStatusIds.Active);
@@ -960,6 +978,19 @@ public class EfEmployeeRepository : IEmployeeRepository
         }
 
         return await query.AnyAsync(ct);
+    }
+
+    public async Task<Guid?> FindIdByEmailInLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default)
+    {
+        var normalized = email.Trim().ToLower();
+        return await _db.Employees.AsNoTracking()
+            .Where(e => e.TenantId == tenantId
+                && e.LegalEntityId == legalEntityId
+                && e.EmploymentStatusId == EmploymentStatusIds.Active
+                && e.Email.ToLower() == normalized)
+            .Select(e => (Guid?)e.Id)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<bool> EmployeeNumberExistsAsync(Guid tenantId, string employeeNumber, Guid? excludeId, CancellationToken ct = default)

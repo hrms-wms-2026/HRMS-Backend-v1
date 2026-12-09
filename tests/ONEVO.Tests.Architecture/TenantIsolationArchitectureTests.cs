@@ -322,10 +322,15 @@ public class TenantIsolationArchitectureTests
                 .Select(match => (m.Name, match.Value)))
             .ToList();
 
-        var use = Assert.Single(uses);
-        Assert.Equal(LookupMigration, use.Name);
-        Assert.Contains(RlsSql.LookupUser, use.Value, StringComparison.Ordinal);
+        // Exactly two pre-tenant login lookups exist: password/forgot-password by email, and Google by
+        // subject + email (DEC-062). Each runs as the lookup user, once.
+        Assert.Equal(
+            new[] { LookupMigration, GoogleLookupMigration },
+            uses.Select(u => u.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Assert.All(uses, u => Assert.Contains(RlsSql.LookupUser, u.Value, StringComparison.Ordinal));
     }
+
+    private const string GoogleLookupMigration = "20261202050512_AddGoogleLoginSubjectLookup.cs";
 
     [Fact]
     public void RlsPredicates_AreOnlyLoosenedForTheLookupUser()
@@ -343,7 +348,9 @@ public class TenantIsolationArchitectureTests
         // The baseline's tables are covered by AddRowLevelSecurity, which loops over the registry.
         var offenders = MigrationUpBodies()
             .Where(m => !m.Name.EndsWith("_InitialSqlServer.cs", StringComparison.Ordinal))
-            .Where(m => Regex.IsMatch(m.Up, @"CreateTable\([\s\S]*?tenant_id\s*=\s*table\.Column"))
+            // The lookbehind keeps a column that merely ends in "tenant_id" (platform_audit_logs.target_tenant_id
+            // names the tenant an admin action touched; the table is platform-wide) from counting as tenant_id.
+            .Where(m => Regex.IsMatch(m.Up, @"CreateTable\([\s\S]*?(?<![A-Za-z0-9_])tenant_id\s*=\s*table\.Column"))
             .Where(m => !m.Up.Contains("RlsSql.CreatePolicy", StringComparison.Ordinal))
             .Select(m => m.Name)
             .ToList();

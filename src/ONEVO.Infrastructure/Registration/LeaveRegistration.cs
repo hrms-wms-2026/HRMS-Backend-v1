@@ -31,6 +31,8 @@ internal static class LeaveRegistration
             ONEVO.Application.Features.Leave.Policy.Services.ILeavePolicyResolver,
             ONEVO.Application.Features.Leave.Policy.Services.LeavePolicyResolver>();
         services.AddScoped<ONEVO.Application.Features.Leave.Policy.Services.LeavePolicyAssignmentService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Policy.Services.LeavePolicyCreationService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Type.Services.LeaveTypeCreationService>();
         services.AddScoped<
             ONEVO.Application.Features.Leave.Entitlement.RepositoryInterfaces.ILeaveEntitlementRepository,
             ONEVO.Infrastructure.Persistence.Repositories.Leave.Entitlement.EfLeaveEntitlementRepository>();
@@ -42,6 +44,7 @@ internal static class LeaveRegistration
         services.AddScoped<
             ONEVO.Application.Features.Leave.Entitlement.Services.ILeaveCreditService,
             ONEVO.Application.Features.Leave.Entitlement.Services.LeaveCreditService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Entitlement.Services.LeaveCreditRefresher>();
 
         services.AddOptions<ONEVO.Application.Features.Leave.Entitlement.Options.LeaveEntitlementYearOptions>()
             .Bind(configuration.GetSection(ONEVO.Application.Features.Leave.Entitlement.Options.LeaveEntitlementYearOptions.SectionName))
@@ -81,6 +84,10 @@ internal static class LeaveRegistration
             ONEVO.Application.Features.Leave.Request.Services.LeaveApproverResolver>();
         services.AddScoped<ONEVO.Application.Features.Leave.Request.Services.ILeaveTeamAbsenceWarningService,
             ONEVO.Application.Features.Leave.Request.Services.LeaveTeamAbsenceWarningService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Blackout.RepositoryInterfaces.ILeaveBlackoutRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.Leave.Blackout.EfLeaveBlackoutRepository>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService,
+            ONEVO.Application.Features.Leave.Blackout.Services.LeaveBlackoutWarningService>();
         services.AddScoped<ONEVO.Application.Features.Leave.Request.Services.LeaveRequestSubmissionEvaluator>();
         services.AddOptions<ONEVO.Application.Features.Leave.Approval.Options.LeaveApprovalOptions>()
             .Bind(configuration.GetSection(ONEVO.Application.Features.Leave.Approval.Options.LeaveApprovalOptions.SectionName))

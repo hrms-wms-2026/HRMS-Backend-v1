@@ -7,7 +7,8 @@ public sealed record WeeklyMeetingInterval(DateTimeOffset Start, DateTimeOffset 
 public sealed record WeeklyAttendanceDay(DateOnly Date, DateTimeOffset? ActualStart, DateTimeOffset? ActualEnd, int WorkedMinutes, int BreakMinutes);
 
 /// <summary>Everything the calculator needs for one employee's week. Lists may cover more than the week; the calculator
-/// clips every interval to each local day. WorkStart/WorkEnd null = the legal entity has no working hours set.</summary>
+/// clips every interval to each local day. WorkStart/WorkEnd null = the legal entity has no working hours set.
+/// BreakMinutes is the legal entity's daily break, taken off the work window to give the day's full hours.</summary>
 public sealed record WeeklyWorkProgressInput(
     DateOnly WeekStart,
     TimeZoneInfo Zone,
@@ -22,7 +23,8 @@ public sealed record WeeklyWorkProgressInput(
     IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> PlannedBlocks,
     IReadOnlyList<WeeklyMeetingInterval> Meetings,
     IReadOnlyList<(DateTimeOffset In, DateTimeOffset? Out)> ClockSessions,
-    IReadOnlyList<WeeklyAttendanceDay> Attendance);
+    IReadOnlyList<WeeklyAttendanceDay> Attendance,
+    int BreakMinutes = 0);
 
 public static class WeeklyProgressStatuses
 {
