@@ -18,7 +18,7 @@ using ONEVO.Application.Features.Leave.Request.Helpers;
 using ONEVO.Application.Features.Leave.Request.Options;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Type.RepositoryInterfaces;
-using ONEVO.Application.Features.OrgStructure.Mappers;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
@@ -67,6 +67,7 @@ public sealed class LeaveRequestSubmissionEvaluator
     private readonly ILeaveRequestConflictProvider _conflicts;
     private readonly ILeaveTeamAbsenceWarningService _teamAbsence;
     private readonly ILeaveBlackoutWarningService _blackouts;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
     private readonly IDateTimeProvider _clock;
     private readonly LeaveRequestOptions _options;
 
@@ -83,6 +84,7 @@ public sealed class LeaveRequestSubmissionEvaluator
         ILeaveRequestConflictProvider conflicts,
         ILeaveTeamAbsenceWarningService teamAbsence,
         ILeaveBlackoutWarningService blackouts,
+        IEmployeeWorkScheduleProvider workSchedules,
         IDateTimeProvider clock,
         IOptions<LeaveRequestOptions> options)
     {
@@ -98,6 +100,7 @@ public sealed class LeaveRequestSubmissionEvaluator
         _conflicts = conflicts;
         _teamAbsence = teamAbsence;
         _blackouts = blackouts;
+        _workSchedules = workSchedules;
         _clock = clock;
         _options = options.Value;
     }
@@ -132,12 +135,7 @@ public sealed class LeaveRequestSubmissionEvaluator
 
         var legalEntities = await _policies.ListActiveLegalEntitiesByIdsAsync(tenantId, [legalEntityId], ct);
         var legalEntity = legalEntities.FirstOrDefault();
-        if (legalEntity?.WorkStartTime is null || legalEntity.WorkEndTime is null)
-            return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.WorkWindowRequired);
-
-        var workDayHours = WorkDayHoursCalculator.Compute(
-            legalEntity.WorkStartTime.Value, legalEntity.WorkEndTime.Value, legalEntity.BreakDurationMinutes ?? 0);
-        if (workDayHours <= 0m)
+        if (legalEntity is null)
             return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.WorkWindowRequired);
 
         var zone = LeaveCancellationOptions.ResolveTimezone(legalEntity.Timezone) ?? TimeZoneInfo.Utc;
@@ -147,6 +145,15 @@ public sealed class LeaveRequestSubmissionEvaluator
 
         var startDate = DateOnly.FromDateTime(startLocal.UtcDateTime);
         var endDate = DateOnly.FromDateTime(endLocal.UtcDateTime);
+
+        // Hours follow the employee's own schedule day by day (legal entity hours when they have none).
+        // The "work window required" rule is checked on the schedule in force on the request's start date.
+        var workSchedules = await _workSchedules.LoadAsync(tenantId, [target.Id], endDate, ct);
+        EffectiveWorkSchedule ScheduleFor(DateOnly date) => workSchedules.For(target.Id, legalEntity, date);
+        var startSchedule = ScheduleFor(startDate);
+        var workDayHours = WorkDayHoursCalculator.TryCompute(startSchedule.Start, startSchedule.End, startSchedule.BreakMinutes);
+        if (workDayHours is not > 0m)
+            return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.WorkWindowRequired);
 
         if (startDate.Year != endDate.Year)
             return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.CrossYear);
@@ -194,26 +201,13 @@ public sealed class LeaveRequestSubmissionEvaluator
             CreatedAt = _clock.UtcNow
         };
 
-        IReadOnlyCollection<int> workingDays;
-        try
-        {
-            workingDays = LegalEntityMapper.ParseStandardWorkingDays(legalEntity.StandardWorkingDays);
-        }
-        catch (Exception)
-        {
-            workingDays = [];
-        }
-
         var holidayRows = await _holidays.ListHolidaysAsync(
             tenantId, [legalEntityId], startDate, endDate, ct);
         var holidays = LeaveCalendarHolidayDates.DistinctDates(holidayRows);
         var calculated = _hourCalculator.Calculate(new LeaveRequestHourCalculationInput(
             startLocal,
             endLocal,
-            legalEntity.WorkStartTime.Value,
-            legalEntity.WorkEndTime.Value,
-            legalEntity.BreakDurationMinutes ?? 0,
-            workingDays,
+            ScheduleFor,
             holidays));
         if (calculated.TotalHours == 0m)
             return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.NoWorkingDays);
