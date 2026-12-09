@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Dashboard.Layout.Commands.AddDashboardWidget;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.RemoveDashboardWidget;
 using ONEVO.Application.Features.Dashboard.Layout.Commands.SaveDashboardLayout;
 using ONEVO.Application.Features.Dashboard.Layout.DTOs;
+using ONEVO.Application.Features.Dashboard.Layout.Queries.GetDashboardManifestByKey;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetWidgetData;
 using ONEVO.Application.Features.Dashboard.Layout.Services;
 using Xunit;
@@ -94,6 +95,46 @@ public sealed class DashboardLayoutControllerTests
     }
 
     [Fact]
+    public async Task Manifest_by_key_returns_200_and_dispatches_key_and_breakpoint()
+    {
+        var (controller, mediator) = Create();
+        var dto = new DashboardManifestDto(
+            DashboardId, "my-work", "My Work", 3, "digest",
+            new GridSpecDto("mobile", 4, 96, 12), [], true, false);
+        mediator.Setup(m => m.Send(
+                It.Is<GetDashboardManifestByKeyQuery>(query =>
+                    query.DashboardKey == "my-work" && query.Breakpoint == "mobile"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<DashboardManifestDto>.Success(dto));
+
+        var result = await controller.ManifestByKey("my-work", "mobile", default);
+
+        Assert.Same(dto, Assert.IsType<OkObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public void Manifest_by_key_route_uses_a_literal_prefix_before_the_key_parameter()
+    {
+        var method = typeof(DashboardLayoutController).GetMethod(nameof(DashboardLayoutController.ManifestByKey))!;
+        var get = (HttpGetAttribute)Attribute.GetCustomAttribute(method, typeof(HttpGetAttribute))!;
+
+        Assert.Equal("by-key/{dashboardKey}/manifest", get.Template);
+    }
+
+    [Fact]
+    public void Manifest_is_served_only_by_key()
+    {
+        var manifestRoutes = typeof(DashboardLayoutController).GetMethods()
+            .SelectMany(method => method.GetCustomAttributes(typeof(HttpGetAttribute), inherit: false))
+            .Cast<HttpGetAttribute>()
+            .Select(attribute => attribute.Template)
+            .Where(template => template is not null && template.EndsWith("/manifest", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(["by-key/{dashboardKey}/manifest"], manifestRoutes);
+    }
+
+    [Fact]
     public async Task Widget_data_returns_200_with_payload()
     {
         var (controller, mediator) = Create();
@@ -105,6 +146,35 @@ public sealed class DashboardLayoutControllerTests
         var result = await controller.WidgetData(instanceId, default);
 
         Assert.Same(dto, Assert.IsType<OkObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task Widget_data_forwards_manifest_version()
+    {
+        var (controller, mediator) = Create();
+        var instanceId = Guid.NewGuid();
+        var dto = new WidgetDataResponseDto(instanceId, "success", DateTimeOffset.UtcNow, null);
+        mediator.Setup(m => m.Send(
+                It.Is<GetWidgetDataQuery>(query =>
+                    query.InstanceId == instanceId && query.ManifestVersion == "digest"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<WidgetDataResponseDto>.Success(dto));
+
+        var result = await controller.WidgetData(instanceId, "digest", default);
+
+        Assert.Same(dto, Assert.IsType<OkObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task Stale_widget_data_manifest_exposes_code()
+    {
+        var (controller, mediator) = Create();
+        mediator.Setup(m => m.Send(It.IsAny<GetWidgetDataQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<WidgetDataResponseDto>.Conflict("MANIFEST_STALE"));
+
+        var problem = Problem(await controller.WidgetData(Guid.NewGuid(), "stale", default), 409);
+
+        Assert.Equal("MANIFEST_STALE", problem.Extensions["code"]);
     }
 
     [Fact]
