@@ -21,8 +21,8 @@ namespace ONEVO.Application.Features.TimeAttendance.Team.Queries;
 /// Employee overtime forecast (spec 2026-11-08 §4b). Population is Team Status's and Work vs task hours' (CoveredTeam:
 /// attendance:read TimeTrackingRead coverage, the actor stripped). Per employee, the open estimated tasks due today or
 /// later (projects of the viewer's legal entity) are run through the monitor's EDF windows at the employee's 4-week task rate
-/// (<see cref="OvertimeForecast.EmployeeWindows"/>, shares from <see cref="ProjectMonitorRules.RemainingShare"/>), on the
-/// legal entity's working calendar. With no such task the employee is on_track with zeros.
+/// (<c>OvertimeForecast.EmployeeWindows</c>,
+/// shares from <see cref="ProjectMonitorRules.RemainingShare"/>), on each employee's work schedule for each date. With no such task the employee is on_track with zeros.
 /// </summary>
 public sealed class GetTeamEmployeeForecastQueryHandler(
     ICurrentUser currentUser,
@@ -41,19 +41,6 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
     private const string NotFoundMessage = "Current employee record was not found.";
 
     private sealed record Row(TeamEmployeeForecastItem Item, ForecastFigures Figures);
-
-    /// <summary>The capacity calendar for one schedule: same rules as WorkCapacityCalculator.FromLegalEntity
-    /// (default daily hours when start/end are missing; no valid working day means Monday to Friday).</summary>
-    private static WorkCalendar CapacityCalendar(EffectiveWorkSchedule schedule)
-    {
-        var days = schedule.WorkingDays
-            .Where(d => d is >= 1 and <= 7)
-            .Select(d => d == 7 ? DayOfWeek.Sunday : (DayOfWeek)d)
-            .ToHashSet();
-        return new WorkCalendar(
-            WorkCapacityCalculator.DailyHours(schedule.Start, schedule.End, schedule.BreakMinutes),
-            days.Count == 0 ? WorkCapacityCalculator.MondayToFriday : days);
-    }
 
     public async Task<Result<TeamEmployeeForecastResponse>> Handle(GetTeamEmployeeForecastQuery query, CancellationToken ct)
     {
@@ -89,8 +76,10 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             memberModules = await tasks.ListMemberModulesAsync(tenantId, legalEntityId, covered, ct);
         }
         var rateSet = await rates.ReadAsync(tenantId, legalEntity, covered, ct);
-        // Each member's capacity follows the schedule they work today (their own version, or the legal entity's hours).
-        var schedules = await workSchedules.LoadAsync(tenantId, covered, today, ct);
+        // Each member's capacity follows the schedule in force on each date up to the deadline (their own version, or the
+        // legal entity's hours), so a change inside the window counts from its date: one read up to the latest due date.
+        var lastDue = openTasks.Select(t => t.DueDate).OfType<DateOnly>().Where(d => d >= today).DefaultIfEmpty(today).Max();
+        var schedules = await workSchedules.LoadAsync(tenantId, covered, lastDue, ct);
         var tasksByEmployee = openTasks.ToLookup(t => t.EmployeeId);
         var membershipsByEmployee = memberModules.ToLookup(m => m.EmployeeId);
 
@@ -102,7 +91,8 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             var window = OvertimeForecast.EmployeeWindows(
                 mine.Where(t => t.DueDate is not null && t.EstimatedHours is > 0)
                     .Select(t => (t.DueDate!.Value, Share(t))),
-                CapacityCalendar(schedules.For(id, legalEntity, today)), today, rate?.Rate, maxTaskRate);
+                (from, to) => WorkCapacityCalculator.Capacity(date => schedules.For(id, legalEntity, date), from, to),
+                today, rate?.Rate, maxTaskRate);
             var figures = window?.Figures
                 ?? new ForecastFigures(0m, 0m, rate?.Rate, 0m, 0m, 0m, ForecastStatuses.OnTrack);
             var status = window?.Status ?? ForecastStatuses.OnTrack;

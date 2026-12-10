@@ -47,7 +47,7 @@ public sealed class PlannerFocusIntegrationTests
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(now ?? Now),
-            Options.Create(new PlannerOptions { Enabled = enabled }));
+            Options.Create(new PlannerOptions { Enabled = enabled }), new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static async Task<Result<PlannerFocusResponse>> FocusAsync(World w, bool enabled = true, DateTimeOffset? now = null)
     {

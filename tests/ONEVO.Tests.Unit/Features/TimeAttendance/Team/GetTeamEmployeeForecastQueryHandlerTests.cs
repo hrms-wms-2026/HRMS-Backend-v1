@@ -100,6 +100,20 @@ public class GetTeamEmployeeForecastQueryHandlerTests
     }
 
     [Fact]
+    public async Task Capacity_uses_the_schedule_in_force_on_each_date_of_the_window()
+    {
+        // Arun moves to 10:00-14:00 from Mon 16 Nov: the Fri 20 window holds 5 x 8h + 5 x 4h = 60h, not today's 80h.
+        _schedules.Add(A, Today.AddDays(7), new TimeOnly(10, 0), new TimeOnly(14, 0), 0, 1, 2, 3, 4, 5);
+        _open = [Task(A, ModuleX, Fri20, 30m)];
+
+        var r = (await Handler().Handle(new GetTeamEmployeeForecastQuery(), default)).Value!;
+
+        Assert.Equal(60m, r.Items.Single(i => i.Name == "Arun").CapacityHours);
+        Assert.Equal(1, _schedules.LoadCalls);
+        Assert.Equal(Fri20, _schedules.LastUpTo);
+    }
+
+    [Fact]
     public async Task WithoutAttendanceRead_IsForbidden()
     {
         _user.Setup(x => x.HasPermission("attendance:read")).Returns(false);

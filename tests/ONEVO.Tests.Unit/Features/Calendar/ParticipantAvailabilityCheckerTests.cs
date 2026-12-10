@@ -9,6 +9,7 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.Calendar;
@@ -33,6 +34,7 @@ public sealed class ParticipantAvailabilityCheckerTests
     private readonly Mock<ICalendarTimezoneResolver> _zones = new();
     private readonly Mock<ILeaveVisibilityScopeProvider> _scope = new();
     private readonly Mock<IPositionAssignmentRepository> _positions = new();
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
 
     private static Employee Person(string first, Guid? userId = null, Guid? departmentId = null) => new()
     {
@@ -61,7 +63,7 @@ public sealed class ParticipantAvailabilityCheckerTests
         _positions.Setup(x => x.GetActivePrimaryByEmployeeIdsAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, PositionAssignment>());
         return new ParticipantAvailabilityChecker(
-            _leave.Object, _holidays.Object, _entities.Object, _zones.Object, _scope.Object, _positions.Object);
+            _leave.Object, _holidays.Object, _entities.Object, _zones.Object, _scope.Object, _positions.Object, _schedules);
     }
 
     private static EmployeeVisibilityScope DepartmentScope() =>
@@ -81,6 +83,23 @@ public sealed class ParticipantAvailabilityCheckerTests
         _holidays.Verify(x => x.ListHolidaysAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(),
             It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);
         _entities.Verify(x => x.GetByIdForTenantAsync(TenantId, Entity.Id, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Working_hours_warning_uses_each_participants_own_schedule()
+    {
+        // Tue 10:00-11:00 is inside the legal entity's 09:00-17:00, but Ada works 10:30-14:00 from 1 Nov.
+        var ada = Person("Ada");
+        var bob = Person("Bob");
+        _schedules.Add(ada.Id, new DateOnly(2026, 11, 1), new TimeOnly(10, 30), new TimeOnly(14, 0), 0, 1, 2, 3, 4, 5);
+        var sut = BuildSut(DepartmentScope());
+
+        var rows = await sut.CheckAsync(TenantId, null, [ada, bob], Start, End, false, "Asia/Colombo", CancellationToken.None);
+
+        var row = Assert.Single(rows);
+        Assert.Equal((ada.Id, CalendarConflictKinds.OutsideHours), (row.EmployeeId, row.Kind));
+        Assert.Contains("10:30", row.ConflictingEventTitle);
+        Assert.Equal(1, _schedules.LoadCalls);
     }
 
     [Fact]

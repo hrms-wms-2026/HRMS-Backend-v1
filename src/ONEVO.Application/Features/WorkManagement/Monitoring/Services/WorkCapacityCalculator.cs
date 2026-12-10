@@ -1,11 +1,12 @@
 using System.Text.Json;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 
 namespace ONEVO.Application.Features.WorkManagement.Monitoring.Services;
 
-/// <summary>A project's working time: productive hours per working day and which weekdays are
-/// working days. Comes from the project's owning Legal Entity (work start/end time, break, standard
-/// working days); holidays are not considered.</summary>
+/// <summary>One work schedule's working time: productive hours per working day and which weekdays are working days. For a
+/// project it comes from the owning Legal Entity's hours; for a person, from the schedule they work (see
+/// <see cref="WorkCapacityCalculator.FromSchedule"/>). Holidays are not considered.</summary>
 public sealed record WorkCalendar(decimal DailyHours, IReadOnlySet<DayOfWeek> WorkingDays)
 {
     public static WorkCalendar Default { get; } = new(WorkCapacityCalculator.DefaultDailyHours, WorkCapacityCalculator.MondayToFriday);
@@ -32,7 +33,13 @@ public sealed record WorkCalendar(decimal DailyHours, IReadOnlySet<DayOfWeek> Wo
     }
 }
 
-/// <summary>Pure working-time arithmetic behind the project monitor.</summary>
+/// <summary>
+/// Pure working-time arithmetic behind the project monitor and the overtime forecasts. A person's capacity over a window
+/// follows the schedule in force on each date (<see cref="Capacity(Func{DateOnly, EffectiveWorkSchedule}, DateOnly, DateOnly)"/>),
+/// so a schedule change inside the window counts from its date. The project monitor itself (CheckModuleCapacity,
+/// ProjectMonitorSnapshotLoader, WorkCalendarResolver) still sizes modules on the owning Legal Entity's calendar
+/// (<see cref="FromLegalEntity"/>).
+/// </summary>
 public static class WorkCapacityCalculator
 {
     /// <summary>Used when the Legal Entity has no (valid) work window configured.</summary>
@@ -88,9 +95,35 @@ public static class WorkCapacityCalculator
         }
     }
 
+    /// <summary>The Legal Entity's own hours (no entity = <see cref="WorkCalendar.Default"/>).</summary>
     public static WorkCalendar FromLegalEntity(LegalEntity? entity) => entity is null
         ? WorkCalendar.Default
-        : new WorkCalendar(
-            DailyHours(entity.WorkStartTime, entity.WorkEndTime, entity.BreakDurationMinutes),
-            ParseWorkingDays(entity.StandardWorkingDays));
+        : FromSchedule(EffectiveWorkSchedule.FromLegalEntity(entity));
+
+    /// <summary>The calendar of one work schedule: default daily hours when start/end are missing or leave no time; working
+    /// days outside 1..7 are ignored and none left means Monday to Friday.</summary>
+    public static WorkCalendar FromSchedule(EffectiveWorkSchedule schedule)
+    {
+        var days = schedule.WorkingDays
+            .Where(d => d is >= 1 and <= 7)
+            .Select(d => d == 7 ? DayOfWeek.Sunday : (DayOfWeek)d)
+            .ToHashSet();
+        return new WorkCalendar(
+            DailyHours(schedule.Start, schedule.End, schedule.BreakMinutes),
+            days.Count == 0 ? MondayToFriday : days);
+    }
+
+    /// <summary>One person's hours from..to (inclusive): each date counts the daily hours of the schedule in force that
+    /// date when it is one of that schedule's working days. 0 when to is before from.</summary>
+    public static decimal Capacity(Func<DateOnly, EffectiveWorkSchedule> scheduleFor, DateOnly from, DateOnly to)
+    {
+        var total = 0m;
+        for (var day = from; day <= to; day = day.AddDays(1))
+        {
+            var calendar = FromSchedule(scheduleFor(day));
+            if (calendar.WorkingDays.Contains(day.DayOfWeek))
+                total += calendar.DailyHours;
+        }
+        return total;
+    }
 }

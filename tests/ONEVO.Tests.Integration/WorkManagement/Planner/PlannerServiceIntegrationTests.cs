@@ -55,7 +55,8 @@ public sealed class PlannerServiceIntegrationTests
         return new PlannerService(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             employees, new UnitOfWork(db),
-            new MeetingTestClock(now ?? Now), Options.Create(new PlannerOptions { Enabled = enabled }));
+            new MeetingTestClock(now ?? Now), Options.Create(new PlannerOptions { Enabled = enabled }),
+            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
     }
 
     private static async Task<Result<PlannerDayResponse>> PlanAsync(World w, Guid taskId, DateTimeOffset start, DateTimeOffset end)
