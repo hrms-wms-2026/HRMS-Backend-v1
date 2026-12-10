@@ -117,7 +117,7 @@ public sealed class GetModuleForecastQueryHandler(
         var schedules = await workSchedules.LoadAsync(tenantId, everyone, lastEnd, ct);
         decimal Capacity(IReadOnlySet<Guid> people, DateOnly from, DateOnly to) => people.Count == 0
             ? calendar.Capacity(1, from, to)
-            : people.Sum(id => WorkCapacityCalculator.Capacity(date => schedules.For(id, legalEntity, date), from, to));
+            : people.Sum(id => WorkCapacityCalculator.Capacity(schedules, id, legalEntity, from, to));
         var listedIds = candidates.Select(c => c.Module.Id).ToHashSet();
         var rows = candidates.Select(c =>
         {

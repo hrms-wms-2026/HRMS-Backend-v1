@@ -332,9 +332,10 @@ public class EfEmployeeRepository : IEmployeeRepository
                         && employeeLeaves.Any(request => DateOnly.FromDateTime(request.StartAt.UtcDateTime) <= resolution.WorkDate
                             && DateOnly.FromDateTime(request.EndAt.UtcDateTime) >= resolution.WorkDate);
                     breaksByEmployee.TryGetValue(row.e.Id, out var employeeBreaks);
+                    // No resolution means no legal entity, so there is no allowance (and no summary).
                     var breakAllowanceMinutes = resolution is not null
                         ? workSchedules.For(row.e.Id, row.legalEntity, resolution.WorkDate).BreakMinutes
-                        : row.legalEntity?.BreakDurationMinutes;
+                        : null;
                     var breakUsedMinutes = resolution is not null && employeeBreaks is not null
                         ? AttendanceTodayStateService.CalculateBreakUsage(
                             employeeBreaks,

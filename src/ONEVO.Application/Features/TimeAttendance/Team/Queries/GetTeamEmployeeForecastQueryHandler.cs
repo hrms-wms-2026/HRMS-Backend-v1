@@ -91,7 +91,7 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             var window = OvertimeForecast.EmployeeWindows(
                 mine.Where(t => t.DueDate is not null && t.EstimatedHours is > 0)
                     .Select(t => (t.DueDate!.Value, Share(t))),
-                (from, to) => WorkCapacityCalculator.Capacity(date => schedules.For(id, legalEntity, date), from, to),
+                (from, to) => WorkCapacityCalculator.Capacity(schedules, id, legalEntity, from, to),
                 today, rate?.Rate, maxTaskRate);
             var figures = window?.Figures
                 ?? new ForecastFigures(0m, 0m, rate?.Rate, 0m, 0m, 0m, ForecastStatuses.OnTrack);

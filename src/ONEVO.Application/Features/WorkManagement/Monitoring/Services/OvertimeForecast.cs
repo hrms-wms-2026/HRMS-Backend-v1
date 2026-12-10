@@ -101,7 +101,7 @@ public static class OvertimeForecast
         => EmployeeWindows(items, (from, to) => calendar.Capacity(1, from, to), today, rate, maxTaskRate);
 
     /// <summary>Same EDF, with the employee's capacity from..to (inclusive) given by <paramref name="capacity"/>, e.g. their
-    /// schedule for each date (<see cref="WorkCapacityCalculator.Capacity(Func{DateOnly, ONEVO.Application.Features.TimeAttendance.Schedules.EffectiveWorkSchedule}, DateOnly, DateOnly)"/>).</summary>
+    /// schedule for each date (<see cref="WorkCapacityCalculator.Capacity(ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleLookup, Guid, ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity?, DateOnly, DateOnly)"/>).</summary>
     public static EmployeeWindowForecast? EmployeeWindows(
         IEnumerable<(DateOnly Due, decimal Remaining)> items, Func<DateOnly, DateOnly, decimal> capacity, DateOnly today, decimal? rate,
         decimal maxTaskRate = TaskRateLimit.Default)

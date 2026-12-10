@@ -35,7 +35,7 @@ public sealed record WorkCalendar(decimal DailyHours, IReadOnlySet<DayOfWeek> Wo
 
 /// <summary>
 /// Pure working-time arithmetic behind the project monitor and the overtime forecasts. A person's capacity over a window
-/// follows the schedule in force on each date (<see cref="Capacity(Func{DateOnly, EffectiveWorkSchedule}, DateOnly, DateOnly)"/>),
+/// follows the schedule in force on each date (<see cref="Capacity(EmployeeWorkScheduleLookup, Guid, LegalEntity?, DateOnly, DateOnly)"/>),
 /// so a schedule change inside the window counts from its date. The project monitor itself (CheckModuleCapacity,
 /// ProjectMonitorSnapshotLoader, WorkCalendarResolver) still sizes modules on the owning Legal Entity's calendar
 /// (<see cref="FromLegalEntity"/>).
@@ -69,8 +69,10 @@ public static class WorkCapacityCalculator
         var total = to.DayNumber - from.DayNumber + 1;
         var fullWeeks = total / 7;
         var count = fullWeeks * workingDays.Count;
-        for (var day = from.AddDays(fullWeeks * 7); day <= to; day = day.AddDays(1))
-            if (workingDays.Contains(day.DayOfWeek))
+        // The leftover days are the last (total % 7) days up to to; walk their weekdays back from to, so no date past
+        // DateOnly.MaxValue is ever built.
+        for (var back = 0; back < total % 7; back++)
+            if (workingDays.Contains((DayOfWeek)(((int)to.DayOfWeek - back + 7) % 7)))
                 count++;
         return count;
     }
@@ -114,16 +116,24 @@ public static class WorkCapacityCalculator
     }
 
     /// <summary>One person's hours from..to (inclusive): each date counts the daily hours of the schedule in force that
-    /// date when it is one of that schedule's working days. 0 when to is before from.</summary>
-    public static decimal Capacity(Func<DateOnly, EffectiveWorkSchedule> scheduleFor, DateOnly from, DateOnly to)
+    /// date (their own version, or <paramref name="legalEntity"/>'s hours) when it is one of that schedule's working days.
+    /// The range is split at the employee's schedule change dates and each piece uses the weekly arithmetic, so the cost
+    /// depends on the number of versions, not on the length of the range. 0 when to is before from.</summary>
+    public static decimal Capacity(EmployeeWorkScheduleLookup schedules, Guid employeeId, LegalEntity? legalEntity,
+        DateOnly from, DateOnly to)
     {
+        if (to < from)
+            return 0m;
+        decimal Piece(DateOnly start, DateOnly end) => FromSchedule(schedules.For(employeeId, legalEntity, start)).Capacity(1, start, end);
+
         var total = 0m;
-        for (var day = from; day <= to; day = day.AddDays(1))
+        var start = from;
+        foreach (var change in schedules.ChangeDates(employeeId, from, to))
         {
-            var calendar = FromSchedule(scheduleFor(day));
-            if (calendar.WorkingDays.Contains(day.DayOfWeek))
-                total += calendar.DailyHours;
+            // change > start, so the day before it is still a valid date.
+            total += Piece(start, change.AddDays(-1));
+            start = change;
         }
-        return total;
+        return total + Piece(start, to);
     }
 }
