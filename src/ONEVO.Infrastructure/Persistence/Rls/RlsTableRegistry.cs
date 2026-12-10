@@ -28,6 +28,8 @@ public static class RlsTableRegistry
             ["inbox_item_assignees"] = RlsPredicate.Tenant,
             // AddLeaveBlackoutPeriods (MTG-12)
             ["leave_blackout_periods"] = RlsPredicate.Tenant,
+            // 20261209074241_AddEmployeeWorkSchedules
+            ["employee_work_schedules"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>
@@ -98,7 +100,6 @@ public static class RlsTableRegistry
             ["employee_emergency_contacts"] = RlsPredicate.Tenant,
             ["employee_hierarchy_closure"] = RlsPredicate.Tenant,
             ["employee_monitoring_overrides"] = RlsPredicate.Tenant,
-            ["employee_work_schedules"] = RlsPredicate.Tenant,
             ["employee_work_locations"] = RlsPredicate.Tenant,
             ["employee_work_sessions"] = RlsPredicate.Tenant,
             ["employees"] = RlsPredicate.Tenant,
