@@ -32,15 +32,20 @@ public sealed class EmployeeWorkScheduleAccess(
 
         var tenantId = currentUser.TenantId;
         var scope = await scopeResolver.ResolveAsync(tenantId, currentUser.UserId, ct);
+        var target = await employees.GetByIdAsync(tenantId, employeeId, ct);
 
-        if (!scope.CanViewAllTenantEmployees)
+        // Company-wide coverage of the employee's legal entity (the resolver lists it per legal entity and
+        // leaves CanViewAllTenantEmployees false) lets an owner / HR admin edit their own hours too.
+        var companyWide = scope.CanViewAllTenantEmployees
+            || (target?.LegalEntityId is Guid legalEntityId && scope.CompanyWideLegalEntityIds.Contains(legalEntityId));
+
+        if (!companyWide)
         {
             // Checked before visibility: you are always visible to yourself.
             // A user can hold more than one employee row, so also compare the target's user.
             var self = await employees.GetByUserIdAsync(tenantId, currentUser.UserId, ct);
             if (self?.Id == employeeId || scope.OwnEmployeeId == employeeId)
                 return false;
-            var target = await employees.GetByIdAsync(tenantId, employeeId, ct);
             if (target is not null && target.UserId != Guid.Empty && target.UserId == currentUser.UserId)
                 return false;
         }

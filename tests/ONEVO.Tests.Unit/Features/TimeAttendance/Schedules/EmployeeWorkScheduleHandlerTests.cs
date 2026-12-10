@@ -81,9 +81,12 @@ public class EmployeeWorkScheduleHandlerTests
         _scopes.Setup(s => s.ResolveAsync(_tenantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new EmployeeVisibilityScope(false, _callerEmployeeId, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
 
-    private void UseCompanyCoverage() =>
+    // The shape the real resolver returns for an owner / HR admin: the flag stays false and company-wide
+    // coverage is listed per legal entity.
+    private void UseCompanyCoverage(Guid? legalEntityId = null) =>
         _scopes.Setup(s => s.ResolveAsync(_tenantId, _userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new EmployeeVisibilityScope(true, _callerEmployeeId, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            .ReturnsAsync(new EmployeeVisibilityScope(false, _callerEmployeeId, new HashSet<Guid>(), new HashSet<Guid>(),
+                new HashSet<Guid> { legalEntityId ?? _legalEntity.Id }));
 
     private void MakeVisible(Guid employeeId) =>
         _visible.Setup(v => v.GetVisibleByIdAsync(_tenantId, It.IsAny<EmployeeVisibilityScope>(), employeeId, It.IsAny<CancellationToken>()))
@@ -301,6 +304,19 @@ public class EmployeeWorkScheduleHandlerTests
 
         result.IsSuccess.Should().BeTrue(result.Error);
         _repo.Verify(r => r.Add(It.IsAny<EmployeeWorkSchedule>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Add_SelfWithCompanyCoverageOfAnotherLegalEntity_Returns403()
+    {
+        UseCompanyCoverage(Guid.NewGuid());
+        var self = new Employee { Id = _callerEmployeeId, TenantId = _tenantId, UserId = _userId, LegalEntityId = _legalEntity.Id };
+        _employees.Setup(e => e.GetByIdAsync(_tenantId, self.Id, It.IsAny<CancellationToken>())).ReturnsAsync(self);
+        MakeVisible(self.Id);
+
+        var result = await AddHandler().Handle(AddCommand(self.Id, Today), CancellationToken.None);
+
+        result.StatusCode.Should().Be(403);
     }
 
     [Fact]
