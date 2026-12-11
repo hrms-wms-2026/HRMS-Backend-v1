@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.EmployeeDirectory;
 using ONEVO.Application.Features.Reports.JoinersLeavers;
 using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
@@ -149,6 +150,46 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportDailyRegisterReportQuery(
             from, to, departmentId, search, format, columns, statuses, includeDaysOff), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Employee directory: one row per employee the caller can see in the Employees list, as of today. No permission
+    /// attribute, like the Employees list: rows follow the caller's relationship visibility (decided in the handler).
+    /// Repeat employmentTypes=... (full_time, part_time, contract, intern) to narrow it.
+    /// </summary>
+    [HttpGet("employee-directory")]
+    public async Task<IActionResult> EmployeeDirectory(
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? employmentTypes = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetEmployeeDirectoryReportQuery(departmentId, search, employmentTypes), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full employee directory as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to choose the
+    /// columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("employee-directory/export")]
+    public async Task<IActionResult> ExportEmployeeDirectory(
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? employmentTypes = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportEmployeeDirectoryReportQuery(
+            departmentId, search, format, columns, employmentTypes), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
