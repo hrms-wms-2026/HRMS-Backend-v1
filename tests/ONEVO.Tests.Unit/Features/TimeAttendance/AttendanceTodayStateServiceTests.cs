@@ -128,7 +128,7 @@ public sealed class AttendanceTodayStateServiceTests
         var today = result.Value!;
         Assert.Equal("10:00", today.ScheduledStartTime);
         Assert.Equal("14:00", today.ScheduledEndTime);
-        Assert.Equal(240, today.RequiredWorkMinutes);
+        Assert.Equal(210, today.RequiredWorkMinutes); // 4h shift less the 30-minute break
         Assert.Equal(30, today.BreakAllowanceMinutes);
         Assert.True(today.IsWorkingDay);
         Assert.Equal(new[] { 1, 3, 5 }, today.WorkingDays);
@@ -148,7 +148,7 @@ public sealed class AttendanceTodayStateServiceTests
         var today = result.Value!;
         Assert.Equal("09:00", today.ScheduledStartTime);
         Assert.Equal("17:30", today.ScheduledEndTime);
-        Assert.Equal(510, today.RequiredWorkMinutes);
+        Assert.Equal(450, today.RequiredWorkMinutes); // 8h30m shift less the 60-minute break
         Assert.Equal(60, today.BreakAllowanceMinutes);
         Assert.True(today.IsWorkingDay);
         Assert.Equal(new[] { 1, 2, 3, 4, 5 }, today.WorkingDays);

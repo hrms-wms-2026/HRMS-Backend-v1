@@ -70,4 +70,48 @@ public sealed class AttendanceScheduleResolverTests
     public void IsScheduleConfigured_EmployeeOvernight_IsFalse() =>
         AttendanceScheduleResolver.IsScheduleConfigured(
             Entity("Asia/Colombo", new(9, 0), new(17, 0)), Employee(new(22, 0), new(6, 0), 1)).Should().BeFalse();
+
+    [Theory]
+    [InlineData(60, 450)]   // 09:30-18:00 with a 60-minute break: 7h30m to work
+    [InlineData(null, 510)] // no break configured: the whole shift
+    [InlineData(0, 510)]
+    [InlineData(-15, 510)]  // a negative break never adds time
+    [InlineData(900, 0)]    // a break longer than the shift never goes below zero
+    public void RequiredWorkMinutes_IsTheShiftLessTheBreak(int? breakMinutes, int expected) =>
+        AttendanceScheduleResolver.RequiredWorkMinutes(new(9, 30), new(18, 0), breakMinutes).Should().Be(expected);
+
+    [Fact]
+    public void Resolve_RequiredWorkMinutesExcludesTheBreak()
+    {
+        var entity = Entity("UTC", new(9, 30), new(18, 0));
+        entity.BreakDurationMinutes = 60;
+
+        var schedule = AttendanceScheduleResolver.Resolve(entity, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)).Schedule;
+
+        schedule.RequiredWorkMinutes.Should().Be(450);
+    }
+
+    [Fact]
+    public void ResolveForDate_RequiredWorkMinutesExcludesTheBreak()
+    {
+        var entity = Entity("UTC", new(9, 30), new(18, 0));
+        entity.BreakDurationMinutes = 60;
+
+        var schedule = AttendanceScheduleResolver.ResolveForDate(
+            entity, new DateOnly(2026, 12, 9), new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)).Schedule;
+
+        schedule.RequiredWorkMinutes.Should().Be(450);
+    }
+
+    [Fact]
+    public void Resolve_RequiredWorkMinutesExcludesTheEmployeesOwnBreak()
+    {
+        var le = Entity("UTC", new(9, 0), new(17, 0));
+        le.BreakDurationMinutes = 60;
+        var own = new EffectiveWorkSchedule(new(10, 0), new(14, 0), 30, new HashSet<int> { 3 }, EffectiveWorkSchedule.SourceEmployee);
+
+        var schedule = AttendanceScheduleResolver.Resolve(le, _ => own, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)).Schedule;
+
+        schedule.RequiredWorkMinutes.Should().Be(210);
+    }
 }

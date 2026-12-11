@@ -67,7 +67,15 @@ public static class AttendanceScheduleResolver
             effective.WorkingDays.Contains(ToIsoDay(workDate.DayOfWeek)),
             start,
             end,
-            (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes);
+            RequiredWorkMinutes(start, end, effective.BreakMinutes));
+    }
+
+    /// <summary>The time to work in a day: the shift from start to end less the break allowance, because breaks
+    /// are not counted as worked time. The break is clamped to the shift, so it is never negative.</summary>
+    public static int RequiredWorkMinutes(TimeOnly start, TimeOnly end, int? breakDurationMinutes)
+    {
+        var shiftMinutes = (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes;
+        return shiftMinutes - Math.Clamp(breakDurationMinutes ?? 0, 0, Math.Max(0, shiftMinutes));
     }
 
     public static bool ShouldHaveClockedIn(
