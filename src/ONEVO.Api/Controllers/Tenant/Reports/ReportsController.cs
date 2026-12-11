@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Reports.JoinersLeavers;
 using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.Productivity;
+using ONEVO.Application.Features.Reports.ProjectHours;
 using ONEVO.Application.Features.Reports.Timesheet;
 using ONEVO.Application.Features.TimeAttendance.Reports;
 
@@ -373,6 +374,53 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
         CancellationToken ct = default)
     {
         var result = await mediator.Send(new ExportProductivitySummaryQuery(from, to, departmentId, search, format, columns), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Project hours: every task the caller's visible people clocked time on in an inclusive range of up to 92 days,
+    /// with its estimate, time logged in the range and total time logged. Repeat budget=... (over, within, none) to
+    /// narrow it; projectId narrows the tasks and departmentId whose time counts.
+    /// </summary>
+    [HttpGet("project-hours")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ProjectHours(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? budget = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new GetProjectHoursReportQuery(from, to, departmentId, projectId, search, budget), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// Project hours as a file: format xlsx (default) or csv; columns are repeated columns= (row property names); none
+    /// means all, and taskId + task are always included.
+    /// </summary>
+    [HttpGet("project-hours/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportProjectHours(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? budget = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportProjectHoursReportQuery(
+            from, to, departmentId, projectId, search, format, columns, budget), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
