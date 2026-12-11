@@ -23,6 +23,25 @@ public class EfActivityDailySummaryRepository : IActivityDailySummaryRepository
                 ct);
     }
 
+    public async Task<IReadOnlyList<ActivityDailySummary>> ListForEmployeesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct)
+    {
+        if (employeeIds.Count == 0 || from > to)
+            return Array.Empty<ActivityDailySummary>();
+
+        return await _db.ActivityDailySummaries
+            .AsNoTracking()
+            .Where(s => s.TenantId == tenantId
+                        && employeeIds.Contains(s.EmployeeId)
+                        && s.Date >= from
+                        && s.Date <= to)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<ActivityDailySummary>> GetRangeAsync(
         Guid tenantId,
         Guid employeeId,

@@ -17,5 +17,13 @@ public interface IActivityDailySummaryRepository
         DateOnly to,
         CancellationToken ct);
 
+    /// <summary>Every stored daily summary of the given employees between from and to (inclusive), for reports.</summary>
+    Task<IReadOnlyList<ActivityDailySummary>> ListForEmployeesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct);
+
     Task UpsertAsync(ActivityDailySummary summary, CancellationToken ct);
 }
