@@ -22,7 +22,8 @@ public sealed class ExpectedWorkAreaResolver(
         DateOnly date,
         CancellationToken ct = default)
     {
-        var schedule = AttendanceScheduleResolver.ResolveForDate(legalEntity, date, dateTime.UtcNow);
+        // Only the timezone is needed here, not anyone's working hours.
+        var schedule = AttendanceScheduleResolver.LocalClock(legalEntity, dateTime.UtcNow);
 
         WorkAreaChangeRequest? approved;
         try

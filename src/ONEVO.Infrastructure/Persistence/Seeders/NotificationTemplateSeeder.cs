@@ -432,6 +432,12 @@ public class NotificationTemplateSeeder : IHostedService
                 Id = Guid.NewGuid(), Code = "calendar_event_meeting_cancel_failed",
                 InAppTitleTemplate = "Meeting not cancelled",
                 InAppBodyTemplate = "We couldn't cancel the {{provider}} meeting for \"{{eventTitle}}\". Please delete it in {{provider}}."
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "employee_work_schedule_changed",
+                InAppTitleTemplate = "Your work schedule is changing",
+                InAppBodyTemplate = "From {{effectiveFrom}}: {{schedule}}"
             }
 
         };
