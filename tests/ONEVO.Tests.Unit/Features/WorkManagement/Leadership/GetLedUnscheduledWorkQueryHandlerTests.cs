@@ -13,6 +13,7 @@ using ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Tests.Unit.Fakes;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.WorkManagement.Leadership;
@@ -27,6 +28,7 @@ public sealed class GetLedUnscheduledWorkQueryHandlerTests
     private readonly Mock<ILegalEntityRepository> _legalEntities = new();
     private readonly Mock<ICalendarEventRepository> _calendar = new();
     private readonly Mock<ILeaveRequestReadRepository> _leave = new();
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
     // Wednesday 2026-10-21 18:00 UTC.
     private readonly FakeDateTimeProvider _clock = new() { UtcNow = new DateTimeOffset(2026, 10, 21, 18, 0, 0, TimeSpan.Zero) };
     private readonly Guid _tenantId = Guid.NewGuid();
@@ -92,7 +94,7 @@ public sealed class GetLedUnscheduledWorkQueryHandlerTests
 
     private GetLedUnscheduledWorkQueryHandler Handler(bool plannerEnabled = true) => new(_user.Object, _clock, _employees.Object,
         _leadership.Object, _teamTime.Object, _legalEntities.Object, _calendar.Object, _leave.Object,
-        Options.Create(new PlannerOptions { Enabled = plannerEnabled }));
+        Options.Create(new PlannerOptions { Enabled = plannerEnabled }), _schedules);
 
     [Fact]
     public async Task All_kinds_newest_first_with_totals_per_kind()

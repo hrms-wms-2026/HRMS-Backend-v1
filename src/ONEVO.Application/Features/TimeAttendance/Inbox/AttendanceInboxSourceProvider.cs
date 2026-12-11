@@ -623,7 +623,7 @@ public sealed class AttendanceInboxSourceProvider : IInboxSourceProvider, IInbox
     public async Task<(DateTimeOffset From, DateTimeOffset To)> DayWindowAsync(Guid tenantId, Guid legalEntityId, DateOnly date, CancellationToken ct)
     {
         var legalEntity = await _legalEntities.GetByIdForTenantAsync(tenantId, legalEntityId, ct);
-        var zone = legalEntity is null ? TimeZoneInfo.Utc : AttendanceScheduleResolver.ResolveForDate(legalEntity, date, _clock.UtcNow).TimeZone;
+        var zone = legalEntity is null ? TimeZoneInfo.Utc : AttendanceScheduleResolver.LocalClock(legalEntity, _clock.UtcNow).TimeZone;
         var localMidnight = date.ToDateTime(TimeOnly.MinValue);
         var from = new DateTimeOffset(localMidnight, zone.GetUtcOffset(localMidnight));
         return (from, from.AddDays(1));

@@ -1,4 +1,5 @@
 using ONEVO.Application.Features.Leave.Calendar.Services;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.WorkManagement.Planner.Services;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
@@ -6,9 +7,16 @@ using ONEVO.Domain.Features.OrgStructure.Entities;
 namespace ONEVO.Application.Features.Calendar.Queries.CheckCalendarConflicts;
 
 /// <summary>One person the availability rules look at. <paramref name="Zone"/> is that person's own effective
-/// timezone; <paramref name="LeaveVisible"/> says whether the caller may see this person's leave.</summary>
+/// timezone; <paramref name="LeaveVisible"/> says whether the caller may see this person's leave.
+/// <paramref name="ScheduleFor"/> gives their work schedule on a date (their own version or the legal entity's hours);
+/// null means the legal entity's hours on every date.</summary>
 public sealed record AvailabilityParticipant(
-    Guid EmployeeId, string EmployeeName, TimeZoneInfo Zone, LegalEntity? LegalEntity, bool LeaveVisible);
+    Guid EmployeeId, string EmployeeName, TimeZoneInfo Zone, LegalEntity? LegalEntity, bool LeaveVisible,
+    Func<DateOnly, EffectiveWorkSchedule>? ScheduleFor = null)
+{
+    public EffectiveWorkSchedule ScheduleOn(DateOnly date) =>
+        ScheduleFor?.Invoke(date) ?? EffectiveWorkSchedule.FromLegalEntity(LegalEntity);
+}
 
 /// <summary>
 /// The leave, holiday and working-hours warnings for one person and one meeting time (meeting availability
@@ -54,7 +62,7 @@ public static class ParticipantAvailabilityRules
         {
             foreach (var date in dates)
             {
-                var window = PlannerWorkWindows.For(p.LegalEntity, date);
+                var window = PlannerWorkWindows.For(p.LegalEntity, p.ScheduleOn(date), date);
                 if (window is null)
                     continue;
                 var segStart = Max(start, DayStart(date, p.Zone));

@@ -12,6 +12,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -491,7 +492,8 @@ public sealed class BreakCommandHandlerTests
             new ClockInPolicy { Id = Guid.NewGuid() },
             "configured",
             new AllowedClockInMethods(true, false, false, false, false, null),
-            LocalDayWindow);
+            LocalDayWindow,
+            new EffectiveWorkSchedule(new(9, 0), new(17, 30), allowance, new HashSet<int> { 1, 2, 3, 4, 5 }, EffectiveWorkSchedule.SourceLegalEntity));
 
         var todayState = new Mock<IAttendanceTodayStateService>();
         todayState

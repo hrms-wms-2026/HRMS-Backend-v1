@@ -56,6 +56,10 @@ using ONEVO.Application.Features.WorkManagement.EmployeeOverview.Queries.WorkAct
 using ONEVO.Application.Features.WorkManagement.EmployeeOverview.Queries.WorkActivity.GetEmployeeNeedsAttention;
 using ONEVO.Application.Features.WorkManagement.EmployeeOverview.Queries.WorkActivity.GetEmployeeRecentTasks;
 using ONEVO.Application.Features.WorkManagement.EmployeeWorkGraph.Queries.GetEmployeeWorkGraph;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.AddEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.DeleteEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.UpdateEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Queries.GetEmployeeWorkSchedule;
 
 namespace ONEVO.Api.Controllers.Tenant.CoreHr;
 
@@ -449,6 +453,61 @@ public class EmployeesController : ControllerBase
     {
         var result = await _mediator.Send(
             new UpdateEmployeeJobDetailsCommand(id, request.EmployeeNumber, request.EmploymentTypeCode, request.WorkModeId), ct);
+
+        return result.IsSuccess
+            ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>The employee's work schedule: what applies today (their own change or the legal entity
+    /// hours), every change, the company default and whether the caller may edit. No permission code -
+    /// the handler checks visibility, like GET {id}.</summary>
+    [HttpGet("{id:guid}/work-schedule")]
+    public async Task<IActionResult> GetWorkSchedule(Guid id, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new GetEmployeeWorkScheduleQuery(id), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Adds a work schedule change from a date (today or later). The handler also requires the
+    /// employee to be inside the caller's coverage; your own schedule needs company-wide coverage.</summary>
+    [HttpPost("{id:guid}/work-schedule")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> AddWorkSchedule(
+        Guid id, [FromBody] EmployeeWorkScheduleRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new AddEmployeeWorkScheduleCommand(
+            id, request.EffectiveFrom, request.UsesCompanyDefault, request.Start, request.End,
+            request.BreakMinutes, request.WorkingDays ?? []), ct);
+
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetWorkSchedule), new { id }, new { id = result.Value })
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Edits a work schedule change that has not started yet.</summary>
+    [HttpPut("{id:guid}/work-schedule/{versionId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdateWorkSchedule(
+        Guid id, Guid versionId, [FromBody] EmployeeWorkScheduleRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new UpdateEmployeeWorkScheduleCommand(
+            id, versionId, request.EffectiveFrom, request.UsesCompanyDefault, request.Start, request.End,
+            request.BreakMinutes, request.WorkingDays ?? []), ct);
+
+        return result.IsSuccess
+            ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Deletes a work schedule change that has not started yet.</summary>
+    [HttpDelete("{id:guid}/work-schedule/{versionId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> DeleteWorkSchedule(Guid id, Guid versionId, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new DeleteEmployeeWorkScheduleCommand(id, versionId), ct);
 
         return result.IsSuccess
             ? NoContent()

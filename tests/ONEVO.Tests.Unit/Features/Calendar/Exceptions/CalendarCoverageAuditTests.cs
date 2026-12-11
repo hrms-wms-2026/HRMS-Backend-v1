@@ -71,7 +71,7 @@ public sealed class CalendarCoverageAuditTests
             Mock.Of<ICalendarEventMeetingAttendanceRepository>(), Mock.Of<ICalendarRecurrenceExpander>(), Mock.Of<ILeaveRequestReadRepository>(),
             Mock.Of<ILegalEntityRepository>(), employees.Object, Mock.Of<IExternalCalendarConnectionRepository>(),
             Mock.Of<IMeetingComplianceReadRepository>(), Mock.Of<IEmployeeAuthorityResolverFactory>(), [], cases,
-            new FakeDateTimeProvider { UtcNow = Now });
+            new FakeDateTimeProvider { UtcNow = Now }, ONEVO.Tests.Unit.Features.TimeAttendance.Schedules.FakeWorkScheduleProvider.None());
     }
 
     [Fact]

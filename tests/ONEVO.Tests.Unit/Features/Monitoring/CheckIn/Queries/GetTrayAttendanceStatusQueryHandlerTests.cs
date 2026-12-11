@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.Monitoring.CheckIn.Queries;
 
@@ -199,7 +200,9 @@ public class GetTrayAttendanceStatusQueryHandlerTests
                 TenantId = TenantId,
                 Timezone = "Asia/Colombo",
                 BreakDurationMinutes = 60
-            }
+            },
+            // The tray reads the allowance from the employee's effective schedule (here: the legal entity's).
+            WorkSchedule = context.WorkSchedule with { BreakMinutes = 60 }
         };
         var todayState = new Mock<IAttendanceTodayStateService>();
         todayState.Setup(t => t.ResolveContextAsync(TenantId, UserId, It.IsAny<CancellationToken>()))
@@ -273,5 +276,6 @@ public class GetTrayAttendanceStatusQueryHandlerTests
         new ClockInPolicy { Id = Guid.NewGuid() },
         "configured",
         new AllowedClockInMethods(false, true, false, false, false, null),
-        new AttendanceLocalDayWindow(DateTimeOffset.UtcNow.AddHours(-8), DateTimeOffset.UtcNow.AddHours(16)));
+        new AttendanceLocalDayWindow(DateTimeOffset.UtcNow.AddHours(-8), DateTimeOffset.UtcNow.AddHours(16)),
+        EffectiveWorkSchedule.FromLegalEntity(null));
 }
