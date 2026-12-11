@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.Timesheet;
 using ONEVO.Application.Features.TimeAttendance.Reports;
 
 namespace ONEVO.Api.Controllers.Tenant.Reports;
@@ -46,6 +47,53 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(
             new ExportAttendanceSummaryReportQuery(from, to, departmentId, search, format, columns), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Timesheet: hours clocked on tasks per visible employee, local day and task, for an inclusive range of up to
+    /// 92 days. Rows are capped at previewLimit (max 500); totals always cover every row.
+    /// </summary>
+    [HttpGet("timesheet")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> Timesheet(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new GetTimesheetReportQuery(from, to, departmentId, projectId, search, previewLimit), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full timesheet as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to choose the
+    /// columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("timesheet/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportTimesheet(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new ExportTimesheetReportQuery(from, to, departmentId, projectId, search, format, columns), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 

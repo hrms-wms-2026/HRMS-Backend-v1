@@ -1,6 +1,7 @@
 using MediatR;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
+using ONEVO.Application.Features.Reports.Common;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.Models;
@@ -25,7 +26,7 @@ public sealed class AttendanceSummaryReportHandler(
     IAttendanceReadRepository attendance,
     IDateTimeProvider clock)
     : IRequestHandler<GetAttendanceSummaryReportQuery, Result<AttendanceSummaryReportResponse>>,
-      IRequestHandler<ExportAttendanceSummaryReportQuery, Result<ReportExportFile>>
+      IRequestHandler<ExportAttendanceSummaryReportQuery, Result<ReportFile>>
 {
     /// <summary>A quarter and a bit: long enough for any month or quarter, short enough to load in one pass.</summary>
     public const int MaxRangeDays = 92;
@@ -94,20 +95,20 @@ public sealed class AttendanceSummaryReportHandler(
             new AttendanceSummaryReportResponse(query.From, query.To, rows, departments, totals, clock.UtcNow));
     }
 
-    public async Task<Result<ReportExportFile>> Handle(ExportAttendanceSummaryReportQuery query, CancellationToken ct)
+    public async Task<Result<ReportFile>> Handle(ExportAttendanceSummaryReportQuery query, CancellationToken ct)
     {
         var format = string.IsNullOrWhiteSpace(query.Format) ? "xlsx" : query.Format.Trim().ToLowerInvariant();
         if (format is not ("xlsx" or "csv"))
-            return Result<ReportExportFile>.Failure("Format must be 'xlsx' or 'csv'.", 400);
+            return Result<ReportFile>.Failure("Format must be 'xlsx' or 'csv'.", 400);
         var columns = AttendanceSummaryReportFileBuilder.Resolve(query.Columns);
         if (columns is null)
-            return Result<ReportExportFile>.Failure("One or more columns are not part of this report.", 400);
+            return Result<ReportFile>.Failure("One or more columns are not part of this report.", 400);
 
         var report = await Handle(new GetAttendanceSummaryReportQuery(query.From, query.To, query.DepartmentId, query.Search), ct);
         if (!report.IsSuccess)
-            return Result<ReportExportFile>.Failure(report.Error ?? "Couldn't build the report.", report.StatusCode ?? 400);
+            return Result<ReportFile>.Failure(report.Error ?? "Couldn't build the report.", report.StatusCode ?? 400);
 
-        return Result<ReportExportFile>.Success(format == "csv"
+        return Result<ReportFile>.Success(format == "csv"
             ? AttendanceSummaryReportFileBuilder.Csv(report.Value!, columns)
             : AttendanceSummaryReportFileBuilder.Xlsx(report.Value!, columns));
     }

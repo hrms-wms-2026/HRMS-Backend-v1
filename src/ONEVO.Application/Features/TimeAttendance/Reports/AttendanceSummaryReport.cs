@@ -1,5 +1,6 @@
 using MediatR;
 using ONEVO.Application.Common.Models;
+using ONEVO.Application.Features.Reports.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Reports;
 
@@ -17,9 +18,7 @@ public sealed record GetAttendanceSummaryReportQuery(DateOnly From, DateOnly To,
 public sealed record ExportAttendanceSummaryReportQuery(
     DateOnly From, DateOnly To, Guid? DepartmentId, string? Search, string? Format,
     IReadOnlyList<string>? Columns = null)
-    : IRequest<Result<ReportExportFile>>;
-
-public sealed record ReportExportFile(byte[] Content, string ContentType, string FileName);
+    : IRequest<Result<ReportFile>>;
 
 public sealed record AttendanceSummaryReportResponse(
     DateOnly From,
