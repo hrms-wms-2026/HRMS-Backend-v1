@@ -1,0 +1,55 @@
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using ONEVO.Api.Filters;
+using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.TimeAttendance.Reports;
+
+namespace ONEVO.Api.Controllers.Tenant.Reports;
+
+/// <summary>Settings → Reports. Each report has a JSON preview and a file export with the same filters.</summary>
+[ApiController]
+[Route("api/v1/reports")]
+[Authorize(Policy = "TenantPolicy")]
+public sealed class ReportsController(IMediator mediator) : ControllerBase
+{
+    /// <summary>Attendance summary per visible employee for an inclusive range of up to 92 days.</summary>
+    [HttpGet("attendance-summary")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> AttendanceSummary(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetAttendanceSummaryReportQuery(from, to, departmentId, search), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The attendance summary as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to choose the
+    /// columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("attendance-summary/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportAttendanceSummary(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new ExportAttendanceSummaryReportQuery(from, to, departmentId, search, format, columns), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+}
