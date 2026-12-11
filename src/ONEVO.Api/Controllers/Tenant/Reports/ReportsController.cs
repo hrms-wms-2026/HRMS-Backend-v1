@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Features.Reports.LeaveTaken;
+using ONEVO.Application.Features.Reports.Productivity;
 using ONEVO.Application.Features.Reports.Timesheet;
 using ONEVO.Application.Features.TimeAttendance.Reports;
 
@@ -193,6 +194,46 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportLeaveTakenReportQuery(
             from, to, departmentId, leaveTypeId, search, format, columns, statuses), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Productivity summary: one row per employee the caller may see, from the activity daily summaries between from
+    /// and to (max 92 days). Today and later are not counted; countedTo says the last day included.
+    /// </summary>
+    [HttpGet("productivity")]
+    [RequirePermission(PermissionCatalog.Monitoring.Read)]
+    public async Task<IActionResult> GetProductivity(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetProductivitySummaryQuery(from, to, departmentId, search), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// Productivity summary as a file: format xlsx (default) or csv; columns are repeated columns= (row property
+    /// names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("productivity/export")]
+    [RequirePermission(PermissionCatalog.Monitoring.Read)]
+    public async Task<IActionResult> ExportProductivity(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportProductivitySummaryQuery(from, to, departmentId, search, format, columns), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
