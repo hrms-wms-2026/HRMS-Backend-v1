@@ -8,6 +8,8 @@ using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces
 using ONEVO.Application.Features.Monitoring.CheckIn.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.Notifications.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance;
 using ONEVO.Infrastructure.Persistence.SqlServer;
 
 using ONEVO.Application.Features.TimeAttendance.Services;
@@ -30,6 +32,7 @@ public class EfEmployeeRepository : IEmployeeRepository
     private readonly ICheckInRepository? _checkIns;
     private readonly IExpectedWorkAreaResolver? _expectedWorkAreas;
     private readonly IEmployeeWorkLocationRepository? _workLocations;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
 
     public EfEmployeeRepository(
         ApplicationDbContext db,
@@ -39,7 +42,8 @@ public class EfEmployeeRepository : IEmployeeRepository
         INotificationRepository? notifications = null,
         ICheckInRepository? checkIns = null,
         IExpectedWorkAreaResolver? expectedWorkAreas = null,
-        IEmployeeWorkLocationRepository? workLocations = null)
+        IEmployeeWorkLocationRepository? workLocations = null,
+        IEmployeeWorkScheduleProvider? workSchedules = null)
     {
         _db = db;
         _attendance = attendance;
@@ -49,6 +53,8 @@ public class EfEmployeeRepository : IEmployeeRepository
         _checkIns = checkIns;
         _expectedWorkAreas = expectedWorkAreas;
         _workLocations = workLocations;
+        // Without an injected provider, read the schedules from this same context (as the leave/break reads below do).
+        _workSchedules = workSchedules ?? new EmployeeWorkScheduleProvider(new EfEmployeeWorkScheduleRepository(db));
     }
 
     /// <summary>A LongIdleAlert notification is only treated as "still relevant" within this
@@ -179,6 +185,24 @@ public class EfEmployeeRepository : IEmployeeRepository
             joined = joined.Where(row => row.manager != null && row.manager.Id == filter.ReportingManagerId.Value);
         }
 
+        if (filter.DepartmentIds is { Count: > 0 })
+        {
+            var departmentIds = filter.DepartmentIds.ToList();
+            joined = joined.Where(row => row.dept != null && departmentIds.Contains(row.dept.Id));
+        }
+
+        if (filter.PositionIds is { Count: > 0 })
+        {
+            var positionIds = filter.PositionIds.ToList();
+            joined = joined.Where(row => row.position != null && positionIds.Contains(row.position.Id));
+        }
+
+        if (filter.ReportingManagerIds is { Count: > 0 })
+        {
+            var managerIds = filter.ReportingManagerIds.ToList();
+            joined = joined.Where(row => row.manager != null && managerIds.Contains(row.manager.Id));
+        }
+
         if (filter.ActiveOnly)
         {
             joined = joined.Where(row => row.e.EmploymentStatusId == EmploymentStatusIds.Active);
@@ -216,13 +240,23 @@ public class EfEmployeeRepository : IEmployeeRepository
             // Skip/Take. All attendance, break, and approved-leave reads are batched; there is
             // intentionally no per-employee Today-state call.
             var rows = await joined.ToListAsync(ct);
-            var scheduleByEmployeeId = rows
+            var entityByEmployeeId = rows
                 .GroupBy(row => row.e.Id)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.First().legalEntity is { } entity
-                        ? AttendanceScheduleResolver.Resolve(entity, attendanceOptions.UtcNow)
-                        : null);
+                .ToDictionary(group => group.Key, group => group.First().legalEntity);
+            // Everyone's work schedule in one read, up to the latest local "today" among their legal entities; each
+            // employee's today uses their own version in force that day, or the legal entity's hours.
+            var localTodays = entityByEmployeeId.Values.OfType<ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity>()
+                .Select(entity => AttendanceScheduleResolver.LocalClock(entity, attendanceOptions.UtcNow).WorkDate)
+                .ToList();
+            var workSchedules = localTodays.Count == 0
+                ? EmployeeWorkScheduleLookup.Empty
+                : await _workSchedules.LoadAsync(tenantId, entityByEmployeeId.Keys.ToList(), localTodays.Max(), ct);
+            var scheduleByEmployeeId = entityByEmployeeId.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value is { } entity
+                    ? AttendanceScheduleResolver.Resolve(
+                        entity, date => workSchedules.For(pair.Key, entity, date), attendanceOptions.UtcNow)
+                    : null);
 
             var resolutions = scheduleByEmployeeId.Values
                 .Where(resolution => resolution is not null)
@@ -298,6 +332,10 @@ public class EfEmployeeRepository : IEmployeeRepository
                         && employeeLeaves.Any(request => DateOnly.FromDateTime(request.StartAt.UtcDateTime) <= resolution.WorkDate
                             && DateOnly.FromDateTime(request.EndAt.UtcDateTime) >= resolution.WorkDate);
                     breaksByEmployee.TryGetValue(row.e.Id, out var employeeBreaks);
+                    // No resolution means no legal entity, so there is no allowance (and no summary).
+                    var breakAllowanceMinutes = resolution is not null
+                        ? workSchedules.For(row.e.Id, row.legalEntity, resolution.WorkDate).BreakMinutes
+                        : null;
                     var breakUsedMinutes = resolution is not null && employeeBreaks is not null
                         ? AttendanceTodayStateService.CalculateBreakUsage(
                             employeeBreaks,
@@ -314,7 +352,7 @@ public class EfEmployeeRepository : IEmployeeRepository
                             record,
                             hasApprovedLeave,
                             hasOpenBreak,
-                            row.legalEntity?.BreakDurationMinutes,
+                            breakAllowanceMinutes,
                             breakUsedMinutes,
                             resolution.LocalNow,
                             resolution.LocalNow);
@@ -334,7 +372,7 @@ public class EfEmployeeRepository : IEmployeeRepository
                             status.AttentionSeverity,
                             status.AttentionLabel,
                             breakUsedMinutes,
-                            row.legalEntity?.BreakDurationMinutes,
+                            breakAllowanceMinutes,
                             status.BreakOverageMinutes,
                             status.IsOverBreakAllowance);
 
@@ -960,6 +998,19 @@ public class EfEmployeeRepository : IEmployeeRepository
         }
 
         return await query.AnyAsync(ct);
+    }
+
+    public async Task<Guid?> FindIdByEmailInLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default)
+    {
+        var normalized = email.Trim().ToLower();
+        return await _db.Employees.AsNoTracking()
+            .Where(e => e.TenantId == tenantId
+                && e.LegalEntityId == legalEntityId
+                && e.EmploymentStatusId == EmploymentStatusIds.Active
+                && e.Email.ToLower() == normalized)
+            .Select(e => (Guid?)e.Id)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task<bool> EmployeeNumberExistsAsync(Guid tenantId, string employeeNumber, Guid? excludeId, CancellationToken ct = default)

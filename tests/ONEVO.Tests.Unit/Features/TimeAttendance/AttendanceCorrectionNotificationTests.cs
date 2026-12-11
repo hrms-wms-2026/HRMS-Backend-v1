@@ -15,6 +15,7 @@ using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using ONEVO.Tests.Unit.Fakes;
 using CoreEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -147,6 +148,29 @@ public sealed class AttendanceCorrectionNotificationTests
             && x.TemplateCode == "attendance_correction_request_decided"
             && x.RelatedEntityId == pending.Id);
         fixture.UnitOfWork.TransactionCallCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)] // the fixture legal entity starts at midnight (new TimeOnly(9) is 9 ticks): 09:15 is late
+    [InlineData(true)]  // the employee's own 10:00 start: 09:15 is on time
+    public async Task Approve_UsesTheSubjectEmployeesScheduleForThatDate(bool hasOwnSchedule)
+    {
+        var fixture = new Fixture(approvalRequired: true, actingAsApprover: true);
+        if (hasOwnSchedule)
+            fixture.Schedules.Add(fixture.EmployeeId, fixture.WorkDate.AddDays(-7), new TimeOnly(10, 0), new TimeOnly(18, 0), 30, 1, 2, 3, 4, 5);
+        var pending = fixture.PendingCorrection();
+        fixture.Corrections.Setup(x => x.GetTrackedByIdAsync(fixture.TenantId, pending.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pending);
+
+        var result = await fixture.Workflow.ApproveAsync(
+            new ApproveAttendanceCorrectionCommand(pending.Id, "Approved."), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        if (hasOwnSchedule)
+            fixture.Record.LateMinutes.Should().Be(0);
+        else
+            fixture.Record.LateMinutes.Should().BeGreaterThan(0);
+        fixture.Schedules.LastEmployeeIds.Should().Equal(fixture.EmployeeId);
     }
 
     [Theory]
@@ -367,6 +391,7 @@ public sealed class AttendanceCorrectionNotificationTests
         public readonly Mock<IPositionRepository> Positions = new();
         public readonly Mock<INotificationDispatcher> Dispatcher = new();
         public readonly FakeUnitOfWork UnitOfWork = new();
+        public readonly FakeWorkScheduleProvider Schedules = FakeWorkScheduleProvider.None();
         public readonly List<NotificationCall> Notifications = [];
         public bool NotificationWasCreatedInsideTransaction { get; private set; }
         public Mock<ONEVO.Application.Features.Inbox.Services.IInboxChangeNotifier> Inbox { get; } = new();
@@ -472,7 +497,8 @@ public sealed class AttendanceCorrectionNotificationTests
 
             Workflow = new AttendanceCorrectionWorkflow(CurrentUser.Object, Clock.Object, Employees.Object,
                 LegalEntities.Object, Policies.Object, Attendance.Object, Corrections.Object,
-                Authority.Object, Positions.Object, Dispatcher.Object, UnitOfWork, inbox: Inbox.Object, alerts: Alerts.Object);
+                Authority.Object, Positions.Object, Dispatcher.Object, UnitOfWork, Schedules,
+                inbox: Inbox.Object, alerts: Alerts.Object);
         }
 
         public ClockInPolicy Policy { get; }

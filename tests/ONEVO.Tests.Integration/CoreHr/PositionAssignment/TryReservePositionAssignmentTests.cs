@@ -59,7 +59,7 @@ public sealed class TryReservePositionAssignmentTests : IAsyncLifetime
         var repo = PositionAssignmentRepositoryTestSupport.CreateRepository(db);
 
         var reservedId = await repo.TryReservePositionAssignmentAsync(
-            _tenantId, employeeId, _positionId, DateOnly.FromDateTime(DateTime.UtcNow), Guid.NewGuid(), reportsToEmployeeId: null);
+            _tenantId, employeeId, _positionId, DateOnly.FromDateTime(DateTime.UtcNow), Guid.Empty, reportsToEmployeeId: null);
 
         Assert.NotNull(reservedId);
         var row = await db.PositionAssignments.FindAsync(reservedId!.Value);
@@ -76,11 +76,11 @@ public sealed class TryReservePositionAssignmentTests : IAsyncLifetime
         var repo = PositionAssignmentRepositoryTestSupport.CreateRepository(db);
 
         var first = await repo.TryReservePositionAssignmentAsync(
-            _tenantId, employeeA, _positionId, DateOnly.FromDateTime(DateTime.UtcNow), Guid.NewGuid(), reportsToEmployeeId: null);
+            _tenantId, employeeA, _positionId, DateOnly.FromDateTime(DateTime.UtcNow), Guid.Empty, reportsToEmployeeId: null);
         Assert.NotNull(first);
 
         var second = await repo.TryReservePositionAssignmentAsync(
-            _tenantId, employeeB, _positionId, DateOnly.FromDateTime(DateTime.UtcNow), Guid.NewGuid(), reportsToEmployeeId: null);
+            _tenantId, employeeB, _positionId, DateOnly.FromDateTime(DateTime.UtcNow), Guid.Empty, reportsToEmployeeId: null);
 
         Assert.Null(second);
         var count = await db.PositionAssignments.CountAsync(pa => pa.PositionId == _positionId);
@@ -96,12 +96,51 @@ public sealed class TryReservePositionAssignmentTests : IAsyncLifetime
         var repoB = PositionAssignmentRepositoryTestSupport.CreateRepository(CreateContext(_tenantId, "try-reserve"));
 
         var effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow);
-        var taskA = repoA.TryReservePositionAssignmentAsync(_tenantId, employeeA, _positionId, effectiveFrom, Guid.NewGuid(), reportsToEmployeeId: null);
-        var taskB = repoB.TryReservePositionAssignmentAsync(_tenantId, employeeB, _positionId, effectiveFrom, Guid.NewGuid(), reportsToEmployeeId: null);
+        var taskA = repoA.TryReservePositionAssignmentAsync(_tenantId, employeeA, _positionId, effectiveFrom, Guid.Empty, reportsToEmployeeId: null);
+        var taskB = repoB.TryReservePositionAssignmentAsync(_tenantId, employeeB, _positionId, effectiveFrom, Guid.Empty, reportsToEmployeeId: null);
         var results = await Task.WhenAll(taskA, taskB);
 
         Assert.Single(results, r => r is not null);
         Assert.Single(results, r => r is null);
+    }
+
+    [Fact]
+    public async Task TryReserve_ManyConcurrentCallsAgainstOneVacancy_ExactlyOneSucceeds()
+    {
+        // The capacity check and the insert are one statement; without locks on the counted range,
+        // two callers on SQL Server can both read a count of 0 and both insert. Eight callers make
+        // that race likely enough to fail reliably if the locking is removed.
+        const int callers = 8;
+        var employees = new List<Guid>();
+        for (var i = 0; i < callers; i++)
+            employees.Add(await SeedEmployeeAsync());
+        // created_by_id has a key to users, so the creator must be a real user.
+        var createdById = await TestUsers.NewAsync(() => CreateContext(_tenantId, "try-reserve"), _tenantId);
+        var contexts = employees.Select(_ => CreateContext(_tenantId, "try-reserve")).ToList();
+        try
+        {
+            var effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow);
+            using var start = new SemaphoreSlim(0, callers);
+            var calls = employees.Select((employeeId, i) => Task.Run(async () =>
+            {
+                var repo = PositionAssignmentRepositoryTestSupport.CreateRepository(contexts[i]);
+                await contexts[i].Database.OpenConnectionAsync();
+                await start.WaitAsync();
+                return await repo.TryReservePositionAssignmentAsync(
+                    _tenantId, employeeId, _positionId, effectiveFrom, createdById, reportsToEmployeeId: null);
+            })).ToList();
+            start.Release(callers);
+            var results = await Task.WhenAll(calls);
+
+            Assert.Single(results, r => r is not null);
+            await using var db = CreateContext(_tenantId, "try-reserve");
+            Assert.Equal(1, await db.PositionAssignments.CountAsync(pa => pa.PositionId == _positionId));
+        }
+        finally
+        {
+            foreach (var context in contexts)
+                await context.DisposeAsync();
+        }
     }
 
     private async Task<Guid> SeedEmployeeAsync()
@@ -119,6 +158,7 @@ public sealed class TryReservePositionAssignmentTests : IAsyncLifetime
             Email = $"{Guid.NewGuid():N}@try-reserve.onevo.dev",
             HireDate = DateOnly.FromDateTime(DateTime.UtcNow),
         });
+        TestUsers.AddForNewEmployees(db);
         await db.SaveChangesAsync();
         return employeeId;
     }

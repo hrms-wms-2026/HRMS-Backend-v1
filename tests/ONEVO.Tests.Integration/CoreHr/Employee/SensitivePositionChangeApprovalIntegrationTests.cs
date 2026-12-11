@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.Auth.Permission.Services;
 using ONEVO.Tests.Integration.TestDoubles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -172,6 +173,7 @@ public sealed class SensitivePositionChangeApprovalIntegrationTestsFixture : IAs
             NewSensitiveTemplate(_selfApproveSensitivePositionId, templateRoleId),
             NewSensitiveTemplate(_target2SensitivePositionId, templateRoleId));
 
+        TestUsers.AddForNewEmployees(seeded);
         await seeded.SaveChangesAsync();
 
         var assignmentRepo = PositionAssignmentRepositoryTestSupport.CreateRepository(seeded);
@@ -204,7 +206,8 @@ public sealed class SensitivePositionChangeApprovalIntegrationTestsFixture : IAs
             new EfUserRepository(db),
             new EfTenantRepository(db),
             new EmployeeOffboardingLockGuard(employees),
-            new AllowAllManageScopeGuard());
+            new AllowAllManageScopeGuard(),
+            new PositionRoleSync(new EfPositionRoleSyncRepository(db), _clock));
     }
 
     public ApproveAccessGrantRequestCommandHandler BuildApproveHandler(Guid userId)
@@ -233,7 +236,8 @@ public sealed class SensitivePositionChangeApprovalIntegrationTestsFixture : IAs
             new SecureTokenGenerator(),
             new StubCurrentUser(_tenantId, userId, orgManage: true, sensitive: false),
             _clock,
-            new UnitOfWork(db));
+            new UnitOfWork(db),
+            new PositionRoleSync(new EfPositionRoleSyncRepository(db), _clock));
     }
 
     private Position NewPosition(Guid id, string name) => new()
@@ -572,6 +576,7 @@ public sealed class SensitivePositionChangeApprovalIntegrationTests : IClassFixt
         await using (var seeded = _fixture.CreateContext())
         {
             seeded.Employees.Add(bypassActorEmployee);
+            TestUsers.AddForNewEmployees(seeded);
             await seeded.SaveChangesAsync();
         }
 

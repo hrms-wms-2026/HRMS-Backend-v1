@@ -14,6 +14,14 @@ public sealed class HostTenantResolutionMiddleware
     private readonly string _rootDomain;
     private readonly TenancyMode _mode;
 
+    /// <summary>
+    /// Development only (Tenancy:LocalRootHostAliases, e.g. ["localhost"]): extra exact host names that act as
+    /// the bare root host (System mode) and nothing else. No subdomains, no admin, no tenants. It exists because
+    /// Google only accepts public domains or localhost as JavaScript origins, so root-host Google sign-in cannot
+    /// run on a .test root. The deployment validator rejects a non-empty list outside Development.
+    /// </summary>
+    private readonly HashSet<string> _localRootHostAliases;
+
     private static readonly HashSet<string> AdminSubdomainSet =
         new(StringComparer.OrdinalIgnoreCase) { "admin", "console" };
 
@@ -38,6 +46,11 @@ public sealed class HostTenantResolutionMiddleware
         _rootDomain = configuration["Tenancy:RootDomain"]
             ?? throw new InvalidOperationException("Tenancy:RootDomain is not configured.");
         _mode = TenancyModeReader.Read(configuration);
+        _localRootHostAliases = new HashSet<string>(
+            (configuration.GetSection("Tenancy:LocalRootHostAliases").Get<string[]>() ?? [])
+                .Select(h => h.Trim().ToLowerInvariant())
+                .Where(h => h.Length > 0),
+            StringComparer.Ordinal);
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -47,7 +60,23 @@ public sealed class HostTenantResolutionMiddleware
         var tenants = context.RequestServices
             .GetRequiredService<ITenantRepository>();
 
+        // Health probes come from the container runtime (localhost) or the load balancer (often by IP),
+        // never through a tenant host. They read no tenant data, so they run in System mode on any host.
+        if (IsHealthProbe(context.Request.Path))
+        {
+            writableCtx.SetSystemMode();
+            await _next(context);
+            return;
+        }
+
         var host = context.Request.Host.Host.ToLowerInvariant().Trim();
+
+        if (_mode != TenancyMode.SingleHost && _localRootHostAliases.Contains(host))
+        {
+            writableCtx.SetSystemMode();
+            await _next(context);
+            return;
+        }
 
         if (host != _rootDomain && !host.EndsWith("." + _rootDomain, StringComparison.Ordinal))
         {
@@ -108,6 +137,21 @@ public sealed class HostTenantResolutionMiddleware
         await _next(context);
     }
 
+    /// <summary>Exactly the two health endpoints mapped in Program.cs; nothing below or beside them.</summary>
+    internal static bool IsHealthProbe(PathString path)
+        => path.Equals("/health", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/health/ready", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Requests that cannot carry the tenant header may name the tenant in <c>?tenant=</c> instead:
+    /// SignalR hubs (WebSockets/EventSource) and file downloads loaded by the browser itself, such as
+    /// <c>&lt;img src&gt;</c> for logos and avatars. The header still wins when both are present.
+    /// </summary>
+    internal static bool AllowsTenantQuery(HttpRequest request)
+        => request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
+            || ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+                && request.Path.StartsWithSegments("/api/v1/files", StringComparison.OrdinalIgnoreCase));
+
     private async Task InvokeSingleHostAsync(
         HttpContext context,
         IWritableTenantContext writableCtx,
@@ -130,8 +174,7 @@ public sealed class HostTenantResolutionMiddleware
         }
 
         string? slug = context.Request.Headers[TenancyHeaders.Tenant].ToString();
-        if (string.IsNullOrEmpty(slug)
-            && path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(slug) && AllowsTenantQuery(context.Request))
         {
             slug = context.Request.Query[TenancyHeaders.HubQueryKey].ToString();
         }

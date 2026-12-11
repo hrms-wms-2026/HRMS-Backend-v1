@@ -60,6 +60,31 @@ public static class LedTimeProgressCalculator
         return workdays.ExpectedDates.Sum(d => Math.Max(0, required - LeaveWorkWindow.Minutes(leaveHoursByDate, d, required)));
     }
 
+    /// <summary>Per-date form of <see cref="ExpectedMinutes(IReadOnlySet{int}, TimeOnly?, TimeOnly?, IReadOnlySet{DateOnly}, DateOnly, DateOnly, DateOnly, DateOnly?, IReadOnlyDictionary{DateOnly, decimal?})"/>:
+    /// each date uses the work window and working weekdays of <paramref name="windowFor"/> on that date (null = no working
+    /// hours that day), so a period crossing a schedule change counts each version on its own dates. Null when no date in
+    /// [from, to] has working hours.</summary>
+    public static int? ExpectedMinutes(Func<DateOnly, (IReadOnlySet<int> WorkingWeekdays, TimeOnly Start, TimeOnly End)?> windowFor,
+        IReadOnlySet<DateOnly> holidays, DateOnly from, DateOnly to, DateOnly hireDate, DateOnly? terminationDate,
+        IReadOnlyDictionary<DateOnly, decimal?> leaveHoursByDate)
+    {
+        var windows = new Dictionary<DateOnly, (IReadOnlySet<int> WorkingWeekdays, TimeOnly Start, TimeOnly End)>();
+        for (var d = from; d <= to; d = d.AddDays(1))
+            if (windowFor(d) is { } w && w.Start < w.End && w.WorkingWeekdays.Count > 0)
+                windows[d] = w;
+        if (windows.Count == 0)
+            return null;
+
+        var workdays = ExpectedWorkdayCalendar.Build(
+            d => windows.TryGetValue(d, out var w) && w.WorkingWeekdays.Contains(ExpectedWorkdayCalendar.IsoWeekday(d)),
+            holidays, from, to, hireDate, terminationDate, to);
+        return workdays.ExpectedDates.Sum(d =>
+        {
+            var required = (int)(windows[d].End - windows[d].Start).TotalMinutes;
+            return Math.Max(0, required - LeaveWorkWindow.Minutes(leaveHoursByDate, d, required));
+        });
+    }
+
     public static LedTimeProgressResponse Build(LedPeriod period, DateOnly from, DateOnly to, DateOnly today, DateTimeOffset now,
         bool plannerEnabled, IReadOnlyList<LedTimePerson> people, IReadOnlyDictionary<Guid, TeamTaskRow> tasks)
     {

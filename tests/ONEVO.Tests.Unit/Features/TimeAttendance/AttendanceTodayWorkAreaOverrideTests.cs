@@ -11,6 +11,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -232,7 +233,7 @@ public sealed class AttendanceTodayWorkAreaOverrideTests
         var service = new AttendanceTodayStateService(
             currentUser.Object, dateTime.Object, employees.Object, legalEntities.Object,
             policies.Object, attendance.Object, authority.Object, expectedWorkAreas,
-            workModeRepository.Object, monitoringToggles.Object);
+            workModeRepository.Object, monitoringToggles.Object, FakeWorkScheduleProvider.None());
 
         return new Fixture(service, policy, workModes, monitoringToggles);
     }

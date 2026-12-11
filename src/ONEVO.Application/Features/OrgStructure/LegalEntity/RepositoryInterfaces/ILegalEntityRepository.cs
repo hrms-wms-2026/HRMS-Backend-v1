@@ -32,6 +32,10 @@ public interface ILegalEntityRepository
 
     Task<LegalEntity?> GetPrimaryByTenantIdAsync(Guid tenantId, CancellationToken ct = default);
 
+    /// <summary>Every active legal entity of every tenant, tracked, for platform maintenance jobs
+    /// (the caller must be in admin tenant-context mode). Ordered by tenant then creation.</summary>
+    Task<IReadOnlyList<LegalEntity>> ListAllActiveTrackedAsync(CancellationToken ct = default);
+
     Task AddAsync(LegalEntity legalEntity, CancellationToken ct = default);
 
     void Update(LegalEntity legalEntity);

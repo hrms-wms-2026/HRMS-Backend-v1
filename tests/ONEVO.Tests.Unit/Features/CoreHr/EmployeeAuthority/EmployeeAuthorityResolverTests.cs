@@ -99,6 +99,86 @@ public sealed class EmployeeAuthorityResolverTests
         Assert.Contains(engineer.Id, scope.EmployeeIds);
     }
 
+    // The Unicom shape: Project coordinator covers Team lead; Team lead has two holders and
+    // covers Developer; developers name no manager, so the employee closure cannot tell which
+    // lead they belong to. Visibility must still follow the position tree down to them.
+    private static (EmployeeAuthorityTestGraph Graph, Guid LegalEntityId, Guid ActorUserId,
+        Guid[] Leads, Guid[] Developers, Guid Peer, Guid CoordinatorPositionId, Guid LeadPositionId)
+        SeedMultiHolderTree()
+    {
+        var graph = new EmployeeAuthorityTestGraph();
+        var legalEntityId = Guid.NewGuid();
+
+        var gmPosition = graph.AddPosition(legalEntityId);
+        var coordinatorPosition = graph.AddPosition(legalEntityId, gmPosition.Id);
+        var peerPosition = graph.AddPosition(legalEntityId, gmPosition.Id);
+        var leadPosition = graph.AddPosition(legalEntityId, coordinatorPosition.Id);
+        var developerPosition = graph.AddPosition(legalEntityId, leadPosition.Id);
+
+        var actor = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(actor.Id, coordinatorPosition.Id);
+
+        var leads = new[] { graph.AddEmployee(legalEntityId).Id, graph.AddEmployee(legalEntityId).Id };
+        foreach (var lead in leads)
+            graph.AddPrimaryAssignment(lead, leadPosition.Id);
+
+        var developers = new[] { graph.AddEmployee(legalEntityId).Id, graph.AddEmployee(legalEntityId).Id };
+        foreach (var developer in developers)
+            graph.AddPrimaryAssignment(developer, developerPosition.Id);
+
+        var peer = graph.AddEmployee(legalEntityId).Id;
+        graph.AddPrimaryAssignment(peer, peerPosition.Id);
+
+        graph.AddCoverage(legalEntityId, gmPosition.Id, "Position", coordinatorPosition.Id, null, ownerOrder: 1);
+        graph.AddCoverage(legalEntityId, gmPosition.Id, "Position", peerPosition.Id, null, ownerOrder: 1);
+        graph.AddCoverage(legalEntityId, coordinatorPosition.Id, "Position", leadPosition.Id, null, ownerOrder: 1);
+        graph.AddCoverage(legalEntityId, leadPosition.Id, "Position", developerPosition.Id, null, ownerOrder: 1);
+        graph.GrantPermission(actor.UserId, EmployeesRead);
+
+        return (graph, legalEntityId, actor.UserId, leads, developers, peer, coordinatorPosition.Id, leadPosition.Id);
+    }
+
+    [Fact]
+    public async Task Visibility_FollowsReportingStructureCoverage_PastAMultiHolderPosition()
+    {
+        var (graph, legalEntityId, actorUserId, leads, developers, peer, _, _) = SeedMultiHolderTree();
+
+        var scope = await graph.BuildResolver().ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            actorUserId, legalEntityId, EmployeesRead, IncludeSelf: false, EmployeeAuthorityPurpose.EmployeeListRead));
+
+        Assert.Equal(leads.Concat(developers).OrderBy(x => x), scope.EmployeeIds.OrderBy(x => x));
+        Assert.DoesNotContain(peer, scope.EmployeeIds);
+    }
+
+    [Fact]
+    public async Task Visibility_DoesNotInheritASubordinatePositionsManualCoverage()
+    {
+        var (graph, legalEntityId, actorUserId, _, _, _, _, leadPositionId) = SeedMultiHolderTree();
+        var elsewherePosition = graph.AddPosition(legalEntityId);
+        var elsewhere = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(elsewhere.Id, elsewherePosition.Id);
+        graph.AddCoverage(legalEntityId, leadPositionId, "Position", elsewherePosition.Id, null, ownerOrder: 2,
+            source: ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual);
+
+        var scope = await graph.BuildResolver().ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            actorUserId, legalEntityId, EmployeesRead, IncludeSelf: false, EmployeeAuthorityPurpose.EmployeeListRead));
+
+        Assert.DoesNotContain(elsewhere.Id, scope.EmployeeIds);
+    }
+
+    [Fact]
+    public async Task Visibility_PositionTreeWalk_StopsOnACoverageCycle()
+    {
+        var (graph, legalEntityId, actorUserId, leads, developers, _, coordinatorPositionId, leadPositionId) = SeedMultiHolderTree();
+        // Lead covers Coordinator back: the walk must terminate and never add the actor.
+        graph.AddCoverage(legalEntityId, leadPositionId, "Position", coordinatorPositionId, null, ownerOrder: 3);
+
+        var scope = await graph.BuildResolver().ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            actorUserId, legalEntityId, EmployeesRead, IncludeSelf: false, EmployeeAuthorityPurpose.EmployeeListRead));
+
+        Assert.Equal(leads.Concat(developers).OrderBy(x => x), scope.EmployeeIds.OrderBy(x => x));
+    }
+
     [Fact] // 5. Actor without required permission does not see covered employees.
     public async Task Visibility_DoesNotSeeCoveredEmployees_WithoutPermission()
     {

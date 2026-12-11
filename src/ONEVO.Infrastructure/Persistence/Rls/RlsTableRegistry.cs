@@ -19,6 +19,17 @@ public static class RlsTableRegistry
             ["support_tickets"] = RlsPredicate.Tenant,
             ["support_ticket_comments"] = RlsPredicate.Tenant,
             ["support_ticket_attachments"] = RlsPredicate.Tenant,
+            // AddRateLimitSettings (task 45): admin mode writes, system mode (the settings loader)
+            // reads. Global and plan rows have a null tenant_id, so tenant mode never sees them.
+            ["rate_limit_settings"] = RlsPredicate.TenantOrSystem,
+            ["rate_limit_setting_changes"] = RlsPredicate.TenantOrSystem,
+            // 20261120141304_AddInboxItems (task 37)
+            ["inbox_items"] = RlsPredicate.Tenant,
+            ["inbox_item_assignees"] = RlsPredicate.Tenant,
+            // AddLeaveBlackoutPeriods (MTG-12)
+            ["leave_blackout_periods"] = RlsPredicate.Tenant,
+            // 20261209074241_AddEmployeeWorkSchedules
+            ["employee_work_schedules"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>
@@ -175,7 +186,7 @@ public static class RlsTableRegistry
             ["task_status_change_logs"] = RlsPredicate.Tenant,
             ["task_statuses"] = RlsPredicate.Tenant,
             ["tasks"] = RlsPredicate.Tenant,
-            ["tenant_auth_policies"] = RlsPredicate.Tenant,
+            ["tenant_auth_policies"] = RlsPredicate.Users,
             ["tenant_configuration_template_applications"] = RlsPredicate.Tenant,
             ["tenant_integration_credentials"] = RlsPredicate.Tenant,
             ["tenant_notification_rules"] = RlsPredicate.Tenant,
@@ -191,7 +202,7 @@ public static class RlsTableRegistry
             ["tray_device_refresh_tokens"] = RlsPredicate.TenantOrSystem,
             ["tray_device_registrations"] = RlsPredicate.TenantOrSystem,
             ["user_dashboards"] = RlsPredicate.Tenant,
-            ["user_external_identities"] = RlsPredicate.Tenant,
+            ["user_external_identities"] = RlsPredicate.Users,
             ["user_integration_connections"] = RlsPredicate.Tenant,
             ["user_mfa"] = RlsPredicate.Tenant,
             ["user_permission_overrides"] = RlsPredicate.Tenant,

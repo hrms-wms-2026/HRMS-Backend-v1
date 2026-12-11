@@ -31,6 +31,56 @@ public sealed class EfLeaveRequestReadRepository(ApplicationDbContext db) : ILea
         CancellationToken ct = default) =>
         ListCoveringAsync(tenantId, employeeIds, from, to, Covering.PartiallyCancelled, ct);
 
+    public async Task<IReadOnlyList<LeaveReportRequestRow>> ListForReportAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0 || from > to)
+            return Array.Empty<LeaveReportRequestRow>();
+
+        var fromStart = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var toExclusive = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var rows = await (
+            from request in db.LeaveRequests.AsNoTracking()
+            join leaveType in db.LeaveTypes.AsNoTracking() on request.LeaveTypeId equals leaveType.Id
+            join approver in db.Employees.AsNoTracking() on request.ApprovedBy equals (Guid?)approver.Id into approvers
+            from approver in approvers.DefaultIfEmpty()
+            where request.TenantId == tenantId
+                  && employeeIds.Contains(request.EmployeeId)
+                  && request.StartAt < toExclusive
+                  && request.EndAt > fromStart
+            select new
+            {
+                request,
+                TypeName = leaveType.Name,
+                TypeIsPaid = leaveType.IsPaid,
+                ApproverFirst = approver != null ? approver.FirstName : null,
+                ApproverLast = approver != null ? approver.LastName : null,
+            })
+            .ToListAsync(ct);
+        if (rows.Count == 0)
+            return Array.Empty<LeaveReportRequestRow>();
+
+        var requestIds = rows.Select(r => r.request.Id).ToList();
+        var allocations = (await db.LeaveRequestDayAllocations.AsNoTracking()
+                .Where(a => a.TenantId == tenantId && requestIds.Contains(a.LeaveRequestId))
+                .ToListAsync(ct))
+            .ToLookup(a => a.LeaveRequestId);
+
+        return rows.Select(r => new LeaveReportRequestRow(
+                r.request,
+                r.TypeName,
+                r.TypeIsPaid,
+                r.ApproverFirst is null && r.ApproverLast is null
+                    ? null
+                    : $"{r.ApproverFirst} {r.ApproverLast}".Trim(),
+                allocations[r.request.Id].OrderBy(a => a.LeaveDate).ToList()))
+            .ToList();
+    }
+
     private enum Covering { Approved, Pending, PartiallyCancelled }
 
     private async Task<IReadOnlyList<LeaveRequest>> ListCoveringAsync(

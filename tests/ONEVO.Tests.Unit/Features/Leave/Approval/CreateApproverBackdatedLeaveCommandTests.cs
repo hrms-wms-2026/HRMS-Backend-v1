@@ -68,7 +68,9 @@ public sealed class CreateApproverBackdatedLeaveCommandTests
             policies.Setup(x => x.ListActiveLegalEntitiesByIdsAsync(Harness.TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([LeaveTestData.CreateLegalEntity(Harness.TenantId, Harness.LegalEntityId)]);
             return new(CurrentUser.Object, Harness.Clock.Object, Harness.Employees.Object, policies.Object, Harness.Sut,
-                Harness.Requests.Object, new LeaveRequestDayAllocationBuilder(), Approvals.Object, Outbox.Object, Notifications.Object, UnitOfWork);
+                Harness.Requests.Object, new LeaveRequestDayAllocationBuilder(), Approvals.Object, Outbox.Object, Notifications.Object, UnitOfWork,
+                new ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync(Moq.Mock.Of<ONEVO.Application.Features.Inbox.Contracts.IInboxEntryStore>(), Moq.Mock.Of<ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces.ILeaveApprovalRepository>()),
+                Harness.WorkSchedules.Object);
         }
 
         public Task<ONEVO.Application.Common.Models.Result<Guid>> Run(DateOnly? day = null, Guid? employeeId = null)
@@ -102,6 +104,21 @@ public sealed class CreateApproverBackdatedLeaveCommandTests
         f.Messages.Should().ContainSingle().Which.Should().BeOfType<LeaveRequestApprovedPayload>()
             .Which.ApprovedByEmployeeId.Should().Be(f.Approver.Id);
         f.UnitOfWork.TransactionCallCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Uses_the_employees_own_schedule_on_that_day()
+    {
+        var f = new Fixture();
+        f.Harness.UseOverride(new DateOnly(2026, 8, 1), new TimeOnly(10, 0), new TimeOnly(14, 0), 0);
+
+        var result = await f.Run();
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        var written = f.Written.Should().ContainSingle().Subject;
+        written.Request.StartAt.Should().Be(new DateTimeOffset(2026, 8, 14, 10, 0, 0, TimeSpan.Zero));
+        written.Request.EndAt.Should().Be(new DateTimeOffset(2026, 8, 14, 14, 0, 0, TimeSpan.Zero));
+        written.Request.PaidHours.Should().Be(4m);
     }
 
     [Fact]

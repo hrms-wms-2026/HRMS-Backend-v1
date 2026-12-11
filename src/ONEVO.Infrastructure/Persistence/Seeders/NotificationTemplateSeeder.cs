@@ -174,6 +174,24 @@ public class NotificationTemplateSeeder : IHostedService
             },
             new()
             {
+                Id = Guid.NewGuid(), Code = "leave_request_submitted",
+                InAppTitleTemplate = "New leave request",
+                InAppBodyTemplate = "{{employeeName}} requested {{leaveTypeName}} from {{startDate}} to {{endDate}}."
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "onboarding_position_approval_requested",
+                InAppTitleTemplate = "Position access to approve",
+                InAppBodyTemplate = "{{employeeName}} is joining as {{positionName}} and needs position access approved."
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "onboarding_seat_increase_requested",
+                InAppTitleTemplate = "Seat increase requested",
+                InAppBodyTemplate = "{{requesterName}} asked for {{requestedSeats}} more seat(s) to onboard a new employee."
+            },
+            new()
+            {
                 Id = Guid.NewGuid(), Code = "leave_request_cancelled_by_employee",
                 InAppTitleTemplate = "Leave cancelled",
                 InAppBodyTemplate = "{{employeeName}} cancelled {{leaveTypeName}} from {{startDate}} to {{endDate}}."
@@ -414,6 +432,12 @@ public class NotificationTemplateSeeder : IHostedService
                 Id = Guid.NewGuid(), Code = "calendar_event_meeting_cancel_failed",
                 InAppTitleTemplate = "Meeting not cancelled",
                 InAppBodyTemplate = "We couldn't cancel the {{provider}} meeting for \"{{eventTitle}}\". Please delete it in {{provider}}."
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "employee_work_schedule_changed",
+                InAppTitleTemplate = "Your work schedule is changing",
+                InAppBodyTemplate = "From {{effectiveFrom}}: {{schedule}}"
             }
 
         };

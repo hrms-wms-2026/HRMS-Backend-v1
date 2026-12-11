@@ -56,6 +56,10 @@ using ONEVO.Application.Features.WorkManagement.EmployeeOverview.Queries.WorkAct
 using ONEVO.Application.Features.WorkManagement.EmployeeOverview.Queries.WorkActivity.GetEmployeeNeedsAttention;
 using ONEVO.Application.Features.WorkManagement.EmployeeOverview.Queries.WorkActivity.GetEmployeeRecentTasks;
 using ONEVO.Application.Features.WorkManagement.EmployeeWorkGraph.Queries.GetEmployeeWorkGraph;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.AddEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.DeleteEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.UpdateEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Schedules.Queries.GetEmployeeWorkSchedule;
 
 namespace ONEVO.Api.Controllers.Tenant.CoreHr;
 
@@ -77,31 +81,35 @@ public class EmployeesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(
         [FromQuery] string? search = null,
-        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid[]? departmentId = null,
         [FromQuery] Guid? legalEntityId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25,
-        [FromQuery] Guid? positionId = null,
+        [FromQuery] Guid[]? positionId = null,
         [FromQuery(Name = "employmentType")] string[]? employmentTypes = null,
-        [FromQuery] Guid? managerId = null,
+        [FromQuery] Guid[]? managerId = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] string? sortDir = null,
         [FromQuery] bool activeOnly = false,
         CancellationToken ct = default)
     {
          var result = await _mediator.Send(
+            // departmentId / positionId / managerId may repeat (multi-select header filters): match any.
             new ListEmployeesQuery(
                 search,
-                departmentId,
+                null,
                 legalEntityId,
                 page,
                 pageSize,
-                positionId,
+                null,
                 employmentTypes,
-                managerId,
+                null,
                 sortBy,
                 string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase),
-                activeOnly), ct);
+                activeOnly,
+                departmentId is { Length: > 0 } ? departmentId : null,
+                positionId is { Length: > 0 } ? positionId : null,
+                managerId is { Length: > 0 } ? managerId : null), ct);
 
 
         return result.IsSuccess
@@ -449,6 +457,132 @@ public class EmployeesController : ControllerBase
         return result.IsSuccess
             ? NoContent()
             : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>The employee's work schedule: what applies today (their own change or the legal entity
+    /// hours), every change, the company default and whether the caller may edit. No permission code -
+    /// the handler checks visibility, like GET {id}.</summary>
+    [HttpGet("{id:guid}/work-schedule")]
+    public async Task<IActionResult> GetWorkSchedule(Guid id, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new GetEmployeeWorkScheduleQuery(id), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Adds a work schedule change from a date (today or later). The handler also requires the
+    /// employee to be inside the caller's coverage; your own schedule needs company-wide coverage.</summary>
+    [HttpPost("{id:guid}/work-schedule")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> AddWorkSchedule(
+        Guid id, [FromBody] EmployeeWorkScheduleRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new AddEmployeeWorkScheduleCommand(
+            id, request.EffectiveFrom, request.UsesCompanyDefault, request.Start, request.End,
+            request.BreakMinutes, request.WorkingDays ?? []), ct);
+
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetWorkSchedule), new { id }, new { id = result.Value })
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Edits a work schedule change that has not started yet.</summary>
+    [HttpPut("{id:guid}/work-schedule/{versionId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdateWorkSchedule(
+        Guid id, Guid versionId, [FromBody] EmployeeWorkScheduleRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new UpdateEmployeeWorkScheduleCommand(
+            id, versionId, request.EffectiveFrom, request.UsesCompanyDefault, request.Start, request.End,
+            request.BreakMinutes, request.WorkingDays ?? []), ct);
+
+        return result.IsSuccess
+            ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Deletes a work schedule change that has not started yet.</summary>
+    [HttpDelete("{id:guid}/work-schedule/{versionId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> DeleteWorkSchedule(Guid id, Guid versionId, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new DeleteEmployeeWorkScheduleCommand(id, versionId), ct);
+
+        return result.IsSuccess
+            ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR edit of another employee's Personal Information and addresses. Same contract
+    /// as PUT me/personal-information: Version must match personalInformation.version from
+    /// GET {id}/detail, or this returns 409. The handler also enforces manage scope and the
+    /// offboarding lock (IEmployeeProfileEditGuard).</summary>
+    [HttpPut("{id:guid}/personal-information")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdatePersonalInformation(
+        Guid id, [FromBody] UpdatePersonalInformationRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new UpdatePersonalInformationCommand(
+                request.FirstName, request.LastName, request.Phone, request.DateOfBirth,
+                request.Gender, request.NationalityId, request.DisplayTimezone,
+                request.Addresses.Select(a => new UpdateAddressInput(a.AddressType, a.AddressJson, a.IsPrimary)).ToList(),
+                request.Version,
+                id),
+            ct);
+
+        return result.IsSuccess
+            ? NoContent()
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: add an emergency contact to another employee's profile.</summary>
+    [HttpPost("{id:guid}/emergency-contacts")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> AddEmergencyContact(
+        Guid id, [FromBody] UpsertEmergencyContactRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new AddEmergencyContactCommand(request.Name, request.Relationship, request.Phone, request.Email, request.IsPrimary, id), ct);
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetDetail), new { id }, new { id = result.Value })
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: update one of another employee's emergency contacts.</summary>
+    [HttpPut("{id:guid}/emergency-contacts/{contactId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdateEmergencyContact(
+        Guid id, Guid contactId, [FromBody] UpsertEmergencyContactRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new UpdateEmergencyContactCommand(contactId, request.Name, request.Relationship, request.Phone, request.Email, request.IsPrimary, id), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: remove one of another employee's emergency contacts.</summary>
+    [HttpDelete("{id:guid}/emergency-contacts/{contactId:guid}")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> DeleteEmergencyContact(Guid id, Guid contactId, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new DeleteEmergencyContactCommand(contactId, id), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>HR: replace another employee's bank details. Requires employees:write here and
+    /// employees:read:sensitive as well (checked in UpdateBankDetailsCommandHandler - only one
+    /// RequirePermission attribute fits on an action).</summary>
+    [HttpPut("{id:guid}/payroll")]
+    [RequirePermission(PermissionCatalog.Employees.Write)]
+    public async Task<IActionResult> UpdatePayroll(Guid id, [FromBody] UpdateBankDetailsRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(
+            new UpdateBankDetailsCommand(
+                request.BankName, request.BranchName, request.AccountHolderName,
+                request.AccountNumber, request.AccountType, request.RoutingNumber, id),
+            ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
     /// <summary>Promote/transfer many employees into one position. Each employee goes through the

@@ -18,10 +18,11 @@ using ONEVO.Application.Features.Leave.Entitlement.Helpers;
 using ONEVO.Application.Features.Leave.Entitlement.Mappers;
 using ONEVO.Application.Features.Leave.Policy.Services;
 using ONEVO.Application.Features.Leave.Request.Helpers;
-using ONEVO.Application.Features.OrgStructure.Mappers;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Application.Features.Leave.Inbox;
 
 namespace ONEVO.Application.Features.Leave.Cancellation.Commands;
 
@@ -57,10 +58,12 @@ public sealed class CancelLeaveRequestCommandHandler
     private readonly LeaveRequestHourCalculator _hourCalculator;
     private readonly ILeaveCalendarHolidayProvider _holidays;
     private readonly ILeavePolicyResolver _policies;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
     private readonly IOutboxWriter _outbox;
     private readonly INotificationDispatcher _notifications;
     private readonly IDateTimeProvider _clock;
     private readonly LeaveCancellationOptions _options;
+    private readonly LeaveInboxEntrySync _inboxEntries;
 
     public CancelLeaveRequestCommandHandler(
         ICurrentUser currentUser,
@@ -72,10 +75,12 @@ public sealed class CancelLeaveRequestCommandHandler
         LeaveRequestHourCalculator hourCalculator,
         ILeaveCalendarHolidayProvider holidays,
         ILeavePolicyResolver policies,
+        IEmployeeWorkScheduleProvider workSchedules,
         IOutboxWriter outbox,
         INotificationDispatcher notifications,
         IDateTimeProvider clock,
-        IOptions<LeaveCancellationOptions> options)
+        IOptions<LeaveCancellationOptions> options,
+        LeaveInboxEntrySync inboxEntries)
     {
         _currentUser = currentUser;
         _employees = employees;
@@ -86,9 +91,11 @@ public sealed class CancelLeaveRequestCommandHandler
         _hourCalculator = hourCalculator;
         _holidays = holidays;
         _policies = policies;
+        _workSchedules = workSchedules;
         _outbox = outbox;
         _notifications = notifications;
         _clock = clock;
+        _inboxEntries = inboxEntries;
         _options = options.Value;
     }
 
@@ -248,6 +255,7 @@ public sealed class CancelLeaveRequestCommandHandler
 
         await NotifyAsync(state, currentEmployee.Id, isHrCancel, isPartial, openApproverIds, restoredUsedHours, trimmedReason, ct);
 
+        await _inboxEntries.StageAsync(_currentUser.TenantId, state.Request.Id, ct);
         try
         {
             await _repository.SaveChangesAsync(ct);
@@ -266,18 +274,8 @@ public sealed class CancelLeaveRequestCommandHandler
         LeaveCancellationState state, DateTimeOffset now, CancellationToken ct)
     {
         var legalEntity = state.LegalEntity;
-        if (legalEntity?.WorkStartTime is null || legalEntity.WorkEndTime is null)
+        if (legalEntity is null)
             return [];
-
-        IReadOnlyCollection<int> workingDays;
-        try
-        {
-            workingDays = LegalEntityMapper.ParseStandardWorkingDays(legalEntity.StandardWorkingDays);
-        }
-        catch (Exception)
-        {
-            workingDays = [];
-        }
 
         var zone = LeaveCancellationOptions.ResolveTimezone(legalEntity.Timezone) ?? TimeZoneInfo.Utc;
         // LeaveRequestHourCalculator is a naive clock-time helper: pass local wall time with Offset Zero.
@@ -285,6 +283,11 @@ public sealed class CancelLeaveRequestCommandHandler
         var endLocal = LeaveRequestHourCalculator.ToNaiveLocalClock(state.Request.EndAt, zone);
         var startDate = DateOnly.FromDateTime(startLocal.UtcDateTime);
         var endDate = DateOnly.FromDateTime(endLocal.UtcDateTime);
+        // Only requests without stored day allocations get here: rebuild their days from the employee's
+        // schedule in force on each day (legal entity hours when they have none). Days without times count
+        // as not working, so a schedule with no times yields no allocations, as before.
+        var employeeId = state.Request.EmployeeId;
+        var workSchedules = await _workSchedules.LoadAsync(_currentUser.TenantId, [employeeId], endDate, ct);
         IReadOnlyCollection<Guid> legalEntityIds = state.Employee.LegalEntityId is Guid id
             ? [id]
             : [];
@@ -294,10 +297,7 @@ public sealed class CancelLeaveRequestCommandHandler
         var calculated = _hourCalculator.Calculate(new LeaveRequestHourCalculationInput(
             startLocal,
             endLocal,
-            legalEntity.WorkStartTime.Value,
-            legalEntity.WorkEndTime.Value,
-            legalEntity.BreakDurationMinutes ?? 0,
-            workingDays,
+            date => workSchedules.For(employeeId, legalEntity, date),
             holidays));
         if (calculated.CountedShiftStartDates.Count == 0)
             return [];

@@ -14,9 +14,11 @@ using ONEVO.Application.Features.Leave.Request.Helpers;
 using ONEVO.Application.Features.Leave.Request.Mappers;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.Services;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Application.Features.Leave.Inbox;
 
 namespace ONEVO.Application.Features.Leave.Approval.Commands;
 
@@ -48,11 +50,14 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
     private readonly IOutboxWriter _outbox;
     private readonly INotificationDispatcher _notifications;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
 
     public CreateApproverBackdatedLeaveCommandHandler(
         ICurrentUser currentUser, IDateTimeProvider clock, IEmployeeRepository employees, ILeavePolicyRepository policies,
         LeaveRequestSubmissionEvaluator evaluator, ILeaveRequestRepository requests, LeaveRequestDayAllocationBuilder allocationBuilder,
-        ILeaveApprovalRepository approvals, IOutboxWriter outbox, INotificationDispatcher notifications, IUnitOfWork unitOfWork)
+        ILeaveApprovalRepository approvals, IOutboxWriter outbox, INotificationDispatcher notifications, IUnitOfWork unitOfWork,
+        LeaveInboxEntrySync inboxEntries, IEmployeeWorkScheduleProvider workSchedules)
     {
         _currentUser = currentUser;
         _clock = clock;
@@ -65,6 +70,8 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
         _outbox = outbox;
         _notifications = notifications;
         _unitOfWork = unitOfWork;
+        _inboxEntries = inboxEntries;
+        _workSchedules = workSchedules;
     }
 
     public async Task<Result<Guid>> Handle(CreateApproverBackdatedLeaveCommand command, CancellationToken ct)
@@ -88,10 +95,15 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
         if (employee.LegalEntityId is not Guid legalEntityId)
             return Result<Guid>.UnprocessableEntity(LeaveRequestMessages.NoEntitlement);
         var legalEntity = (await _policies.ListActiveLegalEntitiesByIdsAsync(tenantId, [legalEntityId], ct)).FirstOrDefault();
-        if (legalEntity?.WorkStartTime is not TimeOnly workStart || legalEntity.WorkEndTime is not TimeOnly workEnd)
+        if (legalEntity is null)
+            return Result<Guid>.UnprocessableEntity(LeaveRequestMessages.WorkWindowRequired);
+        // The employee's own schedule in force on that day (legal entity hours when they have none).
+        var workSchedules = await _workSchedules.LoadAsync(tenantId, [employee.Id], command.WorkDate, ct);
+        var schedule = workSchedules.For(employee.Id, legalEntity, command.WorkDate);
+        if (schedule.Start is not TimeOnly workStart || schedule.End is not TimeOnly workEnd)
             return Result<Guid>.UnprocessableEntity(LeaveRequestMessages.WorkWindowRequired);
 
-        // The company's working day on that date, in its own time zone.
+        // That working day, in the legal entity's time zone.
         var zone = LeaveCancellationOptions.ResolveTimezone(legalEntity.Timezone) ?? TimeZoneInfo.Utc;
         DateTimeOffset Local(TimeOnly time)
         {
@@ -170,6 +182,9 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
             _allocationBuilder.Build(draft.CountedDates, draft.HoursByDate, draft.PaidHours, draft.UnpaidHours), now);
 
         // Written as a pending request first (overlap check + reserved hours), then the reserve moves to used at once.
+        // Task 37: staged first, so the request's own save writes the inbox header with it.
+        await _inboxEntries.StageAsync(new LeaveApprovalState(request, draft.Entitlement, draft.TargetEmployee,
+            draft.LeaveType.Name, draft.LeaveType.Code, draft.ApprovalMode, approvers), ct);
         await _requests.AddPendingRequestAsync(new LeaveRequestWriteSet(request, approvers, [], allocations, draft.Entitlement), ct);
         var entitlement = draft.Entitlement;
         entitlement.PendingHours -= request.PaidHours;

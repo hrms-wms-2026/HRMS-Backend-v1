@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -141,7 +142,7 @@ public sealed class AttendanceTodayLeaveAwareTests
             new AttendanceTodayStateService(
                 currentUser.Object, dateTime.Object, employees.Object, legalEntities.Object,
                 policies.Object, attendance.Object, authority.Object, expectedWorkAreas.Object,
-                workModes.Object, toggles.Object, leaves.Object));
+                workModes.Object, toggles.Object, FakeWorkScheduleProvider.None(), leaves.Object));
     }
 
     private sealed record Fixture(AttendanceTodayStateService Service);

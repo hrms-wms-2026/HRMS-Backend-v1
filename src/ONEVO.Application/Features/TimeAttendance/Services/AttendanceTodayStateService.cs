@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
@@ -24,6 +25,7 @@ public sealed class AttendanceTodayStateService(
     IExpectedWorkAreaResolver expectedWorkAreas,
     IWorkModeRepository workModes,
     IMonitoringToggleResolver toggles,
+    IEmployeeWorkScheduleProvider workSchedules,
     ILeaveRequestReadRepository? leaveRequests = null)
     : IAttendanceTodayStateService
 {
@@ -54,7 +56,11 @@ public sealed class AttendanceTodayStateService(
             return Result<AttendanceTodayContext>.NotFound("Legal entity was not found.");
 
         var utcNow = dateTime.UtcNow;
-        var scheduleResolution = AttendanceScheduleResolver.Resolve(legalEntity, utcNow);
+        // The day after the UTC date covers the legal-entity-local today in every timezone.
+        var schedules = await workSchedules.LoadAsync(
+            tenantId, [employee.Id], DateOnly.FromDateTime(utcNow.UtcDateTime).AddDays(1), ct);
+        EffectiveWorkSchedule ScheduleFor(DateOnly date) => schedules.For(employee.Id, legalEntity, date);
+        var scheduleResolution = AttendanceScheduleResolver.Resolve(legalEntity, ScheduleFor, utcNow);
         var calendarWorkDate = scheduleResolution.WorkDate;
 
         // A session clocked in on an earlier day stays the active work day across midnight
@@ -67,7 +73,7 @@ public sealed class AttendanceTodayStateService(
             ? carriedOver!.Date
             : (DateOnly?)null;
         if (carryOverDate is DateOnly sessionDate)
-            scheduleResolution = AttendanceScheduleResolver.ResolveForDate(legalEntity, sessionDate, utcNow);
+            scheduleResolution = AttendanceScheduleResolver.ResolveForDate(legalEntity, ScheduleFor, sessionDate, utcNow);
 
         var timezone = scheduleResolution.Timezone;
         var zone = scheduleResolution.TimeZone;
@@ -108,7 +114,8 @@ public sealed class AttendanceTodayStateService(
             policy.Policy,
             policy.Status,
             policy.AllowedMethods,
-            localDayWindow));
+            localDayWindow,
+            ScheduleFor(workDate)));
     }
 
     /// <summary>True when <paramref name="openRecord"/> is a still-open session from an earlier
@@ -154,7 +161,7 @@ public sealed class AttendanceTodayStateService(
         var breakState = ResolveBreakState(
             attendanceRecord,
             breakRecords,
-            context.LegalEntity.BreakDurationMinutes,
+            context.WorkSchedule.BreakMinutes,
             breakUsage);
         var attendanceState = AttendanceDayStatusResolver.Resolve(
             context.Schedule,
@@ -162,7 +169,7 @@ public sealed class AttendanceTodayStateService(
             attendanceRecord,
             hasApprovedLeave,
             breakState.HasOpenBreak,
-            context.LegalEntity.BreakDurationMinutes,
+            context.WorkSchedule.BreakMinutes,
             breakUsage,
             context.LocalNow,
             context.UtcNow);
@@ -171,7 +178,7 @@ public sealed class AttendanceTodayStateService(
             context.Schedule,
             context.PolicyStatus,
             breakState,
-            context.LegalEntity.BreakDurationMinutes);
+            context.WorkSchedule.BreakMinutes);
         var shouldHaveClockedIn = attendanceState.ShouldHaveClockedIn;
         var messages = BuildMessages(context.Schedule, context.PolicyStatus, breakState);
 
@@ -220,7 +227,7 @@ public sealed class AttendanceTodayStateService(
             context.Schedule.Start?.ToString("HH:mm"),
             context.Schedule.End?.ToString("HH:mm"),
             context.Schedule.RequiredWorkMinutes,
-            context.LegalEntity.BreakDurationMinutes,
+            context.WorkSchedule.BreakMinutes,
             breakUsage,
             breakState.RemainingMinutes,
             breakState.State,
@@ -246,7 +253,8 @@ public sealed class AttendanceTodayStateService(
             attendanceState.BreakOverageMinutes,
             attendanceState.IsOverBreakAllowance,
             effectiveExpectedWorkAreaSource,
-            attentionWorkDate));
+            attentionWorkDate,
+            WorkingDays: context.WorkSchedule.WorkingDays.Order().ToArray()));
     }
 
     private async Task<PolicyResolution> ResolvePolicyAsync(
@@ -397,6 +405,17 @@ public sealed class AttendanceTodayStateService(
         var startUtc = TimeZoneInfo.ConvertTimeToUtc(localStart, zone);
         var endUtc = TimeZoneInfo.ConvertTimeToUtc(localEnd, zone);
         return new AttendanceLocalDayWindow(new DateTimeOffset(startUtc), new DateTimeOffset(endUtc));
+    }
+
+    /// <summary>
+    /// Closes a break left open on an earlier local day (for example the app was closed mid-break)
+    /// at the end of the day it started, so it neither blocks today's breaks nor counts as days of break.
+    /// </summary>
+    public static void CloseStaleBreak(BreakRecord staleBreak, TimeZoneInfo zone, DateTimeOffset now)
+    {
+        var breakDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(staleBreak.BreakStart, zone).DateTime);
+        var dayEnd = GetLocalDayWindow(breakDate, zone).End;
+        staleBreak.BreakEnd = dayEnd < now ? dayEnd : now;
     }
 
     private sealed record PolicyResolution(

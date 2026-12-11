@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.Auth.Permission.Services;
 using ONEVO.Tests.Integration.TestDoubles;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -257,12 +258,62 @@ public sealed class OffboardingExecutionIntegrationTests : IAsyncLifetime
             new EfUserRepository(db),
             new EfTenantRepository(db),
             new EmployeeOffboardingLockGuard(employees),
-            new AllowAllManageScopeGuard()).Handle(
+            new AllowAllManageScopeGuard(),
+            new PositionRoleSync(new EfPositionRoleSyncRepository(db), _clock)).Handle(
             new ChangeEmployeePositionCommand(employee.Id, Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow), "LateralMove"),
             CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(409);
+    }
+
+    [Fact]
+    public async Task SeededOffboardingTemplate_AppliedToTheTenant_IsOfferedAndStartsTheChecklist()
+    {
+        // MTG-07: the system "Standard offboarding" template, applied through the onboarding executor,
+        // must be offered by the wizard and start a checklist with no further setup.
+        await using var db = CreateContext();
+        var executor = new ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.Checklists.ChecklistTemplatePackExecutor(
+            new EfChecklistTemplateRepository(db),
+            new EfLegalEntityRepository(db),
+            new FixedOwnerLookup(_hrAdminUserId),
+            new ONEVO.Application.Features.CoreHr.Onboarding.Services.ChecklistTemplateTaskInputResolver(
+                new ONEVO.Infrastructure.Persistence.Repositories.OrgStructure.EfPositionRepository(db)));
+        var payload = ONEVO.Infrastructure.Persistence.Seeders.SystemConfigurationTemplateSeeder.StandardOffboardingPayloadJson();
+
+        var first = await executor.ExecuteAsync(_tenantId, payload, CancellationToken.None);
+        var second = await executor.ExecuteAsync(_tenantId, payload, CancellationToken.None);
+
+        first.Created.Should().ContainSingle();
+        second.Created.Should().BeEmpty();
+        second.Warnings.Should().ContainSingle(w => w.Contains("already exists"));
+        (await db.ChecklistTemplates.CountAsync(t => t.TenantId == _tenantId && t.Name == "Standard offboarding")).Should().Be(1);
+
+        var employee = await SeedEmployeeAsync(db, Guid.NewGuid(), "EMP-OB-SEEDED");
+        await db.SaveChangesAsync();
+        var hr = HrUser();
+        (await StartHandler(db, hr).Handle(
+            new StartOffboardingCommand(employee.Id, "resignation", new DateOnly(2026, 12, 31), "low", null, null),
+            CancellationToken.None)).IsSuccess.Should().BeTrue();
+
+        var matches = await new EfChecklistTemplateRepository(db).ListOffboardingMatchesAsync(
+            _tenantId, _legalEntityId, _departmentId, positionId: null);
+        var match = matches.Should().ContainSingle(m => m.Template.Name == "Standard offboarding").Subject;
+
+        var select = await SelectHandler(db, hr).Handle(
+            new SelectOffboardingChecklistCommand(employee.Id, match.Template.Id), CancellationToken.None);
+
+        select.IsSuccess.Should().BeTrue(select.Error);
+        var tasks = await db.EmployeeChecklistTasks.AsNoTracking().Where(t => t.EmployeeId == employee.Id).ToListAsync();
+        tasks.Should().HaveCount(8);
+        tasks.Where(t => t.OwnerType == "employee").Should().OnlyContain(t => t.AssignedToId == employee.UserId);
+        tasks.Where(t => t.OwnerType != "employee").Should().OnlyContain(t => t.AssignedToId == _hrAdminUserId);
+        tasks.Single(t => t.TaskTitle.StartsWith("Final settlement")).DueDate.Should().Be(new DateOnly(2027, 1, 7));
+    }
+
+    private sealed class FixedOwnerLookup(Guid ownerUserId) : ITenantOwnerLookup
+    {
+        public Task<Guid?> GetOwnerUserIdAsync(Guid tenantId, CancellationToken ct = default) => Task.FromResult<Guid?>(ownerUserId);
     }
 
     private ApplicationDbContext CreateContext()

@@ -19,7 +19,7 @@ public class HostTenantResolutionMiddlewareTests
 
     private bool _nextCalled;
 
-    private HostTenantResolutionMiddleware Build(string rootDomain = "onevo.com", string? mode = null)
+    private HostTenantResolutionMiddleware Build(string rootDomain = "onevo.com", string? mode = null, string? localAlias = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -27,6 +27,8 @@ public class HostTenantResolutionMiddlewareTests
         };
         if (mode is not null)
             settings["Tenancy:Mode"] = mode;
+        if (localAlias is not null)
+            settings["Tenancy:LocalRootHostAliases:0"] = localAlias;
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(settings)
             .Build();
@@ -88,6 +90,64 @@ public class HostTenantResolutionMiddlewareTests
 
         _ctx.Verify(c => c.SetSystemMode(), Times.Once);
         _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
+    }
+
+    // <img src> for logos and avatars can't send the tenant header, so file downloads read ?tenant=.
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    public async Task SingleHost_FileDownloadQuerySlug_ResolvesTenant(string method)
+    {
+        var id = Guid.NewGuid();
+        SetupTenant("acme", id);
+        var ctx = MakeSingleHostContext($"/api/v1/files/{Guid.NewGuid()}", query: "tenant=acme");
+        ctx.Request.Method = method;
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _ctx.Verify(c => c.Resolve(It.Is<TenantRegistryEntry>(e => e.TenantId == id && e.Slug == "acme")), Times.Once);
+        _nextCalled.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("DELETE")]
+    public async Task SingleHost_FileWriteQuerySlug_Ignored(string method)
+    {
+        SetupTenant("acme");
+        var ctx = MakeSingleHostContext("/api/v1/files/upload", query: "tenant=acme");
+        ctx.Request.Method = method;
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _ctx.Verify(c => c.SetSystemMode(), Times.Once);
+        _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SingleHost_FileDownloadHeaderWinsOverQuery()
+    {
+        var id = Guid.NewGuid();
+        SetupTenant("acme", id);
+        SetupTenant("other");
+        var ctx = MakeSingleHostContext($"/api/v1/files/{Guid.NewGuid()}", header: "acme", query: "tenant=other");
+        ctx.Request.Method = "GET";
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _ctx.Verify(c => c.Resolve(It.Is<TenantRegistryEntry>(e => e.TenantId == id && e.Slug == "acme")), Times.Once);
+    }
+
+    [Fact]
+    public async Task SingleHost_FileDownloadInvalidQuerySlug_400()
+    {
+        var ctx = MakeSingleHostContext($"/api/v1/files/{Guid.NewGuid()}", query: "tenant=admin");
+        ctx.Request.Method = "GET";
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
     }
 
     [Fact]
@@ -260,6 +320,103 @@ public class HostTenantResolutionMiddlewareTests
         await sut.InvokeAsync(ctx);
 
         ctx.Response.StatusCode.Should().Be(400);
+    }
+
+    // Container HEALTHCHECK calls localhost; load balancers often probe by IP. Neither is under the root domain.
+    [Theory]
+    [InlineData("localhost", "/health")]
+    [InlineData("10.0.0.4", "/health/ready")]
+    [InlineData("onevo.com", "/health")]
+    [InlineData("acme.onevo.com", "/health/ready")]
+    public async Task HealthProbe_AnyHost_SystemModeAndPassesThrough(string host, string path)
+    {
+        var ctx = MakeContext(host, path);
+
+        await Build().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(200);
+        _nextCalled.Should().BeTrue();
+        _ctx.Verify(c => c.SetSystemMode(), Times.Once);
+        _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
+        _tenants.Verify(r => r.GetBySlugAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("/healthz")]
+    [InlineData("/health/ready/extra")]
+    [InlineData("/health/other")]
+    [InlineData("/api/v1/health")]
+    public async Task NonHealthPath_ForeignHost_Still400(string path)
+    {
+        var ctx = MakeContext("localhost", path);
+
+        await Build().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+    }
+
+    // Development only: localhost acts as the bare root host so Google sign-in can run there.
+    [Fact]
+    public async Task LocalRootAlias_ExactHost_SystemModeAndPassesThrough()
+    {
+        var ctx = MakeContext("localhost", "/api/v1/auth/google-config");
+
+        await Build(localAlias: "localhost").InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(200);
+        _nextCalled.Should().BeTrue();
+        _ctx.Verify(c => c.SetSystemMode(), Times.Once);
+        _ctx.Verify(c => c.Resolve(It.IsAny<TenantRegistryEntry>()), Times.Never);
+        _ctx.Verify(c => c.SetAdminMode(), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("acme.localhost")]
+    [InlineData("admin.localhost")]
+    [InlineData("localhost.evil.com")]
+    public async Task LocalRootAlias_OnlyTheExactHost_OthersStill400(string host)
+    {
+        var ctx = MakeContext(host);
+
+        await Build(localAlias: "localhost").InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+        _tenants.Verify(r => r.GetBySlugAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LocalRootAlias_NotConfigured_LocalhostStill400()
+    {
+        var ctx = MakeContext("localhost");
+
+        await Build().InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LocalRootAlias_IgnoredInSingleHostMode()
+    {
+        var ctx = MakeContext("localhost");
+
+        await Build("app.example.net", "SingleHost", localAlias: "localhost").InvokeAsync(ctx);
+
+        ctx.Response.StatusCode.Should().Be(400);
+        _nextCalled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task HealthProbe_SingleHostMode_ForeignHost_SystemMode()
+    {
+        var ctx = MakeContext("localhost", "/health");
+
+        await BuildSingleHost().InvokeAsync(ctx);
+
+        _nextCalled.Should().BeTrue();
+        _ctx.Verify(c => c.SetSystemMode(), Times.Once);
     }
 
     [Theory]
