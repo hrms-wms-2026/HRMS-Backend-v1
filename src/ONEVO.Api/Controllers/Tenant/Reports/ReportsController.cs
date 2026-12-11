@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.Timesheet;
 using ONEVO.Application.Features.TimeAttendance.Reports;
 
@@ -144,6 +145,54 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportDailyRegisterReportQuery(
             from, to, departmentId, search, format, columns, statuses, includeDaysOff), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Leave taken: one row per leave request of the employees the caller may see that overlaps from..to (max 92
+    /// days). Statuses are repeated statuses= (approved, partly_cancelled, pending, rejected, cancelled); none means all.
+    /// previewLimit caps the rows returned (max 500); totalRows and totals cover every row.
+    /// </summary>
+    [HttpGet("leave-taken")]
+    [RequirePermission(PermissionCatalog.Leave.Read)]
+    public async Task<IActionResult> GetLeaveTaken(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? leaveTypeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? statuses = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetLeaveTakenReportQuery(
+            from, to, departmentId, leaveTypeId, search, statuses, previewLimit), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// Leave taken as a file: format xlsx (default) or csv; columns are repeated columns= (row property names);
+    /// none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("leave-taken/export")]
+    [RequirePermission(PermissionCatalog.Leave.Read)]
+    public async Task<IActionResult> ExportLeaveTaken(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? leaveTypeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? statuses = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportLeaveTakenReportQuery(
+            from, to, departmentId, leaveTypeId, search, format, columns, statuses), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
