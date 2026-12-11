@@ -75,7 +75,8 @@ public sealed class EmployeeDirectoryReportHandler(
         {
             var (items, total) = await employees.ListVisibleAsync(tenantId, noFallbackScope, filter, page, PageSize, ct);
             visible.AddRange(items);
-            if (items.Count < PageSize || visible.Count >= total)
+            // Stop on the total, not on a short page, so a repository that caps the page size still returns everyone.
+            if (items.Count == 0 || visible.Count >= total)
                 break;
         }
 

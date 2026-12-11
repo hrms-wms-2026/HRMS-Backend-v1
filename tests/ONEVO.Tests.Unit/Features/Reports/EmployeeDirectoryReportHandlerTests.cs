@@ -31,6 +31,7 @@ public sealed class EmployeeDirectoryReportHandlerTests
     private readonly List<EmployeeListItemResponse> _listed = [];
     private readonly Dictionary<Guid, Employee> _records = [];
     private EmployeeListFilter? _lastFilter;
+    private int PageCap { get; set; } = int.MaxValue;
 
     public EmployeeDirectoryReportHandlerTests()
     {
@@ -48,6 +49,7 @@ public sealed class EmployeeDirectoryReportHandlerTests
                 EmployeeListAttendanceOptions? _) =>
             {
                 _lastFilter = filter;
+                size = Math.Min(size, PageCap);
                 var matching = _listed.Where(e => filter.RestrictToEmployeeIds!.Contains(e.Id)).ToList();
                 return ((IReadOnlyList<EmployeeListItemResponse>)matching.Skip((page - 1) * size).Take(size).ToList(), matching.Count);
             });
@@ -195,6 +197,18 @@ public sealed class EmployeeDirectoryReportHandlerTests
         var report = (await Handler().Handle(new GetEmployeeDirectoryReportQuery(null, null), default)).Value!;
 
         report.Rows.Should().HaveCount(EmployeeDirectoryReportHandler.PageSize + 3);
+    }
+
+    [Fact]
+    public async Task Reads_every_page_when_the_repository_caps_the_page_size()
+    {
+        PageCap = 100;
+        for (var i = 0; i < 250; i++)
+            Person($"E{i:D4}", $"Person {i:D4}", new DateOnly(2024, 1, 1));
+
+        var report = (await Handler().Handle(new GetEmployeeDirectoryReportQuery(null, null), default)).Value!;
+
+        report.Rows.Should().HaveCount(250);
     }
 
     [Fact]
