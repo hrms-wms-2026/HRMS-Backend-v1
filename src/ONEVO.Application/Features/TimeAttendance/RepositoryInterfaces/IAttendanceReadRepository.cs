@@ -41,6 +41,15 @@ public interface IAttendanceReadRepository
         DateOnly date,
         CancellationToken ct = default);
 
+    /// <summary>Every stored daily record of the given employees with Date in [from, to], in one query (the
+    /// Daily attendance register report). Days without a record are simply missing.</summary>
+    Task<IReadOnlyList<AttendanceRecord>> ListRecordsForEmployeesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<BreakRecord>> ListBreaksAsync(
         Guid tenantId,
         Guid employeeId,

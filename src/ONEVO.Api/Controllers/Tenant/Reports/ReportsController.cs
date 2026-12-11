@@ -100,4 +100,54 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
         var file = result.Value!;
         return File(file.Content, file.ContentType, file.FileName);
     }
+
+    /// <summary>
+    /// Daily attendance register: one row per visible employee per day for an inclusive range of up to 92 days.
+    /// Repeat statuses=... (present, late, absent, leave, pending, off) to narrow it; days off are left out unless
+    /// includeDaysOff is set or "off" is asked for. Rows are capped at previewLimit (max 500); totals cover every row.
+    /// </summary>
+    [HttpGet("daily-register")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> DailyRegister(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? statuses = null,
+        [FromQuery] bool includeDaysOff = false,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetDailyRegisterReportQuery(
+            from, to, departmentId, search, statuses, includeDaysOff, previewLimit), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full daily register as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to choose the
+    /// columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("daily-register/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportDailyRegister(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? statuses = null,
+        [FromQuery] bool includeDaysOff = false,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportDailyRegisterReportQuery(
+            from, to, departmentId, search, format, columns, statuses, includeDaysOff), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 }
