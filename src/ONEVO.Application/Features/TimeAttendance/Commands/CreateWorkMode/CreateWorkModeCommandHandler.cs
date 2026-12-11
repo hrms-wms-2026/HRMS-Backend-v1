@@ -17,17 +17,20 @@ public class CreateWorkModeCommandHandler : IRequestHandler<CreateWorkModeComman
     private readonly ILegalEntityRepository _legalEntities;
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
+    private readonly ILegalEntityDefaultsSeeder _legalEntityDefaults;
 
     public CreateWorkModeCommandHandler(
         IWorkModeRepository workModes,
         ILegalEntityRepository legalEntities,
         ICurrentUser currentUser,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        ILegalEntityDefaultsSeeder legalEntityDefaults)
     {
         _workModes = workModes;
         _legalEntities = legalEntities;
         _currentUser = currentUser;
         _clock = clock;
+        _legalEntityDefaults = legalEntityDefaults;
     }
 
     public async Task<Result<WorkModeResponse>> Handle(CreateWorkModeCommand request, CancellationToken ct)
@@ -75,6 +78,9 @@ public class CreateWorkModeCommandHandler : IRequestHandler<CreateWorkModeComman
         };
 
         await _workModes.AddAsync(workMode, ct);
+        // Companies created before default seeding have work modes but no company clock-in policy, so
+        // attendance reports "policy not configured". Configuring a work mode adds it in the same commit.
+        await _legalEntityDefaults.AddDefaultClockInPolicyAsync(legalEntity, _currentUser.UserId, ct);
         await _workModes.SaveChangesAsync(ct);
 
         return Result<WorkModeResponse>.Success(WorkModeMapper.ToResponse(workMode));

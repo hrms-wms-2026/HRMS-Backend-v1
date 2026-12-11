@@ -22,6 +22,7 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.TimeAttendance.Team.DTOs;
 using ONEVO.Application.Features.TimeAttendance.Team.Services;
@@ -53,7 +54,8 @@ public sealed class AttendanceReadHandler(
     ILeaveVisibilityScopeProvider? leaveVisibilityScope = null,
     IFaceVerificationAttemptRepository? faceChecks = null,
     IExceptionRepository? exceptionCases = null,
-    IEmployeeAttendancePeriodReader? periodReader = null)
+    IEmployeeAttendancePeriodReader? periodReader = null,
+    IEmployeeWorkScheduleProvider? workSchedules = null)
     : IRequestHandler<GetAttendanceTodayQuery, Result<AttendanceTodayResponse>>,
       IRequestHandler<GetMyAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
       IRequestHandler<GetCoveredAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
@@ -403,6 +405,8 @@ public sealed class AttendanceReadHandler(
             ? await legalEntities.GetByIdForTenantAsync(currentUser.TenantId, entityIdForRead, ct)
             : null;
         var timezone = TryFindTimezone(legalEntity?.Timezone ?? records[0].ScheduleTimezone);
+        // Each row's break allowance is the one its employee had on that date.
+        var schedules = await LoadWorkSchedulesAsync(employeeIds, to, ct);
         var localWindows = records
             .Select(record => AttendanceTodayStateService.GetLocalDayWindow(record.Date, timezone))
             .ToList();
@@ -478,7 +482,7 @@ public sealed class AttendanceReadHandler(
                 record,
                 hasApprovedLeave,
                 hasOpenBreak,
-                legalEntity?.BreakDurationMinutes,
+                schedules.For(record.EmployeeId, legalEntity, record.Date).BreakMinutes,
                 breakUsedMinutes,
                 new DateTimeOffset(localNow, TimeSpan.Zero),
                 now);
@@ -563,14 +567,15 @@ public sealed class AttendanceReadHandler(
             authority, currentUser.UserId, actor.LegalEntityId.Value, actor.Id, ct);
 
         var utcNow = dateTimeProvider?.UtcNow ?? DateTimeOffset.UtcNow;
-        var scheduleResolution = AttendanceScheduleResolver.Resolve(legalEntity, utcNow);
-        var workDate = scheduleResolution.WorkDate;
+        // The legal entity's clock gives the work date; each member's hours come from their own schedule below.
+        var localClock = AttendanceScheduleResolver.LocalClock(legalEntity, utcNow);
+        var workDate = localClock.WorkDate;
 
         if (coveredEmployeeIds.Count == 0)
         {
             return Result<TeamTodayResponse>.Success(new TeamTodayResponse(
                 workDate,
-                scheduleResolution.Timezone,
+                localClock.Timezone,
                 legalEntity.Id,
                 new TeamTodaySummary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                 Array.Empty<TeamTodayMember>(),
@@ -578,8 +583,8 @@ public sealed class AttendanceReadHandler(
                 utcNow));
         }
 
-        var dayWindow = AttendanceTodayStateService.GetLocalDayWindow(workDate, scheduleResolution.TimeZone);
-        var scheduledEnd = TeamPresenceMath.ScheduledEnd(workDate, scheduleResolution.Schedule.End, scheduleResolution.TimeZone);
+        var dayWindow = AttendanceTodayStateService.GetLocalDayWindow(workDate, localClock.TimeZone);
+        var schedules = await LoadWorkSchedulesAsync(coveredEmployeeIds, workDate, ct);
 
         var records = await attendance.ListRecordsForDateAsync(currentUser.TenantId, coveredEmployeeIds, workDate, ct);
         var recordsByEmployee = records.ToDictionary(r => r.EmployeeId);
@@ -630,6 +635,9 @@ public sealed class AttendanceReadHandler(
 
         foreach (var employeeId in coveredEmployeeIds)
         {
+            var workSchedule = schedules.For(employeeId, legalEntity, workDate);
+            var scheduleResolution = AttendanceScheduleResolver.ResolveForDate(legalEntity, _ => workSchedule, workDate, utcNow);
+            var scheduledEnd = TeamPresenceMath.ScheduledEnd(workDate, scheduleResolution.Schedule.End, scheduleResolution.TimeZone);
             recordsByEmployee.TryGetValue(employeeId, out var record);
             var employeeBreaks = breaksByEmployee.TryGetValue(employeeId, out var employeeBreakRecords)
                 ? employeeBreakRecords
@@ -645,7 +653,7 @@ public sealed class AttendanceReadHandler(
                 record,
                 hasApprovedLeave,
                 hasOpenBreak,
-                legalEntity.BreakDurationMinutes,
+                workSchedule.BreakMinutes,
                 breakUsedMinutes,
                 scheduleResolution.LocalNow,
                 utcNow);
@@ -681,7 +689,7 @@ public sealed class AttendanceReadHandler(
                 mapped.AttentionSeverity,
                 leaveBlock,
                 TeamPresenceMath.StateSince(mapped.TeamStatus, record, employeeBreaks),
-                TeamPresenceMath.BreakRemainingMinutes(mapped.TeamStatus, legalEntity.BreakDurationMinutes, breakUsedMinutes),
+                TeamPresenceMath.BreakRemainingMinutes(mapped.TeamStatus, workSchedule.BreakMinutes, breakUsedMinutes),
                 TeamPresenceMath.ShiftEndsAt(mapped.TeamStatus, scheduledEnd),
                 record is null ? 0 : PlannerActuals.AttendanceMinutes(
                     record.ActualStart, record.ActualEnd, record.WorkedMinutes, record.BreakMinutes, utcNow),
@@ -719,13 +727,21 @@ public sealed class AttendanceReadHandler(
 
         return Result<TeamTodayResponse>.Success(new TeamTodayResponse(
             workDate,
-            scheduleResolution.Timezone,
+            localClock.Timezone,
             legalEntity.Id,
             summary,
             ordered.Take(limit).ToList(),
             members.Count,
             utcNow));
     }
+
+    /// <summary>Every employee's schedule versions up to <paramref name="upTo"/> in one query. Without a
+    /// provider (older test wiring) everyone follows their legal entity, as before employee schedules.</summary>
+    private async Task<EmployeeWorkScheduleLookup> LoadWorkSchedulesAsync(
+        IReadOnlyCollection<Guid> employeeIds, DateOnly upTo, CancellationToken ct) =>
+        workSchedules is null || employeeIds.Count == 0
+            ? EmployeeWorkScheduleLookup.Empty
+            : await workSchedules.LoadAsync(currentUser.TenantId, employeeIds, upTo, ct);
 
     private static int AttentionSeverityRank(string? severity) => severity switch
     {

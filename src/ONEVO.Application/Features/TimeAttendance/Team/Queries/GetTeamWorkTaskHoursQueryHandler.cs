@@ -50,7 +50,8 @@ public sealed class GetTeamWorkTaskHoursQueryHandler(
             return Result<TeamWorkTaskHoursResponse>.NotFound(NotFoundMessage);
 
         var utcNow = clock.UtcNow;
-        var schedule = AttendanceScheduleResolver.Resolve(legalEntity, utcNow);
+        // Only the legal entity's clock matters here (worked minutes come from attendance rows).
+        var schedule = AttendanceScheduleResolver.LocalClock(legalEntity, utcNow);
         var zone = schedule.TimeZone;
         var today = schedule.WorkDate;
 
