@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.Productivity;
 using ONEVO.Application.Features.Reports.Timesheet;
@@ -194,6 +195,51 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportLeaveTakenReportQuery(
             from, to, departmentId, leaveTypeId, search, format, columns, statuses), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Leave balance for a year: one row per leave entitlement (employee × leave type) of the employees the caller may
+    /// see, in hours as on Leave → Entitlements. negativeOnly keeps only balances below zero.
+    /// </summary>
+    [HttpGet("leave-balance")]
+    [RequirePermission(PermissionCatalog.Leave.Read)]
+    public async Task<IActionResult> GetLeaveBalance(
+        [FromQuery] int year,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? leaveTypeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] bool negativeOnly = false,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetLeaveBalanceReportQuery(
+            year, departmentId, leaveTypeId, search, negativeOnly, previewLimit), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// Leave balance as a file: format xlsx (default) or csv; columns are repeated columns= (row property names);
+    /// none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("leave-balance/export")]
+    [RequirePermission(PermissionCatalog.Leave.Read)]
+    public async Task<IActionResult> ExportLeaveBalance(
+        [FromQuery] int year,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? leaveTypeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] bool negativeOnly = false,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportLeaveBalanceReportQuery(
+            year, departmentId, leaveTypeId, search, format, columns, negativeOnly), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
