@@ -155,6 +155,53 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>
+    /// Overtime &amp; short hours: one row per visible employee for an inclusive range of up to 92 days, comparing worked
+    /// time with required time day by day. Repeat hours=... (overtime, short) to keep only people with overtime and/or
+    /// short hours; none means everyone.
+    /// </summary>
+    [HttpGet("overtime")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> Overtime(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? hours = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetOvertimeReportQuery(from, to, departmentId, search, hours), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full overtime &amp; short hours report as a download. Format is "xlsx" (default) or "csv". Repeat
+    /// columns=... to choose the columns (row property names); none means all, and employeeNumber + name are always
+    /// included.
+    /// </summary>
+    [HttpGet("overtime/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportOvertime(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? hours = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportOvertimeReportQuery(
+            from, to, departmentId, search, format, columns, hours), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
     /// Leave taken: one row per leave request of the employees the caller may see that overlaps from..to (max 92
     /// days). Statuses are repeated statuses= (approved, partly_cancelled, pending, rejected, cancelled); none means all.
     /// previewLimit caps the rows returned (max 500); totalRows and totals cover every row.
