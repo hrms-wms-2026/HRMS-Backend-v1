@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.JoinersLeavers;
 using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.Productivity;
@@ -147,6 +148,51 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportDailyRegisterReportQuery(
             from, to, departmentId, search, format, columns, statuses, includeDaysOff), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Joiners &amp; leavers: one row per movement (joined, left, leaving) dated in from..to (max 92 days). No permission
+    /// attribute, like the Employees list: joiners follow the caller's relationship visibility, and people who left or
+    /// are leaving are only included for callers with company-wide coverage or employees:offboard (decided in the
+    /// handler). Repeat movements=... to narrow it.
+    /// </summary>
+    [HttpGet("joiners-leavers")]
+    public async Task<IActionResult> JoinersLeavers(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? movements = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetJoinersLeaversReportQuery(from, to, departmentId, search, movements), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full joiners &amp; leavers report as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to
+    /// choose the columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("joiners-leavers/export")]
+    public async Task<IActionResult> ExportJoinersLeavers(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? movements = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportJoinersLeaversReportQuery(
+            from, to, departmentId, search, format, columns, movements), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
