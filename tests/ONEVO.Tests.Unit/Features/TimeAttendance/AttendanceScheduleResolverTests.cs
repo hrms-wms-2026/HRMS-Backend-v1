@@ -33,4 +33,36 @@ public sealed class AttendanceScheduleResolverTests
     [Fact]
     public void IsScheduleConfigured_TrueForResolvableTimezoneAndValidHours() =>
         AttendanceScheduleResolver.IsScheduleConfigured(Entity("Asia/Colombo", new(9, 0), new(17, 0))).Should().BeTrue();
+
+    [Theory]
+    [InlineData(60, 450)]   // 09:30-18:00 with a 60-minute break: 7h30m to work
+    [InlineData(null, 510)] // no break configured: the whole shift
+    [InlineData(0, 510)]
+    [InlineData(-15, 510)]  // a negative break never adds time
+    [InlineData(900, 0)]    // a break longer than the shift never goes below zero
+    public void RequiredWorkMinutes_IsTheShiftLessTheBreak(int? breakMinutes, int expected) =>
+        AttendanceScheduleResolver.RequiredWorkMinutes(new(9, 30), new(18, 0), breakMinutes).Should().Be(expected);
+
+    [Fact]
+    public void Resolve_RequiredWorkMinutesExcludesTheBreak()
+    {
+        var entity = Entity("UTC", new(9, 30), new(18, 0));
+        entity.BreakDurationMinutes = 60;
+
+        var schedule = AttendanceScheduleResolver.Resolve(entity, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)).Schedule;
+
+        schedule.RequiredWorkMinutes.Should().Be(450);
+    }
+
+    [Fact]
+    public void ResolveForDate_RequiredWorkMinutesExcludesTheBreak()
+    {
+        var entity = Entity("UTC", new(9, 30), new(18, 0));
+        entity.BreakDurationMinutes = 60;
+
+        var schedule = AttendanceScheduleResolver.ResolveForDate(
+            entity, new DateOnly(2026, 12, 9), new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)).Schedule;
+
+        schedule.RequiredWorkMinutes.Should().Be(450);
+    }
 }

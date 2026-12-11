@@ -50,7 +50,7 @@ public static class AttendanceScheduleResolver
                 isWorkingDay,
                 start,
                 end,
-                (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes));
+                RequiredWorkMinutes(start, end, legalEntity.BreakDurationMinutes)));
     }
 
     public static AttendanceScheduleResolution ResolveForDate(
@@ -71,9 +71,17 @@ public static class AttendanceScheduleResolver
                     .Contains(workDate.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)workDate.DayOfWeek),
                 configuredStart,
                 configuredEnd,
-                (int)(configuredEnd!.Value.ToTimeSpan() - configuredStart!.Value.ToTimeSpan()).TotalMinutes);
+                RequiredWorkMinutes(configuredStart!.Value, configuredEnd!.Value, legalEntity.BreakDurationMinutes));
 
         return new AttendanceScheduleResolution(timezone, zone, localNow, workDate, schedule);
+    }
+
+    /// <summary>The time to work in a day: the shift from start to end less the legal entity's break allowance,
+    /// because breaks are not counted as worked time. The break is clamped to the shift, so it is never negative.</summary>
+    public static int RequiredWorkMinutes(TimeOnly start, TimeOnly end, int? breakDurationMinutes)
+    {
+        var shiftMinutes = (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes;
+        return shiftMinutes - Math.Clamp(breakDurationMinutes ?? 0, 0, Math.Max(0, shiftMinutes));
     }
 
     public static bool ShouldHaveClockedIn(
