@@ -30,6 +30,8 @@ module_catalog_price_history.changed_by_id | unused | no code writes this table'
 monitoring_evidence_assets.legal_hold_id | external | no legal_holds table exists; the purge only checks it is not null
 monitoring_evidence_assets.retention_policy_id | external | no retention policy table exists (retention is MonitoringRetentionOptions)
 monitoring_policy_overrides.scope_id | polymorphic | the type column next to it names the table, so no foreign key is possible
+monitoring_settings.scope_id | polymorphic | the type column next to it names the table, so no foreign key is possible
+monitoring_settings.set_by_id | reference | not reviewed yet: task-39e
 notification_deliveries.event_id | external | the notification event's id (the idempotency key of the delivery), not a row
 notification_deliveries.related_entity_id | polymorphic | the type column next to it names the table, so no foreign key is possible
 notification_templates.active_version_id | reference | a template and its first version are added in one save (NotificationTemplateSeeder, CreateNotificationTemplate); with versions.template_id a key makes a cycle EF cannot order (task 39e)
