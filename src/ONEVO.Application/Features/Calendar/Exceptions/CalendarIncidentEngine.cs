@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces
 using ONEVO.Application.Features.Monitoring.Exceptions.Services;
 using ONEVO.Application.Features.Monitoring.Meetings.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
@@ -34,6 +35,7 @@ public sealed class CalendarIncidentEngine(
     IEnumerable<ICalendarIncidentRule> rules,
     CalendarCaseService cases,
     IDateTimeProvider clock,
+    IEmployeeWorkScheduleProvider workSchedules,
     IMonitoringToggleResolver? toggles = null,
     IEnumerable<IEmployeeMeetingOccurrenceSource>? occurrenceSources = null)
 {
@@ -99,12 +101,32 @@ public sealed class CalendarIncidentEngine(
                 var dayStart = new DateTimeOffset(local, zone.GetUtcOffset(local));
                 return new CalendarInterval(dayStart, dayStart.AddDays(1));
             }).ToList();
-        CalendarWorkingHours? hours = legalEntity is not null && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity)
-            ? new CalendarWorkingHours(zone, legalEntity.WorkStartTime!.Value, legalEntity.WorkEndTime!.Value,
-                AttendanceScheduleResolver.ParseWorkingDays(legalEntity.StandardWorkingDays))
-            : null;
+        var hours = legalEntity is null ? null : await WorkingHoursAsync(tenantId, employeeId, legalEntity, zone, from, to, ct);
 
         return new CalendarIncidentInput(employeeId, now, views, leaveIntervals, holidays, hours);
+    }
+
+    /// <summary>The employee's hours for each local date of the window: their own schedule version or the legal entity's
+    /// hours, in the legal entity's zone. A date whose schedule is not set has no hours; null when no date in the window has
+    /// any (as an unconfigured legal entity always gave).</summary>
+    private async Task<CalendarWorkingHours?> WorkingHoursAsync(Guid tenantId, Guid employeeId,
+        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, TimeZoneInfo zone, DateTimeOffset from, DateTimeOffset to,
+        CancellationToken ct)
+    {
+        var first = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(from, zone).DateTime);
+        var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(to, zone).DateTime);
+        var schedules = await workSchedules.LoadAsync(tenantId, [employeeId], last, ct);
+        var byDate = new Dictionary<DateOnly, CalendarDayHours?>();
+        for (var date = first; date <= last; date = date.AddDays(1))
+        {
+            var schedule = schedules.For(employeeId, legalEntity, date);
+            byDate[date] = AttendanceScheduleResolver.IsScheduleConfigured(legalEntity, schedule)
+                ? new CalendarDayHours(schedule.Start!.Value, schedule.End!.Value, schedule.WorkingDays)
+                : null;
+        }
+        return byDate.Values.Any(h => h is not null)
+            ? new CalendarWorkingHours(zone, date => byDate.GetValueOrDefault(date))
+            : null;
     }
 
     /// <summary>What the rules, the evidence and the reviewer may see of a meeting's title: a private event stays private.</summary>

@@ -244,6 +244,20 @@ public sealed class WorkAreaChangeRequestRuntimeHttpIntegrationTestsFixture : IA
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        // Tenant provisioning already creates the one default full-company policy (MTG-03); a second
+        // overlapping one would make the policy ambiguous. Backdate and adjust the default instead.
+        var seededDefault = await db.ClockInPolicies.SingleOrDefaultAsync(p =>
+            p.TenantId == tenantId && p.LegalEntityId == legalEntityId
+            && p.ScopeType == ClockInPolicy.ScopeFullCompany && p.IsActive);
+        if (seededDefault is not null)
+        {
+            seededDefault.EffectiveFrom = new DateOnly(2020, 1, 1);
+            seededDefault.CorrectionRequiresApproval = false;
+            seededDefault.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+            return;
+        }
+
         db.ClockInPolicies.Add(new ClockInPolicy
         {
             Id = Guid.NewGuid(),

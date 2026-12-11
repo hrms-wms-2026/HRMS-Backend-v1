@@ -46,7 +46,7 @@ public sealed class PlannerRangeIntegrationTests
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(Now),
-            Options.Create(new PlannerOptions { Enabled = enabled }));
+            Options.Create(new PlannerOptions { Enabled = enabled }), new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static async Task PlanAsync(World w, DateTimeOffset start, DateTimeOffset end)
     {

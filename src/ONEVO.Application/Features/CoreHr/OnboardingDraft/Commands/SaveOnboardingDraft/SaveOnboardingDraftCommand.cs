@@ -23,4 +23,7 @@ public record SaveOnboardingDraftCommand(
     Guid? ReportsToEmployeeId,
     bool? PhotoRequiredOverride = null,
     bool? LocationCaptureOverride = null,
-    Guid? AvatarFileId = null) : IRequest<Result<OnboardingDraftResponse>>;
+    Guid? AvatarFileId = null,
+    // Bulk onboarding only: the reporting manager is named but has no active seat yet (another row of
+    // the same file, or still invited), so it is set on the draft when the batch is finalized.
+    bool ReportingManagerSetAtFinalize = false) : IRequest<Result<OnboardingDraftResponse>>;

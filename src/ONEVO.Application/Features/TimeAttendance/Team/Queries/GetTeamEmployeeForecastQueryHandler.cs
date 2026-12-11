@@ -6,6 +6,7 @@ using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.TimeAttendance.Team.DTOs;
 using ONEVO.Application.Features.TimeAttendance.Team.Services;
@@ -20,8 +21,8 @@ namespace ONEVO.Application.Features.TimeAttendance.Team.Queries;
 /// Employee overtime forecast (spec 2026-11-08 §4b). Population is Team Status's and Work vs task hours' (CoveredTeam:
 /// attendance:read TimeTrackingRead coverage, the actor stripped). Per employee, the open estimated tasks due today or
 /// later (projects of the viewer's legal entity) are run through the monitor's EDF windows at the employee's 4-week task rate
-/// (<see cref="OvertimeForecast.EmployeeWindows"/>, shares from <see cref="ProjectMonitorRules.RemainingShare"/>), on the
-/// legal entity's working calendar. With no such task the employee is on_track with zeros.
+/// (<c>OvertimeForecast.EmployeeWindows</c>,
+/// shares from <see cref="ProjectMonitorRules.RemainingShare"/>), on each employee's work schedule for each date. With no such task the employee is on_track with zeros.
 /// </summary>
 public sealed class GetTeamEmployeeForecastQueryHandler(
     ICurrentUser currentUser,
@@ -32,7 +33,8 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
     IConversionRateReader rates,
     IForecastTaskReader tasks,
     IDateTimeProvider clock,
-    ITaskRateSettingRepository rateSettings)
+    ITaskRateSettingRepository rateSettings,
+    IEmployeeWorkScheduleProvider workSchedules)
     : IRequestHandler<GetTeamEmployeeForecastQuery, Result<TeamEmployeeForecastResponse>>
 {
     public static readonly IReadOnlyList<string> Sorts = ["overtime", "requiredRate", "rate", "name"];
@@ -59,8 +61,7 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
         if (legalEntity is null)
             return Result<TeamEmployeeForecastResponse>.NotFound(NotFoundMessage);
 
-        var today = AttendanceScheduleResolver.Resolve(legalEntity, clock.UtcNow).WorkDate;
-        var calendar = WorkCapacityCalculator.FromLegalEntity(legalEntity);
+        var today = AttendanceScheduleResolver.LocalClock(legalEntity, clock.UtcNow).WorkDate;
         // The viewer's Legal Entity: the population and the tasks are scoped to it.
         var maxTaskRate = await rateSettings.MaxTaskRateAsync(tenantId, legalEntityId, ct);
         var covered = await CoveredTeam.CoveredEmployeeIdsAsync(authority, currentUser.UserId, legalEntityId, actor.Id, ct);
@@ -75,6 +76,10 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             memberModules = await tasks.ListMemberModulesAsync(tenantId, legalEntityId, covered, ct);
         }
         var rateSet = await rates.ReadAsync(tenantId, legalEntity, covered, ct);
+        // Each member's capacity follows the schedule in force on each date up to the deadline (their own version, or the
+        // legal entity's hours), so a change inside the window counts from its date: one read up to the latest due date.
+        var lastDue = openTasks.Select(t => t.DueDate).OfType<DateOnly>().Where(d => d >= today).DefaultIfEmpty(today).Max();
+        var schedules = await workSchedules.LoadAsync(tenantId, covered, lastDue, ct);
         var tasksByEmployee = openTasks.ToLookup(t => t.EmployeeId);
         var membershipsByEmployee = memberModules.ToLookup(m => m.EmployeeId);
 
@@ -86,7 +91,8 @@ public sealed class GetTeamEmployeeForecastQueryHandler(
             var window = OvertimeForecast.EmployeeWindows(
                 mine.Where(t => t.DueDate is not null && t.EstimatedHours is > 0)
                     .Select(t => (t.DueDate!.Value, Share(t))),
-                calendar, today, rate?.Rate, maxTaskRate);
+                (from, to) => WorkCapacityCalculator.Capacity(schedules, id, legalEntity, from, to),
+                today, rate?.Rate, maxTaskRate);
             var figures = window?.Figures
                 ?? new ForecastFigures(0m, 0m, rate?.Rate, 0m, 0m, 0m, ForecastStatuses.OnTrack);
             var status = window?.Status ?? ForecastStatuses.OnTrack;

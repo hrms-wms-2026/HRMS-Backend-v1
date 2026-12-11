@@ -31,6 +31,10 @@ public sealed class FilesControllerTests
         Assert.Equal("private, max-age=900", controller.Response.Headers.CacheControl);
         Assert.Equal(etag, controller.Response.Headers.ETag);
         Assert.Equal("Cookie, Origin", controller.Response.Headers.Vary);
+        // The 304 is not a FileResult, so UserFileResponseFilter never relaxes the global
+        // same-origin CORP on it; the browser would merge that into the cached image and block the
+        // cross-port <img> (4200 -> 7229) once max-age runs out.
+        Assert.Equal("same-site", controller.Response.Headers["Cross-Origin-Resource-Policy"]);
         Assert.Equal("nosniff", controller.Response.Headers["X-Content-Type-Options"]);
         Assert.Equal(3, controller.Response.ContentLength);
     }
@@ -57,6 +61,10 @@ public sealed class FilesControllerTests
         Assert.Equal("private, max-age=900", controller.Response.Headers.CacheControl);
         Assert.Equal(etag, controller.Response.Headers.ETag);
         Assert.Equal("Cookie, Origin", controller.Response.Headers.Vary);
+        // The 304 is not a FileResult, so UserFileResponseFilter never relaxes the global
+        // same-origin CORP on it; the browser would merge that into the cached image and block the
+        // cross-port <img> (4200 -> 7229) once max-age runs out.
+        Assert.Equal("same-site", controller.Response.Headers["Cross-Origin-Resource-Policy"]);
         Assert.Null(controller.Response.ContentLength);
     }
 

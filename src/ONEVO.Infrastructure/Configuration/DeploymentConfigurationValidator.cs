@@ -88,6 +88,9 @@ public static class DeploymentConfigurationValidator
         else if (IsPlaceholderHost(rootDomain))
             problems.Add("Tenancy:RootDomain points at a local or example host.");
 
+        if (configuration.GetSection("Tenancy:LocalRootHostAliases").GetChildren().Any(c => !string.IsNullOrWhiteSpace(c.Value)))
+            problems.Add("Tenancy:LocalRootHostAliases is for local development only and must be empty.");
+
         foreach (var key in RequiredUrls)
         {
             var value = configuration[key];

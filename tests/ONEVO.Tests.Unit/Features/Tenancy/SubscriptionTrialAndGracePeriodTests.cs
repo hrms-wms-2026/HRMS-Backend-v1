@@ -36,6 +36,7 @@ public class SubscriptionTrialAndGracePeriodTests
     private readonly Mock<ITenantOwnerInvitationService> _invitationService = new();
     private readonly Mock<IWritableTenantContext> _tenantContext = new();
     private readonly Mock<IWorkModeSeeder> _workModeSeeder = new();
+    private readonly Mock<ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces.IClockInPolicyRepository> _clockInPolicies = new();
 
     private readonly DateTimeOffset _now = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -51,7 +52,8 @@ public class SubscriptionTrialAndGracePeriodTests
         _clock.Object,
         _invitationService.Object,
         _tenantContext.Object,
-        _workModeSeeder.Object);
+        _workModeSeeder.Object,
+        new ONEVO.Application.Features.OrgStructure.Services.LegalEntityDefaultsSeeder(_clockInPolicies.Object, _clock.Object));
 
     private static CreateTenantCommand BuildCommand(int? trialPeriodDays = null, int? unpaidGracePeriodDays = null) =>
         new("Acme Corp", "acme-corp", "office_it", "51-200",
@@ -63,6 +65,8 @@ public class SubscriptionTrialAndGracePeriodTests
 
     public SubscriptionTrialAndGracePeriodTests()
     {
+        _clockInPolicies.Setup(r => r.ListByLegalEntityAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy>());
         _currentUser.Setup(u => u.IsAuthenticated).Returns(true);
         _currentUser.Setup(u => u.UserId).Returns(Guid.NewGuid());
         _clock.Setup(c => c.UtcNow).Returns(_now);
@@ -176,5 +180,50 @@ public class SubscriptionTrialAndGracePeriodTests
         _capturedSubscription!.Status.Should().Be("active");
         _capturedSubscription.TrialStartDate.Should().BeNull();
         _capturedSubscription.TrialEndDate.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Handle_WithSeats_StoresSeatPolicyAndDefaultsOverageToFalse()
+    {
+        var command = BuildCommand() with
+        {
+            Subscription = new SubscriptionInfo(PlanId, "monthly", "subscription", IncludedSeats: 25)
+        };
+
+        var result = await BuildHandler().Handle(command, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _capturedSubscription!.IncludedSeats.Should().Be(25);
+        _capturedSubscription.OverageAllowed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Handle_WithoutSeats_LeavesSeatPolicyUnset()
+    {
+        var result = await BuildHandler().Handle(BuildCommand(), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _capturedSubscription!.IncludedSeats.Should().BeNull();
+        _capturedSubscription.OverageAllowed.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Handle_TestTenant_IsActiveWithNoTrialAndTestCommercialModel()
+    {
+        var command = BuildCommand(trialPeriodDays: 14) with
+        {
+            Subscription = new SubscriptionInfo(PlanId, "monthly", "subscription", TrialPeriodDays: 14,
+                IncludedSeats: 10, OverageAllowed: true, IsTest: true)
+        };
+
+        var result = await BuildHandler().Handle(command, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _capturedSubscription!.CommercialModel.Should().Be("test");
+        _capturedSubscription.Status.Should().Be("active");
+        _capturedSubscription.TrialStartDate.Should().BeNull();
+        _capturedSubscription.TrialEndDate.Should().BeNull();
+        _capturedSubscription.IncludedSeats.Should().Be(10);
+        _capturedSubscription.OverageAllowed.Should().BeTrue();
     }
 }

@@ -8,6 +8,7 @@ using ONEVO.Application.Features.CoreHr.PositionAssignment.Models;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.OrgStructure.Services;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 
 namespace ONEVO.Application.Features.CoreHr.EmployeeAuthority.Services;
@@ -178,18 +179,17 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
     private async Task AddManagedVisibilityAsync(
         Guid tenantId, Guid legalEntityId, Guid ownerPositionId, HashSet<Guid> candidateIds, CancellationToken ct)
     {
-        // ListCoverageByOwnerPositionAsync returns every coverage record owned by this position
-        // regardless of status (it backs the coverage-management UI, which needs to show
-        // inactive rows too) - the resolver must filter to active itself.
-        var coverageRows = (await _positionRepository.ListCoverageByOwnerPositionAsync(
-                tenantId, legalEntityId, ownerPositionId, ct))
-            .Where(c => c.Status == ManagementCoverageRecord.StatusActive)
-            .ToList();
+        // One load of the legal entity's active coverage: the actor's own rows, plus the
+        // reporting-structure rows the position-tree walk below follows.
+        var activeCoverage = await _positionRepository.ListActiveCoverageByLegalEntityAsync(
+            tenantId, legalEntityId, ct);
+        var coverageRows = activeCoverage.Where(c => c.OwnerPositionId == ownerPositionId).ToList();
 
-        var coveredPositionIds = coverageRows
+        var directlyCoveredPositionIds = coverageRows
             .Where(c => c.CoveredTargetType == ManagementCoverageRecord.TargetPosition && c.CoveredPositionId is not null)
-            .Select(c => c.CoveredPositionId!.Value)
-            .ToList();
+            .Select(c => c.CoveredPositionId!.Value);
+        var coveredPositionIds = ManagementCoverageTree.ExpandReportingStructure(
+            activeCoverage, directlyCoveredPositionIds, ownerPositionId).ToList();
 
         var coveredDepartmentIds = coverageRows
             .Where(c => c.CoveredTargetType == ManagementCoverageRecord.TargetDepartment && c.CoveredDepartmentId is not null)

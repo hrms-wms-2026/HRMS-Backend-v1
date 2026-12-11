@@ -4,6 +4,16 @@ namespace ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 
 public interface ILeaveRequestReadRepository
 {
+    /// <summary>Every request (any status) of the given employees whose StartAt..EndAt overlaps [from, to] in UTC
+    /// days, with its leave type, the approving employee's name and all of its day allocations (active and
+    /// cancelled). One batched read for the Leave taken report.</summary>
+    Task<IReadOnlyList<LeaveReportRequestRow>> ListForReportAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<LeaveRequest>> ListApprovedCoveringAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,
@@ -30,3 +40,10 @@ public interface ILeaveRequestReadRepository
         DateOnly to,
         CancellationToken ct = default);
 }
+
+public sealed record LeaveReportRequestRow(
+    LeaveRequest Request,
+    string LeaveTypeName,
+    bool LeaveTypeIsPaid,
+    string? ApprovedByName,
+    IReadOnlyList<LeaveRequestDayAllocation> Allocations);

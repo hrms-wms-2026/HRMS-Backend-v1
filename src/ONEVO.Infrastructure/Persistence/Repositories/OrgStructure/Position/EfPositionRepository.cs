@@ -200,6 +200,15 @@ public class EfPositionRepository : IPositionRepository
         return count;
     }
 
+    public async Task<bool> AnyActiveWithDepartmentAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        var any = await _db.Positions
+            .AsNoTracking()
+            .AnyAsync(position => position.TenantId == tenantId && position.IsActive && position.DepartmentId != null, ct);
+
+        return any;
+    }
+
     public async Task<IReadOnlyDictionary<Guid, int>> CountActiveByDepartmentIdsAsync(
         Guid tenantId, Guid legalEntityId, IReadOnlyCollection<Guid> departmentIds, CancellationToken ct = default)
     {
@@ -391,6 +400,17 @@ public class EfPositionRepository : IPositionRepository
 
         return result;
     }
+
+    public async Task<IReadOnlyList<ManagementCoverageRecord>> ListActiveCoverageByLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, CancellationToken ct = default)
+        => await _db.ManagementCoverageRecords
+            .AsNoTracking()
+            .Where(m => m.TenantId == tenantId
+                && m.LegalEntityId == legalEntityId
+                && m.Status == ManagementCoverageRecord.StatusActive)
+            .OrderBy(m => m.OwnerOrder)
+            .ThenBy(m => m.Id)
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<ManagementCoverageRecord>> ListCoverageByOwnerPositionAsync(
         Guid tenantId, Guid legalEntityId, Guid ownerPositionId, CancellationToken ct = default)

@@ -51,8 +51,19 @@ public sealed record CalendarInterval(DateTimeOffset From, DateTimeOffset To)
     public bool Overlaps(DateTimeOffset from, DateTimeOffset to) => From < to && from < To;
 }
 
-/// <summary>The employee's working hours in their company's time zone; <see cref="Days"/> are ISO weekdays (Mon=1..Sun=7).</summary>
-public sealed record CalendarWorkingHours(TimeZoneInfo Zone, TimeOnly Start, TimeOnly End, IReadOnlySet<int> Days);
+/// <summary>The employee's working hours in their company's time zone. <see cref="ForDate"/> gives the hours in force on a
+/// local date (an employee's schedule can change on a date), or null when no schedule is set that day.</summary>
+public sealed record CalendarWorkingHours(TimeZoneInfo Zone, Func<DateOnly, CalendarDayHours?> ForDate)
+{
+    /// <summary>The same hours on every date.</summary>
+    public CalendarWorkingHours(TimeZoneInfo zone, TimeOnly start, TimeOnly end, IReadOnlySet<int> days)
+        : this(zone, _ => new CalendarDayHours(start, end, days))
+    {
+    }
+}
+
+/// <summary>One date's working window; <see cref="Days"/> are ISO weekdays (Mon=1..Sun=7).</summary>
+public sealed record CalendarDayHours(TimeOnly Start, TimeOnly End, IReadOnlySet<int> Days);
 
 public sealed record CalendarIncidentInput(
     Guid EmployeeId, DateTimeOffset Now, IReadOnlyList<CalendarMeetingView> Meetings,
@@ -381,14 +392,17 @@ public sealed class OffHoursRule : ICalendarIncidentRule
             var start = TimeZoneInfo.ConvertTime(m.Start, hours.Zone);
             var end = TimeZoneInfo.ConvertTime(m.End, hours.Zone);
             var day = DateOnly.FromDateTime(start.DateTime);
+            // The hours in force on the meeting's own date; none set that day means nothing to compare against.
+            if (hours.ForDate(day) is not { } window)
+                continue;
             var iso = day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek;
-            var outside = !hours.Days.Contains(iso)
-                || TimeOnly.FromDateTime(start.DateTime) < hours.Start
+            var outside = !window.Days.Contains(iso)
+                || TimeOnly.FromDateTime(start.DateTime) < window.Start
                 || DateOnly.FromDateTime(end.DateTime) != day
-                || TimeOnly.FromDateTime(end.DateTime) > hours.End;
+                || TimeOnly.FromDateTime(end.DateTime) > window.End;
             if (outside)
                 yield return new CalendarIncidentFinding(Code, m.EventId, m.OccurrenceKey, CalendarIncidentConfidence.Provider,
-                    CalendarIncidentExclusions.Evidence(m, ("workStart", hours.Start.ToString("HH:mm")), ("workEnd", hours.End.ToString("HH:mm"))));
+                    CalendarIncidentExclusions.Evidence(m, ("workStart", window.Start.ToString("HH:mm")), ("workEnd", window.End.ToString("HH:mm"))));
         }
     }
 }

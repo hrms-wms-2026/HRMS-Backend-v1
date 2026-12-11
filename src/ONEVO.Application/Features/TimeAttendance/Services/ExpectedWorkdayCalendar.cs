@@ -21,6 +21,13 @@ public static class ExpectedWorkdayCalendar
 
     public static ExpectedWorkdays Build(
         IReadOnlySet<int> workingWeekdays, IReadOnlySet<DateOnly> holidays,
+        DateOnly from, DateOnly to, DateOnly hireDate, DateOnly? terminationDate, DateOnly today) =>
+        Build(d => workingWeekdays.Contains(IsoWeekday(d)), holidays, from, to, hireDate, terminationDate, today);
+
+    /// <summary>Per-date form: <paramref name="isWorkingDay"/> answers for each date on its own, so a period
+    /// that crosses an employee's schedule change uses each version on its own dates.</summary>
+    public static ExpectedWorkdays Build(
+        Func<DateOnly, bool> isWorkingDay, IReadOnlySet<DateOnly> holidays,
         DateOnly from, DateOnly to, DateOnly hireDate, DateOnly? terminationDate, DateOnly today)
     {
         var start = from > hireDate ? from : hireDate;
@@ -34,7 +41,7 @@ public static class ExpectedWorkdayCalendar
 
         var expected = new HashSet<DateOnly>();
         for (var d = start; d <= end; d = d.AddDays(1))
-            if (workingWeekdays.Contains(IsoWeekday(d)) && !inRangeHolidays.Contains(d))
+            if (isWorkingDay(d) && !inRangeHolidays.Contains(d))
                 expected.Add(d);
 
         return new ExpectedWorkdays(from, to, start, end, expected, inRangeHolidays);

@@ -13,12 +13,14 @@ using ONEVO.Application.Features.Leave.Request.Options;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Application.Features.Leave.Type.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 using ONEVO.Domain.Features.Leave.Type.Entities;
+using ONEVO.Domain.Features.TimeAttendance.Entities;
 using ONEVO.Tests.Unit.Features.Leave.Entitlement;
 using Xunit;
 
@@ -38,6 +40,40 @@ public class LeaveRequestSubmissionEvaluatorTests
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().Be(LeaveRequestMessages.StartInPast);
+    }
+
+    [Fact]
+    public async Task Evaluate_InCompanyBlackout_AddsWarningButStillSucceeds()
+    {
+        var harness = Harness.Create();
+        var departmentId = Guid.NewGuid();
+        harness.Employee.DepartmentId = departmentId;
+        var blackout = new ONEVO.Domain.Features.Leave.Blackout.Entities.LeaveBlackoutPeriod
+        {
+            Id = Guid.NewGuid(), TenantId = harness.TenantId, Name = "Audit week",
+            StartDate = new DateOnly(2026, 8, 17), EndDate = new DateOnly(2026, 8, 28), IsActive = true
+        };
+        harness.Blackouts.Setup(x => x.FindMatchingAsync(
+                harness.TenantId, harness.LegalEntityId, departmentId, harness.LeaveTypeId,
+                It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([blackout]);
+
+        var result = await harness.EvaluateDefaultAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        var warning = result.Value!.Warnings.Should().ContainSingle(w => w.Code == "company_blackout").Subject;
+        warning.Message.Should().Contain("Audit week (2026-08-17 to 2026-08-28)");
+    }
+
+    [Fact]
+    public async Task Evaluate_OutsideCompanyBlackout_HasNoBlackoutWarning()
+    {
+        var harness = Harness.Create();
+
+        var result = await harness.EvaluateDefaultAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Warnings.Should().NotContain(w => w.Code == "company_blackout");
     }
 
     [Fact]
@@ -314,6 +350,37 @@ public class LeaveRequestSubmissionEvaluatorTests
         result.Value.HoursByDate.Should().Equal(4.00m);
     }
 
+    [Fact]
+    public async Task Evaluate_UsesEmployeeOverride()
+    {
+        // Legal entity: 09-18 with a 60-minute break (8h). The employee's own schedule from that day: 10-14, no break.
+        var harness = Harness.Create();
+        harness.UseOverride(new DateOnly(2026, 8, 18), new TimeOnly(10, 0), new TimeOnly(14, 0), 0);
+
+        var result = await harness.EvaluateDefaultAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TotalHours.Should().Be(4.00m);
+        result.Value.HoursByDate.Should().Equal(4.00m);
+        harness.WorkSchedules.Verify(x => x.LoadAsync(
+            harness.TenantId,
+            It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(harness.Employee.Id)),
+            new DateOnly(2026, 8, 18),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Evaluate_WhenLegalEntityHasNoHoursButOverrideDoes_Succeeds()
+    {
+        var harness = Harness.Create(workWindowSet: false);
+        harness.UseOverride(new DateOnly(2026, 8, 1), new TimeOnly(9, 0), new TimeOnly(13, 0), 0);
+
+        var result = await harness.EvaluateDefaultAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.TotalHours.Should().Be(4.00m);
+    }
+
     private static DateTimeOffset At(int year, int month, int day, int hour) =>
         new(year, month, day, hour, 0, 0, TimeSpan.Zero);
 
@@ -329,10 +396,12 @@ public class LeaveRequestSubmissionEvaluatorTests
         public Mock<ILeavePolicyResolver> Resolver { get; } = new();
         public bool PolicyResolved { get; set; } = true;
         public Mock<IDateTimeProvider> Clock { get; } = new();
+        public Mock<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService> Blackouts { get; } = new();
         public Mock<ILeaveRequestRepository> Requests { get; } = new();
         public Mock<ILeaveApproverResolver> Approvers { get; } = new();
         public Mock<IEmployeeRepository> Employees { get; } = new();
         public Mock<ILeaveEntitlementRepository> Entitlements { get; } = new();
+        public Mock<IEmployeeWorkScheduleProvider> WorkSchedules { get; } = new();
         public LeaveRequestSubmissionEvaluator Sut { get; }
         public LeaveEntitlement Entitlement { get; }
 
@@ -421,6 +490,12 @@ public class LeaveRequestSubmissionEvaluatorTests
             conflicts.Setup(x => x.ListConflictsAsync(TenantId, Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
 
+            Blackouts.Setup(x => x.FindMatchingAsync(TenantId, It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+
+            WorkSchedules.Setup(x => x.LoadAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(EmployeeWorkScheduleLookup.Empty);
+
             var team = new Mock<ILeaveTeamAbsenceWarningService>();
             team.Setup(x => x.BuildWarningAsync(TenantId, Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((LeaveTeamAbsenceWarning?)null);
@@ -437,11 +512,28 @@ public class LeaveRequestSubmissionEvaluatorTests
                 Approvers.Object,
                 conflicts.Object,
                 team.Object,
+                Blackouts.Object,
+                WorkSchedules.Object,
                 Clock.Object,
                 Options.Create(new LeaveRequestOptions
                 {
                     AllowBackdatedRequests = allowBackdated,
                     MaximumRequestRangeDays = 3660
+                }));
+        }
+
+        /// <summary>Gives the employee their own work schedule from <paramref name="from"/> (Mon-Fri).</summary>
+        public void UseOverride(DateOnly from, TimeOnly start, TimeOnly end, int breakMinutes)
+        {
+            var version = new EmployeeWorkSchedule
+            {
+                Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = Employee.Id, EffectiveFrom = from,
+                Start = start, End = end, BreakMinutes = breakMinutes, WorkingDays = "[1,2,3,4,5]"
+            };
+            WorkSchedules.Setup(x => x.LoadAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new EmployeeWorkScheduleLookup(new Dictionary<Guid, IReadOnlyList<EmployeeWorkSchedule>>
+                {
+                    [Employee.Id] = [version]
                 }));
         }
 

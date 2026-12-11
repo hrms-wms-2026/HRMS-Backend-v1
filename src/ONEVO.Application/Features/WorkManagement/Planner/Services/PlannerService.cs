@@ -4,6 +4,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Meetings.Services;
 using ONEVO.Application.Features.WorkManagement.Planner.Contracts;
@@ -36,10 +37,13 @@ public sealed class PlannerService : IPlannerBlockWriter
     private readonly IUnitOfWork _unitOfWork;
     private readonly IDateTimeProvider _clock;
     private readonly IOptions<PlannerOptions> _options;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
 
     public PlannerService(IPlannerRepository planner, IMeetingRepository meetings, ICalendarTimezoneResolver timezones,
-        IEmployeeRepository employees, IUnitOfWork unitOfWork, IDateTimeProvider clock, IOptions<PlannerOptions> options)
+        IEmployeeRepository employees, IUnitOfWork unitOfWork, IDateTimeProvider clock, IOptions<PlannerOptions> options,
+        IEmployeeWorkScheduleProvider workSchedules)
     {
+        _workSchedules = workSchedules;
         _planner = planner;
         _meetings = meetings;
         _timezones = timezones;
@@ -91,6 +95,8 @@ public sealed class PlannerService : IPlannerBlockWriter
         var tasks = await _planner.GetTasksAsync(tenantId, callerEmployeeId, blocks.Select(b => b.TaskId).Distinct().ToList(), ct);
         var sessions = await _planner.ListSessionsAsync(tenantId, callerEmployeeId, start, end, ct);
         var legalEntity = await _planner.GetEmployeeLegalEntityAsync(tenantId, callerEmployeeId, ct);
+        // Each day's window follows the schedule in force that day (the employee's own version or the legal entity's hours).
+        var schedules = await _workSchedules.LoadAsync(tenantId, [callerEmployeeId], to, ct);
         var blocksByDay = blocks.ToLookup(b => DayOf(b.StartAt, zone.Value.Info));
 
         var days = new List<PlannerRangeDay>(to.DayNumber - from.DayNumber + 1);
@@ -106,7 +112,7 @@ public sealed class PlannerService : IPlannerBlockWriter
                     b.StartAt, b.EndAt, (int)(b.EndAt - b.StartAt).TotalMinutes, actual, task?.AssignedToEmployee ?? false,
                     task?.CategoryName ?? string.Empty, task?.CategoryKind ?? TaskCategoryKinds.Task, task?.CategoryIcon);
             }).ToList();
-            var window = PlannerWorkWindows.For(legalEntity, day);
+            var window = PlannerWorkWindows.For(legalEntity, schedules.For(callerEmployeeId, legalEntity, day), day);
             days.Add(new PlannerRangeDay(day, DayCheck(day, today) is null, window, views, views.Sum(v => v.PlannedMinutes),
                 window?.WorkingMinutes ?? 0));
         }

@@ -14,6 +14,7 @@ public class CreateWorkModeCommandHandlerTests
     private readonly Mock<ILegalEntityRepository> _legalEntities = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
+    private readonly Mock<ILegalEntityDefaultsSeeder> _defaults = new();
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly Guid _legalEntityId = Guid.NewGuid();
 
@@ -25,7 +26,7 @@ public class CreateWorkModeCommandHandlerTests
         _clock.SetupGet(x => x.UtcNow).Returns(DateTimeOffset.UtcNow);
         _legalEntities.Setup(x => x.GetByIdForTenantAsync(_tenantId, _legalEntityId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LegalEntity { Id = _legalEntityId, TenantId = _tenantId, IsActive = true });
-        return new CreateWorkModeCommandHandler(_workModes.Object, _legalEntities.Object, _currentUser.Object, _clock.Object);
+        return new CreateWorkModeCommandHandler(_workModes.Object, _legalEntities.Object, _currentUser.Object, _clock.Object, _defaults.Object);
     }
 
     [Fact]
@@ -81,5 +82,41 @@ public class CreateWorkModeCommandHandlerTests
         Assert.False(result.Value.IsSystemSeeded);
         _workModes.Verify(x => x.AddAsync(It.IsAny<Domain.Features.TimeAttendance.Entities.WorkMode>(), It.IsAny<CancellationToken>()), Times.Once);
         _workModes.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_ValidRequest_EnsuresDefaultClockInPolicyBeforeSaving()
+    {
+        _workModes.Setup(x => x.CountActiveAsync(_tenantId, _legalEntityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        _workModes.Setup(x => x.NameExistsAsync(_tenantId, _legalEntityId, "Field", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        var calls = new List<string>();
+        _defaults.Setup(x => x.AddDefaultClockInPolicyAsync(It.IsAny<LegalEntity>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("policy")).ReturnsAsync(true);
+        _workModes.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("save")).ReturnsAsync(1);
+        var handler = CreateHandler();
+
+        var result = await handler.Handle(
+            new CreateWorkModeCommand(_legalEntityId, "Field", false, true, false, false, false, false), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        _defaults.Verify(x => x.AddDefaultClockInPolicyAsync(
+            It.Is<LegalEntity>(le => le.Id == _legalEntityId), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(new[] { "policy", "save" }, calls);
+    }
+
+    [Fact]
+    public async Task Handle_Conflict_DoesNotTouchClockInPolicy()
+    {
+        _workModes.Setup(x => x.CountActiveAsync(_tenantId, _legalEntityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(5);
+        var handler = CreateHandler();
+
+        await handler.Handle(
+            new CreateWorkModeCommand(_legalEntityId, "Field", false, true, false, false, false, false), CancellationToken.None);
+
+        _defaults.Verify(x => x.AddDefaultClockInPolicyAsync(It.IsAny<LegalEntity>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
