@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Reports.EmployeeDirectory;
 using ONEVO.Application.Features.Reports.JoinersLeavers;
 using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
+using ONEVO.Application.Features.Reports.MeetingAttendance;
 using ONEVO.Application.Features.Reports.Productivity;
 using ONEVO.Application.Features.Reports.ProjectHours;
 using ONEVO.Application.Features.Reports.TaskDelivery;
@@ -652,6 +653,55 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportProjectHoursReportQuery(
             from, to, departmentId, projectId, search, format, columns, budget), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Meeting attendance: one row per person per meeting occurrence that started in the range and has ended, for the
+    /// caller and the people below them in their current reporting line (caller's legal entity). There is deliberately
+    /// no permission attribute: like the profile's meeting attendance view, who may be listed is the reporting line
+    /// alone, decided in the handler, with no role or HR shortcut. Repeat outcomes=... (joined, no_join_recorded,
+    /// unknown, not_tracked: any match) and add late_or_left_early to keep only late joins or early leaves.
+    /// </summary>
+    [HttpGet("meeting-attendance")]
+    public async Task<IActionResult> MeetingAttendance(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? outcomes = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new GetMeetingAttendanceReportQuery(from, to, departmentId, search, outcomes, previewLimit), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full meeting attendance report as a download, with the same reporting-line visibility. Format is "xlsx"
+    /// (default) or "csv". Repeat columns=... to choose the columns (row property names); none means all, and
+    /// employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("meeting-attendance/export")]
+    public async Task<IActionResult> ExportMeetingAttendance(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? outcomes = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportMeetingAttendanceReportQuery(
+            from, to, departmentId, search, format, columns, outcomes), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
