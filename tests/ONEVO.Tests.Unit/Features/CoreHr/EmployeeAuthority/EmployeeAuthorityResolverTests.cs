@@ -529,6 +529,98 @@ public sealed class EmployeeAuthorityResolverTests
         Assert.Equal(EmployeeApprovalRouteSource.PositionCoverage, result.Value.Source);
     }
 
+    // A subject whose position is covered by its reporting-structure parent (automatic row) and
+    // whose department is covered by hand by another position. Returns the two owners.
+    private static (EmployeeAuthorityTestGraph Graph, Guid LegalEntityId, ONEVO.Domain.Features.CoreHr.Entities.Employee Subject,
+        ONEVO.Domain.Features.CoreHr.Entities.Employee StructureOwner, ONEVO.Domain.Features.CoreHr.Entities.Employee ManualOwner)
+        BuildManualDepartmentVsStructurePosition(string manualDepartmentSource, bool manualOwnerCanApprove = true)
+    {
+        var graph = new EmployeeAuthorityTestGraph();
+        var legalEntityId = Guid.NewGuid();
+        var department = graph.AddDepartment();
+
+        var subject = graph.AddEmployee(legalEntityId, departmentId: department);
+        var subjectPosition = graph.AddPosition(legalEntityId);
+        graph.AddPrimaryAssignment(subject.Id, subjectPosition.Id);
+
+        var structureOwnerPosition = graph.AddPosition(legalEntityId);
+        var structureOwner = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(structureOwner.Id, structureOwnerPosition.Id);
+        graph.SetManager(subject.Id, structureOwner.Id);
+
+        var manualOwnerPosition = graph.AddPosition(legalEntityId);
+        var manualOwner = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(manualOwner.Id, manualOwnerPosition.Id);
+
+        graph.AddCoverage(legalEntityId, structureOwnerPosition.Id, "Position", subjectPosition.Id, null, ownerOrder: 1,
+            source: ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceReportingStructure);
+        graph.AddCoverage(legalEntityId, manualOwnerPosition.Id, "Department", null, department, ownerOrder: 1,
+            source: manualDepartmentSource);
+        graph.GrantPermission(structureOwner.UserId, AttendanceApprove);
+        if (manualOwnerCanApprove)
+            graph.GrantPermission(manualOwner.UserId, AttendanceApprove);
+
+        return (graph, legalEntityId, subject, structureOwner, manualOwner);
+    }
+
+    [Fact] // Manual department coverage outranks the automatic reporting-structure position row.
+    public async Task Approval_ManualDepartmentCoverage_TakesPriorityOverReportingStructurePositionCoverage()
+    {
+        var (graph, legalEntityId, subject, _, manualOwner) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual);
+
+        var result = await graph.BuildResolver().ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+            subject.Id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(manualOwner.Id, result.Value!.ApproverEmployeeId);
+        Assert.Equal(EmployeeApprovalRouteSource.DepartmentCoverage, result.Value.Source);
+    }
+
+    [Fact] // With no manual rows, the reporting-structure position row still wins over department rows.
+    public async Task Approval_ReportingStructurePositionCoverage_StillBeatsReportingStructureDepartmentCoverage()
+    {
+        var (graph, legalEntityId, subject, structureOwner, _) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceReportingStructure);
+
+        var result = await graph.BuildResolver().ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+            subject.Id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(structureOwner.Id, result.Value!.ApproverEmployeeId);
+        Assert.Equal(EmployeeApprovalRouteSource.PositionCoverage, result.Value.Source);
+    }
+
+    [Fact] // Manual department owner falls through to the structure owner when they cannot approve.
+    public async Task Approval_FallsBackToReportingStructureCoverage_WhenManualOwnerLacksPermission()
+    {
+        var (graph, legalEntityId, subject, structureOwner, _) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual, manualOwnerCanApprove: false);
+
+        var result = await graph.BuildResolver().ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+            subject.Id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(structureOwner.Id, result.Value!.ApproverEmployeeId);
+    }
+
+    [Fact] // Inbox scope walks the same order: the manual owner sees the request, the structure owner does not.
+    public async Task InboxScope_ManualDepartmentCoverage_TakesPriorityOverReportingStructurePositionCoverage()
+    {
+        var (graph, legalEntityId, subject, structureOwner, manualOwner) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual);
+        var request = new EmployeeApprovalInboxScopeRequest(legalEntityId, AttendanceApprove,
+            EmployeeAuthorityPurpose.TimeOffApproval, new[] { subject.Id });
+
+        var manualScope = await graph.BuildResolver(currentUserId: manualOwner.UserId)
+            .ResolveApprovalInboxScopeAsync(request, CancellationToken.None);
+        var structureScope = await graph.BuildResolver(currentUserId: structureOwner.UserId)
+            .ResolveApprovalInboxScopeAsync(request, CancellationToken.None);
+
+        Assert.Equal(new[] { subject.Id }, manualScope);
+        Assert.Empty(structureScope);
+    }
+
     [Fact] // 17. Department coverage is checked before reporting-line fallback.
     public async Task Approval_DepartmentCoverage_TakesPriorityOverReportingLine()
     {
