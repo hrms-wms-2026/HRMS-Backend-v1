@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.AttendanceAlerts;
 using ONEVO.Application.Features.Reports.AttendanceCorrections;
 using ONEVO.Application.Features.Reports.ChecklistProgress;
 using ONEVO.Application.Features.Reports.EmployeeDirectory;
@@ -56,6 +57,54 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(
             new ExportAttendanceSummaryReportQuery(from, to, departmentId, search, format, columns), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Attendance alerts: every attendance alert in the range (work date), for the people the caller covers with
+    /// attendance:read. Repeat states=... (open, excused, confirmed, converted_to_leave: any match) and add
+    /// with_deduction to keep only alerts that charge leave.
+    /// </summary>
+    [HttpGet("attendance-alerts")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> AttendanceAlerts(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? states = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new GetAttendanceAlertsReportQuery(from, to, departmentId, search, states, previewLimit), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full attendance alerts report as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to
+    /// choose the columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("attendance-alerts/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportAttendanceAlerts(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? states = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportAttendanceAlertsReportQuery(
+            from, to, departmentId, search, format, columns, states), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
