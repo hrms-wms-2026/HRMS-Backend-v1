@@ -132,15 +132,23 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             items.TryAdd(row.Request.Id, Item(ListRow.Of(row.Request, employees.GetValueOrDefault(row.Request.EmployeeId), row.EmployeeName, row.LeaveTypeName),
                 InboxDirections.Received, pending: false, []));
 
-        foreach (var row in await _requests.ListOwnAsync(tenantId, caller.Id, new LeaveRequestListFilter(null, null, null, null), ct))
-            items.TryAdd(row.Request.Id, Item(ListRow.Of(row.Request, caller, null, row.LeaveTypeName),
+        var own = await _requests.ListOwnAsync(tenantId, caller.Id, new LeaveRequestListFilter(null, null, null, null), ct);
+        // Who holds each pending sent request now: the requester's side places the case card in the chat with them.
+        var pendingSent = own.Select(r => r.Request).Concat(onBehalf)
+            .Where(r => r.Status == LeaveRequestStatuses.Pending).Select(r => r.Id).Distinct().ToList();
+        var holders = pendingSent.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await _approvals.ListCurrentApproversAsync(tenantId, pendingSent, ct) ?? new Dictionary<Guid, Guid>();
+        foreach (var row in own)
+            items.TryAdd(row.Request.Id, Item(ListRow.Of(row.Request, caller, null, row.LeaveTypeName, Holder(holders, row.Request.Id)),
                 InboxDirections.Sent, IsOpen(row.Request), SentActions(row.Request, caller.Id)));
         if (onBehalf.Count > 0)
         {
             var typeNames = await _approvals.ListLeaveTypeNamesAsync(tenantId, onBehalf.Select(r => r.LeaveTypeId).Distinct().ToList(), ct);
             foreach (var request in onBehalf)
                 items.TryAdd(request.Id, Item(ListRow.Of(request, employees.GetValueOrDefault(request.EmployeeId), null,
-                    typeNames.GetValueOrDefault(request.LeaveTypeId, "Leave")), InboxDirections.Sent, IsOpen(request), SentActions(request, caller.Id)));
+                    typeNames.GetValueOrDefault(request.LeaveTypeId, "Leave"), Holder(holders, request.Id)),
+                    InboxDirections.Sent, IsOpen(request), SentActions(request, caller.Id)));
         }
 
         foreach (var subject in await _conversations.ListAddedSubjectsAsync(tenantId, caller.Id, Source, ct))
@@ -488,10 +496,15 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             state.Approvers.Where(a => a.Status == LeaveRequestApproverStatuses.Pending)
                 .OrderBy(a => a.SequenceOrder).Select(a => (Guid?)a.ApproverEmployeeId).FirstOrDefault());
 
-        public static ListRow Of(LeaveRequest request, ONEVO.Domain.Features.CoreHr.Entities.Employee? employee, string? employeeName, string typeName)
+        public static ListRow Of(
+            LeaveRequest request, ONEVO.Domain.Features.CoreHr.Entities.Employee? employee, string? employeeName, string typeName,
+            Guid? requestedTo = null)
             => new(request, employeeName ?? (employee is null ? "Employee" : $"{employee.FirstName} {employee.LastName}".Trim()),
-                employee?.LegalEntityId, employee?.DepartmentId, typeName, null);
+                employee?.LegalEntityId, employee?.DepartmentId, typeName, requestedTo);
     }
+
+    private static Guid? Holder(IReadOnlyDictionary<Guid, Guid> holders, Guid requestId)
+        => holders.TryGetValue(requestId, out var holder) ? holder : null;
 
     private static InboxItem Item(ListRow row, string direction, bool pending, IReadOnlyList<InboxAction> actions)
     {
