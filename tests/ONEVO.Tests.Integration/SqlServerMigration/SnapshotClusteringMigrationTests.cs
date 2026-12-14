@@ -17,6 +17,10 @@ namespace ONEVO.Tests.Integration.SqlServerMigration;
 public sealed class SnapshotClusteringMigrationTests(SqlServerFixture fixture) : IAsyncLifetime
 {
     private const string MigrationBefore = "20261120172929_AddRowVersionTokens";
+
+    // Stop at the migration under test. Later migrations (task 39d tenant keys, 39e reference keys)
+    // refuse the made-up ids these rows use, and they are tested on their own.
+    private const string MigrationUnderTest = "20261123111349_ClusterSnapshotsByCaptureTime";
     private static readonly string[] Tables = ["activity_snapshots", "app_usage_snapshots", "device_state_snapshots"];
 
     private TestDatabase _database = null!;
@@ -57,7 +61,7 @@ public sealed class SnapshotClusteringMigrationTests(SqlServerFixture fixture) :
         }
 
         await using (var context = _database.CreateMigratorContext())
-            await context.Database.MigrateAsync();
+            await context.GetService<IMigrator>().MigrateAsync(MigrationUnderTest);
         await AdminModeAsync();
     }
 
