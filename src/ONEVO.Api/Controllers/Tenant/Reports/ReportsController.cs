@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Reports.AttendanceCorrections;
 using ONEVO.Application.Features.Reports.ChecklistProgress;
 using ONEVO.Application.Features.Reports.EmployeeDirectory;
 using ONEVO.Application.Features.Reports.JoinersLeavers;
+using ONEVO.Application.Features.Reports.LeaveApprovals;
 using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.MeetingAttendance;
@@ -702,6 +703,55 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportMeetingAttendanceReportQuery(
             from, to, departmentId, search, format, columns, outcomes), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Leave approvals: one row per leave request submitted in from..to (local days, max 92) by the employees the caller
+    /// may see with leave:read, with its approvers, the final decision and how long it took. Repeat statuses=...
+    /// (pending, approved, rejected, cancelled: any match) and add waiting_over_2_days to keep only requests waiting
+    /// longer than 2 days.
+    /// </summary>
+    [HttpGet("leave-approvals")]
+    [RequirePermission(PermissionCatalog.Leave.Read)]
+    public async Task<IActionResult> LeaveApprovals(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? leaveTypeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? statuses = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetLeaveApprovalsReportQuery(
+            from, to, departmentId, leaveTypeId, search, statuses, previewLimit), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// Leave approvals as a file: format xlsx (default) or csv; columns are repeated columns= (row property names);
+    /// none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("leave-approvals/export")]
+    [RequirePermission(PermissionCatalog.Leave.Read)]
+    public async Task<IActionResult> ExportLeaveApprovals(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? leaveTypeId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? statuses = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportLeaveApprovalsReportQuery(
+            from, to, departmentId, leaveTypeId, search, format, columns, statuses), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
