@@ -18,6 +18,10 @@ public sealed class MonitoringSettingsMigrationTests(SqlServerFixture fixture) :
 {
     private const string MigrationBefore = "20261120172929_AddRowVersionTokens";
 
+    // Stop at the migration under test. Later migrations (task 39d tenant keys, 39e reference keys)
+    // refuse the made-up ids these rows use, and they are tested on their own.
+    private const string MigrationUnderTest = "20261121144123_AddMonitoringSettings";
+
     private TestDatabase _database = null!;
     private SqlConnection _admin = null!;
     private readonly Guid _tenant = Guid.NewGuid();
@@ -66,7 +70,7 @@ public sealed class MonitoringSettingsMigrationTests(SqlServerFixture fixture) :
         });
 
         await using (var context = _database.CreateMigratorContext())
-            await context.Database.MigrateAsync();
+            await context.GetService<IMigrator>().MigrateAsync(MigrationUnderTest);
         await AdminModeAsync();
     }
 
