@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.Productivity;
 using ONEVO.Application.Features.Reports.ProjectHours;
+using ONEVO.Application.Features.Reports.TaskDelivery;
 using ONEVO.Application.Features.Reports.Timesheet;
 using ONEVO.Application.Features.TimeAttendance.Reports;
 
@@ -415,6 +416,54 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
         CancellationToken ct = default)
     {
         var result = await mediator.Send(new ExportProductivitySummaryQuery(from, to, departmentId, search, format, columns), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Task delivery: one row per visible employee for an inclusive range of up to 92 days, with tasks completed in the
+    /// range (on time or late against the due date) and tasks open and overdue now. Repeat show=... (overdue, late) to
+    /// keep only people with overdue tasks and/or late completions; projectId narrows the tasks counted.
+    /// </summary>
+    [HttpGet("task-delivery")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> TaskDelivery(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? show = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetTaskDeliveryReportQuery(from, to, departmentId, projectId, search, show), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full task delivery report as a download. Format is "xlsx" (default) or "csv". Repeat columns=... to choose
+    /// the columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("task-delivery/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportTaskDelivery(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? show = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportTaskDeliveryReportQuery(
+            from, to, departmentId, projectId, search, format, columns, show), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
