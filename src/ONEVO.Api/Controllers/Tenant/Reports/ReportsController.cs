@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.AttendanceCorrections;
 using ONEVO.Application.Features.Reports.ChecklistProgress;
 using ONEVO.Application.Features.Reports.EmployeeDirectory;
 using ONEVO.Application.Features.Reports.JoinersLeavers;
@@ -55,6 +56,54 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(
             new ExportAttendanceSummaryReportQuery(from, to, departmentId, search, format, columns), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Attendance corrections: every correction request in the range (work date), for the people the caller covers
+    /// with attendance:read. Repeat statuses=... (pending, approved, rejected, cancelled: any match) and add
+    /// on_behalf to keep only requests made by someone else for the employee.
+    /// </summary>
+    [HttpGet("attendance-corrections")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> AttendanceCorrections(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? statuses = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(
+            new GetAttendanceCorrectionsReportQuery(from, to, departmentId, search, statuses, previewLimit), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full attendance corrections report as a download. Format is "xlsx" (default) or "csv". Repeat columns=...
+    /// to choose the columns (row property names); none means all, and employeeNumber + name are always included.
+    /// </summary>
+    [HttpGet("attendance-corrections/export")]
+    [RequirePermission(PermissionCatalog.Attendance.Read)]
+    public async Task<IActionResult> ExportAttendanceCorrections(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? statuses = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportAttendanceCorrectionsReportQuery(
+            from, to, departmentId, search, format, columns, statuses), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
