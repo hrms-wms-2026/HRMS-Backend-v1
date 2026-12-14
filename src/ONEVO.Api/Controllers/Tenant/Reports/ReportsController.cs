@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
+using ONEVO.Application.Features.Reports.ChecklistProgress;
 using ONEVO.Application.Features.Reports.EmployeeDirectory;
 using ONEVO.Application.Features.Reports.JoinersLeavers;
 using ONEVO.Application.Features.Reports.LeaveBalance;
@@ -151,6 +152,48 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportDailyRegisterReportQuery(
             from, to, departmentId, search, format, columns, statuses, includeDaysOff), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Onboarding &amp; offboarding progress: one row per checklist, as of today. No permission attribute, like the
+    /// Employees list: onboarding follows the caller's relationship visibility, and offboarding is only included for
+    /// callers with company-wide coverage or employees:offboard (decided in the handler). Repeat states=...
+    /// (in_progress, overdue, finished) to narrow it.
+    /// </summary>
+    [HttpGet("checklist-progress")]
+    public async Task<IActionResult> ChecklistProgress(
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? states = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetChecklistProgressReportQuery(departmentId, search, states), ct);
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The full onboarding &amp; offboarding progress report as a download. Format is "xlsx" (default) or "csv". Repeat
+    /// columns=... to choose the columns (row property names); none means all, and employeeNumber + name are always
+    /// included.
+    /// </summary>
+    [HttpGet("checklist-progress/export")]
+    public async Task<IActionResult> ExportChecklistProgress(
+        [FromQuery] Guid? departmentId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? states = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportChecklistProgressReportQuery(
+            departmentId, search, format, columns, states), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
