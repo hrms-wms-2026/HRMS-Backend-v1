@@ -31,6 +31,46 @@ public sealed class EfLeaveRequestReadRepository(ApplicationDbContext db) : ILea
         CancellationToken ct = default) =>
         ListCoveringAsync(tenantId, employeeIds, from, to, Covering.PartiallyCancelled, ct);
 
+    public async Task<IReadOnlyList<LeaveApprovalReportRequest>> ListApprovalsForReportAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0 || from >= to)
+            return Array.Empty<LeaveApprovalReportRequest>();
+
+        var ids = employeeIds.Distinct().ToList();
+        var (fromUtc, toUtc) = (from.ToUniversalTime(), to.ToUniversalTime());
+        var rows = await (
+            from request in db.LeaveRequests.AsNoTracking()
+            join leaveType in db.LeaveTypes.AsNoTracking() on request.LeaveTypeId equals leaveType.Id
+            join version in db.LeavePolicyVersions.AsNoTracking() on request.LeavePolicyVersionId equals (Guid?)version.Id into versions
+            from version in versions.DefaultIfEmpty()
+            where request.TenantId == tenantId
+                  && ids.Contains(request.EmployeeId)
+                  && request.CreatedAt >= fromUtc
+                  && request.CreatedAt < toUtc
+            select new { request, TypeName = leaveType.Name, Mode = version != null ? version.ApprovalMode : null })
+            .ToListAsync(ct);
+        if (rows.Count == 0)
+            return Array.Empty<LeaveApprovalReportRequest>();
+
+        var requestIds = rows.Select(r => r.request.Id).ToList();
+        var approvers = (await db.LeaveRequestApprovers.AsNoTracking()
+                .Where(a => a.TenantId == tenantId && requestIds.Contains(a.LeaveRequestId))
+                .ToListAsync(ct))
+            .ToLookup(a => a.LeaveRequestId);
+
+        return rows.Select(r => new LeaveApprovalReportRequest(
+                r.request,
+                r.TypeName,
+                r.Mode,
+                approvers[r.request.Id].OrderBy(a => a.SequenceOrder).ThenBy(a => a.DecidedAt ?? DateTimeOffset.MaxValue).ToList()))
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<LeaveReportRequestRow>> ListForReportAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,
