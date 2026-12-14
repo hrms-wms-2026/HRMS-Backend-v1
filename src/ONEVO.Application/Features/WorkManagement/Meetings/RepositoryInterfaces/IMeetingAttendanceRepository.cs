@@ -42,6 +42,15 @@ public interface IMeetingAttendanceRepository
     Task<IReadOnlyList<EmployeeMeetingOccurrence>> ListEmployeeOccurrencesAsync(Guid tenantId, Guid employeeId, DateTimeOffset from,
         DateTimeOffset to, DateTimeOffset now, CancellationToken ct = default);
 
+    /// <summary>The batched form of <see cref="ListEmployeeOccurrencesAsync"/> for Settings → Reports → Meeting attendance:
+    /// for every given employee, the occurrences starting in [from, to) that have ended by <paramref name="now"/> and where
+    /// they are an effective employee attendee (the same rule), with the series organizer, the link's provider and the
+    /// employee's own attendance intervals. Like the profile view, the caller takes titles from
+    /// IMeetingRepository.ListOccurrencesByTaskIdsAsync, which also drops a removed occurrence. The caller decides who
+    /// may be listed; nothing here reads the reporting line.</summary>
+    Task<IReadOnlyList<MeetingAttendanceReportItem>> ListReportOccurrencesAsync(Guid tenantId, IReadOnlyCollection<Guid> employeeIds,
+        DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, CancellationToken ct = default);
+
     /// <summary>The link's sessions that fit no occurrence, oldest first, untracked.</summary>
     Task<IReadOnlyList<MeetingAttendanceSession>> ListUnmatchedSessionsAsync(Guid tenantId, Guid linkId, CancellationToken ct = default);
 
@@ -59,4 +68,12 @@ public interface IMeetingAttendanceRepository
 /// (the provider's join/leave pairs for that occurrence).</summary>
 public sealed record EmployeeMeetingOccurrence(
     Guid TaskId, Guid SeriesId, DateTimeOffset StartAt, DateTimeOffset EndAt, bool IsPrivate, string? AttendanceStatus,
+    IReadOnlyList<(DateTimeOffset Joined, DateTimeOffset? Left)> Intervals);
+
+/// <summary>One employee's place in one ended occurrence, for the meeting attendance report. Provider is the meeting
+/// link's provider (microsoft_teams, zoom), null when the occurrence has no link. Intervals are that employee's own
+/// join/leave pairs for the occurrence.</summary>
+public sealed record MeetingAttendanceReportItem(
+    Guid EmployeeId, Guid TaskId, Guid SeriesId, DateTimeOffset StartAt, DateTimeOffset EndAt, bool IsAllDay,
+    bool IsPrivate, string? AttendanceStatus, string? Provider, Guid OrganizerEmployeeId,
     IReadOnlyList<(DateTimeOffset Joined, DateTimeOffset? Left)> Intervals);
