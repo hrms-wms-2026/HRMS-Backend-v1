@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Reports.LeaveApprovals;
 using ONEVO.Application.Features.Reports.LeaveBalance;
 using ONEVO.Application.Features.Reports.LeaveTaken;
 using ONEVO.Application.Features.Reports.MeetingAttendance;
+using ONEVO.Application.Features.Reports.MilestoneProgress;
 using ONEVO.Application.Features.Reports.Productivity;
 using ONEVO.Application.Features.Reports.ProjectHours;
 using ONEVO.Application.Features.Reports.TaskDelivery;
@@ -752,6 +753,51 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
     {
         var result = await mediator.Send(new ExportLeaveApprovalsReportQuery(
             from, to, departmentId, leaveTypeId, search, format, columns, statuses), ct);
+        if (!result.IsSuccess)
+            return Problem(result.Error, statusCode: result.StatusCode ?? 400);
+
+        var file = result.Value!;
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Milestone progress: one row per milestone of the active projects the caller is an active member of whose dates
+    /// overlap from..to (max 92 days), plus every Draft milestone. There is deliberately no permission attribute: like
+    /// the Projects screen, which projects are listed is membership alone, decided in the handler. Repeat statuses=...
+    /// (draft, active, complete, achieved: any match) and add running_late to keep only Active milestones past their end.
+    /// </summary>
+    [HttpGet("milestone-progress")]
+    public async Task<IActionResult> MilestoneProgress(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string[]? statuses = null,
+        [FromQuery] int? previewLimit = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetMilestoneProgressReportQuery(
+            from, to, projectId, search, statuses, previewLimit), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// Milestone progress as a file: format xlsx (default) or csv; columns are repeated columns= (row property names);
+    /// none means all, and project + milestone are always included.
+    /// </summary>
+    [HttpGet("milestone-progress/export")]
+    public async Task<IActionResult> ExportMilestoneProgress(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? projectId = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? format = null,
+        [FromQuery] string[]? columns = null,
+        [FromQuery] string[]? statuses = null,
+        CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new ExportMilestoneProgressReportQuery(
+            from, to, projectId, search, format, columns, statuses), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 400);
 
