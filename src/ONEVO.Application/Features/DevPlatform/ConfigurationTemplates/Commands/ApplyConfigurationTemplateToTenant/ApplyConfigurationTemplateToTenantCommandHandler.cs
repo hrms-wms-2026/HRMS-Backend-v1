@@ -9,6 +9,7 @@ using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Mappers;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.ConfigurationTemplates.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Commands.ApplyConfigurationTemplateToTenant;
 
@@ -105,7 +106,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandler
 
                 var application = new TenantConfigurationTemplateApplication
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = request.TenantId,
                     ConfigurationTemplateId = template.Id,
                     TemplateType = template.TemplateType,

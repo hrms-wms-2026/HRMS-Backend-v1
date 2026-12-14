@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 
@@ -67,7 +68,7 @@ public class NotificationDispatcher : INotificationDispatcher
 
         var notification = new Notification
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, RecipientUserId = recipientUserId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, RecipientUserId = recipientUserId,
             TemplateCode = templateCode, Title = Render(template.InAppTitleTemplate, placeholders),
             Body = Render(template.InAppBodyTemplate, placeholders),
             RelatedEntityType = relatedEntityType, RelatedEntityId = relatedEntityId,

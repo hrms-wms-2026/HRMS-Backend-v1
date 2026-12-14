@@ -4,6 +4,7 @@ using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Policy.Services;
 
@@ -83,7 +84,7 @@ public sealed class LeavePolicyAssignmentService
     public LeavePolicyAssignment NewAssignment(
         Guid tenantId, LeavePolicy policy, LeavePolicyAssignmentInput target, Guid? actorId) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = SequentialGuid.NewId(),
         TenantId = tenantId,
         LeavePolicyId = policy.Id,
         LeaveTypeId = policy.LeaveTypeId,

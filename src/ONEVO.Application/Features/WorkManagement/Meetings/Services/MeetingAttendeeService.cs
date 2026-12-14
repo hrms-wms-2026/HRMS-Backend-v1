@@ -7,6 +7,7 @@ using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
 using ONEVO.Domain.Lookups;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -74,7 +75,7 @@ public sealed class MeetingAttendeeService
                 {
                     var participant = new CalendarEventParticipant
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = series.Id, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = series.Id, EmployeeId = employeeId,
                     };
                     _meetings.AddParticipants([participant]);
                     invitedPeople.Add(participant);
@@ -86,7 +87,7 @@ public sealed class MeetingAttendeeService
             {
                 if (await _meetings.GetSeriesGuestTrackedAsync(tenantId, series.Id, email, ct) is not null)
                     continue;
-                var guest = new CalendarEventGuest { Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = series.Id, Email = email, CreatedAt = now };
+                var guest = new CalendarEventGuest { Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = series.Id, Email = email, CreatedAt = now };
                 _meetings.AddGuests([guest]);
                 invitedGuests.Add(guest);
                 await _meetings.DeleteFutureOverridesAsync(tenantId, series.Id, null, email, MeetingAttendeeChanges.Remove, now, ct);
@@ -230,7 +231,7 @@ public sealed class MeetingAttendeeService
         string? from, string to, string? reason, DateTimeOffset now)
         => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ParticipantId = participantId, EventId = eventId, EmployeeId = employeeId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ParticipantId = participantId, EventId = eventId, EmployeeId = employeeId,
             FromStatus = from ?? CalendarEventParticipantStatuses.Pending, ToStatus = to, ChangedAt = now, Reason = reason,
         };
 
@@ -256,7 +257,7 @@ public sealed class MeetingAttendeeService
 
         var row = new MeetingOccurrenceAttendee
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, OccurrenceTaskId = taskId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, OccurrenceTaskId = taskId,
             AttendeeKind = employeeId is not null ? MeetingAttendeeKinds.Employee : MeetingAttendeeKinds.Guest,
             EmployeeId = employeeId, Email = email, Change = wanted,
             ResponseStatus = add && employeeId is not null ? CalendarEventParticipantStatuses.Pending : null,

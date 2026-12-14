@@ -7,6 +7,7 @@ using ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers;
 using ONEVO.Application.Features.CoreHr.BulkOnboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.BulkOnboarding.Commands.UploadBulkOnboardingBatch;
 
@@ -51,7 +52,7 @@ public class UploadBulkOnboardingBatchCommandHandler
 
         var batch = new BulkOnboardingBatch
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             LegalEntityId = request.LegalEntityId,
             DefaultWorkModeId = request.DefaultWorkModeId,
@@ -65,7 +66,7 @@ public class UploadBulkOnboardingBatchCommandHandler
 
         var rows = parsed.Value.Rows.Select((rowData, index) => new BulkOnboardingBatchRow
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             BatchId = batch.Id,
             RowNumber = index + 1,

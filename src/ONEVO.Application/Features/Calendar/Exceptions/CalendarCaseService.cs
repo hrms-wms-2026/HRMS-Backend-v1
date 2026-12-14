@@ -11,6 +11,7 @@ using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.Monitoring.Exceptions.Entities;
 using CoreEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
 using MonitoringException = ONEVO.Domain.Features.Monitoring.Exceptions.Entities.Exception;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Exceptions;
 
@@ -76,7 +77,7 @@ public sealed class CalendarCaseService(
                 continue;
             var incident = new CalendarMeetingIncident
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, RuleCode = finding.RuleCode, EventId = finding.EventId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, RuleCode = finding.RuleCode, EventId = finding.EventId,
                 OccurrenceStart = finding.OccurrenceStart, DetectedAt = now, Confidence = finding.Confidence,
                 EvidenceJson = JsonSerializer.Serialize(finding.Evidence, Json), CreatedAt = now,
             };
@@ -155,7 +156,7 @@ public sealed class CalendarCaseService(
         var severity = finding.Severity ?? spec.Severity;
         var exception = new MonitoringException
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, Type = spec.Type, Status = ExceptionStatus.Open,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, Type = spec.Type, Status = ExceptionStatus.Open,
             Title = spec.Title,
             Description = spec.IsImmediate || finding.Immediate
                 ? $"{spec.Title}: \"{finding.Evidence.GetValueOrDefault("title") ?? "meeting"}\"."

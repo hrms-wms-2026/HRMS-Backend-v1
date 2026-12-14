@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.Screenshots.RepositoryInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Monitoring.Screenshots.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Screenshots.Commands.CompleteAgentCommand;
 
@@ -101,7 +102,7 @@ public class CompleteAgentCommandHandler : IRequestHandler<CompleteAgentCommandC
 
             var asset = new MonitoringEvidenceAsset
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = employeeId,
                 AgentDeviceId = deviceId,

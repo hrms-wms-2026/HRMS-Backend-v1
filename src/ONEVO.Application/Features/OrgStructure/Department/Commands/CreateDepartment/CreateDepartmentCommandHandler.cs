@@ -6,6 +6,7 @@ using ONEVO.Application.Features.OrgStructure.Mappers;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using DepartmentEntity = ONEVO.Domain.Features.OrgStructure.Entities.Department;
 using PositionEntity = ONEVO.Domain.Features.OrgStructure.Entities.Position;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.OrgStructure.Commands.CreateDepartment;
 
@@ -91,7 +92,7 @@ public class CreateDepartmentCommandHandler
 
         var entity = new DepartmentEntity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LegalEntityId = request.LegalEntityId,
             Name = name,

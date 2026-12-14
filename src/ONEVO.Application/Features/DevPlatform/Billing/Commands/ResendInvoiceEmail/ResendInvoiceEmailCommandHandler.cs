@@ -13,6 +13,7 @@ using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Billing.Commands.ResendInvoiceEmail;
 
@@ -108,7 +109,7 @@ public sealed class ResendInvoiceEmailCommandHandler
 
         await _auditLogRepo.AddAsync(new BillingAuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = invoice.TenantId,
             InvoiceId = invoice.Id,
             ActorAdminUserId = _platformUser.UserId,

@@ -6,6 +6,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.Helpers
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.PaymentGateway.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.Commands.CreatePaymentGateway;
 
@@ -137,7 +138,7 @@ public sealed class CreatePaymentGatewayCommandHandler
         // 8. Build first credential version
         var credential = new PaymentGatewayCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             PaymentGatewayConfigId = configId,
             SecretEncrypted = secretEncrypted,
             WebhookSecretEncrypted = webhookSecretEncrypted,
@@ -154,7 +155,7 @@ public sealed class CreatePaymentGatewayCommandHandler
         {
             routes.Add(new PaymentGatewayCountryRoute
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 CountryCode = normalizedCountryCodes[i],
                 CountryNameSnapshot = request.CountryNameSnapshots.Count > i
                     ? request.CountryNameSnapshots[i]

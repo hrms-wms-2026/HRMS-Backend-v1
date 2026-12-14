@@ -26,6 +26,7 @@ using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using OnboardingDraftEntity = ONEVO.Domain.Features.CoreHr.Entities.OnboardingDraft;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
 
@@ -211,7 +212,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         {
             draft = new OnboardingDraftEntity
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 StartedById = actingUserId,
                 CreatedById = actingUserId,
@@ -518,7 +519,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         {
             var grantRequest = new AccessGrantRequest
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = draft.TenantId,
                 EmployeeId = null,
                 UserId = null,
@@ -726,7 +727,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
                 {
                     var grantRequest = new AccessGrantRequest
                     {
-                        Id = Guid.NewGuid(),
+                        Id = SequentialGuid.NewId(),
                         TenantId = draft.TenantId,
                         EmployeeId = employeeId,
                         UserId = user.Id,

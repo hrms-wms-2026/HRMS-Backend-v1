@@ -10,6 +10,7 @@ using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
 using ONEVO.Infrastructure.Persistence;
 using TaskStatusEntity = ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskStatus;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.CoreHr;
 
@@ -51,7 +52,7 @@ public sealed class OfficeProjectProvisioner(IServiceScopeFactory scopeFactory) 
         {
             category = new ProjectCategory
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, Name = "Operations", IsActive = true,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, Name = "Operations", IsActive = true,
                 CreatedById = actingUserId, CreatedAt = now
             };
             db.ProjectCategories.Add(category);
@@ -63,7 +64,7 @@ public sealed class OfficeProjectProvisioner(IServiceScopeFactory scopeFactory) 
 
         var project = new Project
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, SystemPurpose = ProjectSystemPurposes.Office,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, SystemPurpose = ProjectSystemPurposes.Office,
             OwningLegalEntityId = initialOwningLegalEntityId, CategoryId = category.Id,
             Name = "Office", Identifier = identifier, LeadId = actingEmployeeId,
             StartDate = today, TargetDate = effectiveTargetDate,
@@ -72,7 +73,7 @@ public sealed class OfficeProjectProvisioner(IServiceScopeFactory scopeFactory) 
         };
         var objective = new Objective
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id, IsDefault = true,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id, IsDefault = true,
             Title = "Office", OwnerId = actingEmployeeId, IsActive = true,
             StartDate = project.StartDate, EndDate = effectiveTargetDate, AllocatedHours = 0m,
             CompletedHours = 0m, Progress = 0m, CreatedById = actingUserId, CreatedAt = now
@@ -96,7 +97,7 @@ public sealed class OfficeProjectProvisioner(IServiceScopeFactory scopeFactory) 
         db.TaskCategories.AddRange(categories);
         db.ProjectMembers.Add(new ProjectMember
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = objective.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = objective.Id,
             EmployeeId = actingEmployeeId, MembershipSource = ProjectMembershipSources.System,
             IsActive = true, JoinedAt = now, CreatedById = actingUserId, CreatedAt = now
         });
@@ -121,14 +122,14 @@ public sealed class OfficeProjectProvisioner(IServiceScopeFactory scopeFactory) 
 
         TaskStatusEntity Status(string name, int order, string statusCategory, string color, bool complete) => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = null,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = null,
             Name = name, DisplayOrder = order, Category = statusCategory, Color = color,
             MarksTaskComplete = complete, Visibility = TaskStatusVisibilities.Public,
             CreatedById = actingUserId, CreatedAt = now
         };
         ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskCategory TaskCategory(string name, int order, string kind, string? systemKey = null) => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id,
             Name = name, DisplayOrder = order, SystemKey = systemKey, Kind = kind,
             CreatedById = actingUserId, CreatedAt = now
         };

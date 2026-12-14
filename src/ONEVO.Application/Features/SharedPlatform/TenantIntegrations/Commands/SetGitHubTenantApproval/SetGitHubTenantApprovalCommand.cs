@@ -6,6 +6,7 @@ using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Helpers;
 using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Mappers;
 using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.TenantIntegrations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Commands.SetGitHubTenantApproval;
 
@@ -59,7 +60,7 @@ public sealed class SetGitHubTenantApprovalCommandHandler
         var isNew = approval is null;
         approval ??= new TenantIntegrationCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             IntegrationKey = GitHubUserOAuthRules.IntegrationKey,
             ScopesGranted = [],

@@ -15,6 +15,7 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Application.Features.Auth.Login.DTOs.Responses;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Invite.Commands.AcceptInvitationGoogle;
 
@@ -169,7 +170,7 @@ public sealed class AcceptInvitationGoogleCommandHandler
             await _externalIdentities.AddAsync(
                 new UserExternalIdentity
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = inv.TenantId,
                     UserId = inv.UserId,
                     Provider = GoogleProvider,

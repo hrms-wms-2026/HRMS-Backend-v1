@@ -4,6 +4,7 @@ using ONEVO.Application.Features.Monitoring.ActivityMonitoring.Services;
 using ONEVO.Domain.Features.Monitoring.ActivityMonitoring.Entities;
 using ONEVO.Domain.Features.Monitoring.AppUsage.Entities;
 using ONEVO.Domain.Features.Monitoring.Meetings.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Monitoring.ActivityMonitoring;
 
@@ -81,7 +82,7 @@ public static class ActivityDailySummaryAggregator
 
         return new ActivityDailySummary
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             Date = date,

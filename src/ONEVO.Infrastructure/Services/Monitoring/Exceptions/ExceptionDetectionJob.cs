@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Monitoring.Reports.RepositoryInterfaces;
 using ONEVO.Domain.Features.Monitoring.Exceptions.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
 using DomainException = ONEVO.Domain.Features.Monitoring.Exceptions.Entities.Exception;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Monitoring.Exceptions;
 
@@ -121,7 +122,7 @@ public sealed class ExceptionDetectionJob : BackgroundService
                 {
                     created.Add(new DomainException
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = ExceptionType.SustainedLowActivity, Status = ExceptionStatus.Open,
                         Title = "Sustained low activity",
                         Description = $"Activity score below {ExceptionDetectionRules.SustainedLowActivityScoreThreshold} for {ExceptionDetectionRules.SustainedLowActivityConsecutiveDays} consecutive days.",
@@ -142,7 +143,7 @@ public sealed class ExceptionDetectionJob : BackgroundService
                 {
                     created.Add(new DomainException
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = ExceptionType.AttendanceIrregularity, Status = ExceptionStatus.Open,
                         Title = "Attendance irregularity",
                         Description = $"This week's worked time ({thisWeek.TotalWorkedMinutes} min) is well below the trailing 4-week average ({trailingAvgPerWeek} min/week).",
@@ -163,7 +164,7 @@ public sealed class ExceptionDetectionJob : BackgroundService
                 {
                     created.Add(new DomainException
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = ExceptionType.UnusualActivityPattern, Status = ExceptionStatus.Open,
                         Title = "Unusual activity pattern",
                         Description = $"Today's activity score ({todaySummary.ActivityScore}) deviates sharply from the 30-day average ({trailing30Days.AverageActivityScore}).",

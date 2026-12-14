@@ -1,5 +1,6 @@
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Cancellation.Helpers;
 
@@ -45,7 +46,7 @@ public sealed class LeaveRequestDayAllocationBuilder
         DateTimeOffset now)
         => drafts.Select(draft => new LeaveRequestDayAllocation
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LeaveRequestId = leaveRequestId,
             LeaveDate = draft.LeaveDate,

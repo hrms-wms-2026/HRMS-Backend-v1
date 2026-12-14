@@ -9,6 +9,7 @@ using ONEVO.Application.Features.WorkManagement.Projects.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.CreateSubtask;
 
@@ -93,7 +94,7 @@ public sealed class CreateSubtaskCommandHandler : IRequestHandler<CreateSubtaskC
             var now = DateTimeOffset.UtcNow;
             var subtask = new WorkTask
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = parent.ProjectId, ParentTaskId = parent.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = parent.ProjectId, ParentTaskId = parent.Id,
                 ObjectiveId = parent.ObjectiveId, CreatorPositionObjectiveId = parent.CreatorPositionObjectiveId ?? parent.ObjectiveId,
                 ShortId = $"{project.Identifier}-{taskNumber}",
                 StatusId = defaultStatus.Id, Title = request.Title.Trim(), CategoryId = parent.CategoryId,
@@ -108,7 +109,7 @@ public sealed class CreateSubtaskCommandHandler : IRequestHandler<CreateSubtaskC
             {
                 await _assignments.AddAsync(new TaskAssignment
                 {
-                    Id = Guid.NewGuid(), TaskId = subtask.Id, UserId = assignee.UserId, EmployeeId = assignee.Id,
+                    Id = SequentialGuid.NewId(), TaskId = subtask.Id, UserId = assignee.UserId, EmployeeId = assignee.Id,
                     AssignedById = callerEmployeeId.Value, AssignedAt = now
                 }, innerCt);
                 await _unitOfWork.SaveChangesAsync(innerCt);

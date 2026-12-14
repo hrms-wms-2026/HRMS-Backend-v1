@@ -9,6 +9,7 @@ using ONEVO.Application.Features.DevPlatform.Audit.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.DevPlatform.Audit.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Common.Behaviors;
 
@@ -162,7 +163,7 @@ public sealed class AuditingBehavior<TRequest, TResponse> : IPipelineBehavior<TR
         CancellationToken ct)
         => _platformAuditLogs.AddAsync(new PlatformAuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             ActorPlatformUserId = actorId,
             Action = Truncate(entry.Action, ActionMaxLength)!,
             TargetType = Truncate(entry.TargetType, TargetTypeMaxLength)!,
@@ -181,7 +182,7 @@ public sealed class AuditingBehavior<TRequest, TResponse> : IPipelineBehavior<TR
     private Task AddTenantRowAsync(AuditEntry entry, object? before, object? after, CancellationToken ct)
         => _tenantAuditLogs.AddAsync(new AuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _tenantUser.TenantId,
             UserId = _tenantUser.UserId == Guid.Empty ? null : _tenantUser.UserId,
             Action = Truncate(entry.Action, ActionMaxLength)!,

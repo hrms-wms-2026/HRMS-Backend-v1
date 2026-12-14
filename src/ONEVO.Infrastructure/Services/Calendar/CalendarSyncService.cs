@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using IEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Calendar;
 
@@ -198,7 +199,7 @@ public sealed class CalendarSyncService(
         {
             var calendarEvent = new CalendarEvent
             {
-                Id = Guid.NewGuid(), TenantId = connection.TenantId, Title = displayTitle, Description = displayDescription,
+                Id = SequentialGuid.NewId(), TenantId = connection.TenantId, Title = displayTitle, Description = displayDescription,
                 StartDate = start, EndDate = end, SourceType = CalendarEventSourceTypes.ExternalSync,
                 ExternalId = externalEventId, ExternalSource = connection.Provider, IsAllDay = isAllDay,
                 Timezone = timezone, IsPrivate = isPrivate, Location = displayLocation,
@@ -207,7 +208,7 @@ public sealed class CalendarSyncService(
             await events.AddAsync(calendarEvent, ct);
             await links.AddAsync(new ExternalCalendarEventLink
             {
-                Id = Guid.NewGuid(), TenantId = connection.TenantId, CalendarEventId = calendarEvent.Id,
+                Id = SequentialGuid.NewId(), TenantId = connection.TenantId, CalendarEventId = calendarEvent.Id,
                 ExternalCalendarConnectionId = connection.Id, Provider = connection.Provider,
                 ExternalCalendarId = connection.ExternalCalendarId ?? connection.ExternalAccountEmail, ExternalEventId = externalEventId,
                 ExternalEtag = etag, SyncDirection = ExternalCalendarLinkDirections.Inbound,
@@ -395,7 +396,7 @@ public sealed class CalendarSyncService(
             {
                 await links.AddAsync(new ExternalCalendarEventLink
                 {
-                    Id = Guid.NewGuid(), TenantId = connection.TenantId, MeetingTaskId = d.TaskId, ExternalCalendarConnectionId = connection.Id,
+                    Id = SequentialGuid.NewId(), TenantId = connection.TenantId, MeetingTaskId = d.TaskId, ExternalCalendarConnectionId = connection.Id,
                     Provider = connection.Provider, ExternalCalendarId = calendarId, ExternalEventId = externalId, ExternalEtag = etag,
                     SyncDirection = ExternalCalendarLinkDirections.Outbound, SyncStatus = ExternalCalendarSyncStatuses.Synced,
                     PushedFingerprint = fingerprint, LastSyncedAt = now, CreatedAt = now,
@@ -571,7 +572,7 @@ public sealed class CalendarSyncService(
 
         await links.AddAsync(new ExternalCalendarEventLink
         {
-            Id = Guid.NewGuid(), TenantId = connection.TenantId, CalendarEventId = calendarEventId,
+            Id = SequentialGuid.NewId(), TenantId = connection.TenantId, CalendarEventId = calendarEventId,
             ExternalCalendarConnectionId = connection.Id, Provider = connection.Provider, ExternalCalendarId = calendarId,
             ExternalEventId = externalEventId, ExternalEtag = etag, SyncDirection = ExternalCalendarLinkDirections.Outbound,
             SyncStatus = ExternalCalendarSyncStatuses.Synced, LastSyncedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow

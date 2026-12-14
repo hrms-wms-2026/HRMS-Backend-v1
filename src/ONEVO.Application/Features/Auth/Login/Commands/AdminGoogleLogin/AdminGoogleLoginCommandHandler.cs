@@ -10,6 +10,7 @@ using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.ServiceInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.AdminGoogleLogin;
 
@@ -180,7 +181,7 @@ public sealed class AdminGoogleLoginCommandHandler
     {
         await _authEvents.AddAsync(new PlatformAuthEvent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             UserId = userId,
             EventType = eventType,
             SourceIp = request.IpAddress,

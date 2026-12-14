@@ -7,6 +7,7 @@ using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Notifications.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Objectives.Services;
 using ONEVO.Domain.Features.WorkManagement.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Notifications.Services;
 
@@ -94,7 +95,7 @@ public sealed class WorkNotificationEngine : IWorkNotificationEngine
 
             await _logs.AddAsync(new WorkNotificationLog
             {
-                Id = Guid.NewGuid(), TenantId = e.TenantId, ProjectId = e.ProjectId,
+                Id = SequentialGuid.NewId(), TenantId = e.TenantId, ProjectId = e.ProjectId,
                 RecipientEmployeeId = recipientId, ActorEmployeeId = e.ActorEmployeeId, Kind = e.Kind,
                 ActionType = e.ActionType, TargetType = e.TargetType, TargetId = e.TargetId,
                 TargetTitle = e.TargetTitle, ApprovalRequestId = e.ApprovalRequestId,

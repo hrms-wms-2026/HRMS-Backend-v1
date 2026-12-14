@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Services;
 
@@ -211,7 +212,7 @@ public sealed class LoginContinuationService : ILoginContinuationService
 
         await _externalIdentities.AddAsync(new UserExternalIdentity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = user.TenantId,
             UserId = user.Id,
             Provider = externalIdentity.Provider,

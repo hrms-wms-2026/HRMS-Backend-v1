@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
 using ONEVO.Infrastructure.Persistence;
 using ONEVO.Infrastructure.Persistence.SqlServer;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Outbox;
 
@@ -31,7 +32,7 @@ public sealed class OutboxWriter : IOutboxWriter
 
         var message = new OutboxMessage
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Type = type,
             EncryptedPayload = _encryption.Encrypt(payloadJson),
             TenantId = tenantId,

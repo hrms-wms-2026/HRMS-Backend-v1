@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ONEVO.Domain.Features.WorkManagement.Sprints.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Sprints.Services;
 
@@ -12,7 +13,7 @@ public static class SprintActivityLogFactory
         var now = DateTimeOffset.UtcNow;
         return new SprintActivityLog
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, SprintId = sprintId, EmployeeId = employeeId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, SprintId = sprintId, EmployeeId = employeeId,
             Action = action, FromStatus = fromStatus, ToStatus = toStatus,
             DetailsJson = details is null ? null : JsonSerializer.Serialize(details),
             OccurredAt = now, CreatedAt = now

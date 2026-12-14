@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.Conversations;
 
@@ -419,7 +420,7 @@ public class EfConversationRepository : IConversationRepository
         }
         if (await _db.ConversationFavorites.AnyAsync(f => f.EmployeeId == employeeId && f.ConversationId == conversationId, ct))
             return;
-        var row = new ConversationFavorite { Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, ConversationId = conversationId };
+        var row = new ConversationFavorite { Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, ConversationId = conversationId };
         _db.ConversationFavorites.Add(row);
         try
         {
@@ -468,7 +469,7 @@ public class EfConversationRepository : IConversationRepository
         }
         if (await _db.ConversationMutes.AnyAsync(m => m.EmployeeId == employeeId && m.ConversationId == conversationId, ct))
             return;
-        var row = new ConversationMute { Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, ConversationId = conversationId };
+        var row = new ConversationMute { Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, ConversationId = conversationId };
         _db.ConversationMutes.Add(row);
         try
         {

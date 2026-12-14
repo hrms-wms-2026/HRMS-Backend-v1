@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
 using ONEVO.Application.Features.Dashboard.Layout.Services;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Dashboard.Layout.Commands.ResetDashboard;
 
@@ -40,11 +41,11 @@ public sealed class ResetDashboardCommandHandler(
             var existing = dashboard.Widgets.FirstOrDefault(w => w.WidgetKey == def.WidgetKey);
             if (existing is null)
             {
-                def.Id = Guid.NewGuid();
+                def.Id = SequentialGuid.NewId();
                 def.DashboardId = dashboard.Id;
                 foreach (var l in def.Layouts)
                 {
-                    l.Id = Guid.NewGuid();
+                    l.Id = SequentialGuid.NewId();
                     l.WidgetId = def.Id;
                 }
 

@@ -17,6 +17,7 @@ using MonitoringException = ONEVO.Domain.Features.Monitoring.Exceptions.Entities
 using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.CheckIn.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.CheckIn.Services;
 
@@ -92,7 +93,7 @@ public class FaceVerificationRetryPolicy : IFaceVerificationRetryPolicy
         var now = _clock.UtcNow;
         var attempt = new FaceVerificationAttempt
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = context.TenantId,
             EmployeeId = context.EmployeeId,
             Purpose = context.Purpose,
@@ -225,7 +226,7 @@ public class FaceVerificationRetryPolicy : IFaceVerificationRetryPolicy
         var described = reasons.Count == 0 ? "unknown reason" : string.Join(", ", reasons.Select(Describe));
         return new MonitoringException
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = context.TenantId,
             EmployeeId = context.EmployeeId,
             Type = ExceptionType.IdentityAnomaly,

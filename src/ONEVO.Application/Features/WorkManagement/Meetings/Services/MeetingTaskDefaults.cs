@@ -2,6 +2,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Features.WorkManagement.Meetings.Contracts;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -41,7 +42,7 @@ public sealed class MeetingTaskDefaults : IMeetingTaskDefaults
         {
             meeting = new TaskCategory
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = projectId, Name = TaskCategorySystemKeys.Meeting,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = projectId, Name = TaskCategorySystemKeys.Meeting,
                 DisplayOrder = categories.Count == 0 ? 0 : categories.Max(c => c.DisplayOrder) + 1,
                 SystemKey = TaskCategorySystemKeys.Meeting, Kind = TaskCategoryKinds.Meeting, CreatedById = createdById, CreatedAt = DateTimeOffset.UtcNow,
             };

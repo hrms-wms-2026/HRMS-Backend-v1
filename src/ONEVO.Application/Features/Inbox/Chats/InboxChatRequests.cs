@@ -14,6 +14,7 @@ using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Objectives.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Inbox.Chats;
 
@@ -207,7 +208,7 @@ public sealed class InboxChatHandlers :
             var now = DateTimeOffset.UtcNow;
             var card = new ConversationMessage
             {
-                Id = Guid.NewGuid(), TenantId = caller.TenantId, ConversationId = context.Conversation.Id, AuthorEmployeeId = caller.EmployeeId,
+                Id = SequentialGuid.NewId(), TenantId = caller.TenantId, ConversationId = context.Conversation.Id, AuthorEmployeeId = caller.EmployeeId,
                 Kind = ConversationMessageKinds.Case, BodyHtml = System.Net.WebUtility.HtmlEncode(title),
                 SystemEventJson = CaseCards.CardJson(item, title, forwarded: true), CreatedAt = now,
             };
@@ -255,12 +256,12 @@ public sealed class InboxChatHandlers :
             // A copy, not a link: it reads the same wherever it went, and its files open through the new chat's access.
             var copy = new ConversationMessage
             {
-                Id = Guid.NewGuid(), TenantId = caller.TenantId, ConversationId = context.Conversation.Id, AuthorEmployeeId = caller.EmployeeId,
+                Id = SequentialGuid.NewId(), TenantId = caller.TenantId, ConversationId = context.Conversation.Id, AuthorEmployeeId = caller.EmployeeId,
                 Kind = ConversationMessageKinds.Text, BodyHtml = source.BodyHtml, Tag = ConversationMessageTags.Forwarded, CreatedAt = now,
             };
             var attachments = files.Select(f => new ConversationMessageAttachment
             {
-                Id = Guid.NewGuid(), TenantId = caller.TenantId, MessageId = copy.Id, FileRecordId = f.FileRecordId,
+                Id = SequentialGuid.NewId(), TenantId = caller.TenantId, MessageId = copy.Id, FileRecordId = f.FileRecordId,
                 FileName = f.FileName, ContentType = f.ContentType, SizeBytes = f.SizeBytes, CreatedAt = now,
             }).ToList();
             await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>

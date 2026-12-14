@@ -18,6 +18,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using CoreHrEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Identity.Sessions;
 
@@ -109,7 +110,7 @@ public sealed class TenantDatabaseTicketStore : ITicketStore
 
         var session = new Session
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             KeyHash = HashKey(rawKey),
             UserId = userId,
             TenantId = tenantId,

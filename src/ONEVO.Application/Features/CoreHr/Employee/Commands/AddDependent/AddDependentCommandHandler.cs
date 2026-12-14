@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.AddDependent;
 
@@ -32,7 +33,7 @@ public class AddDependentCommandHandler : IRequestHandler<AddDependentCommand, R
 
         var dependent = new EmployeeDependent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employee.Id,
             Name = request.Name.Trim(),

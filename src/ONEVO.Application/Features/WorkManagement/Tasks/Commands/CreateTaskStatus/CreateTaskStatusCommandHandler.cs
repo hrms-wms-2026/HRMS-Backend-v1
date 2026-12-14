@@ -10,6 +10,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
 using TaskStatusEntity = ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskStatus;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.CreateTaskStatus;
 
@@ -69,7 +70,7 @@ public class CreateTaskStatusCommandHandler : IRequestHandler<CreateTaskStatusCo
             var now = DateTimeOffset.UtcNow;
             var status = new TaskStatusEntity
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = null,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = null,
                 Name = request.Name.Trim(), DisplayOrder = request.DisplayOrder, Visibility = request.Visibility,
                 Category = request.Category, Color = request.Color,
                 MarksTaskComplete = request.Category == TaskStatusCategories.Done,

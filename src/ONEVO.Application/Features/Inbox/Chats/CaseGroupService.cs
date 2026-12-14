@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Inbox.Chats;
 
@@ -64,7 +65,7 @@ public sealed class CaseGroupService : ICaseGroupService
         var group = await _conversations.GetBySubjectAsync(tenantId, item, ct)
             ?? await _conversations.GetOrCreateAsync(new Conversation
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, SubjectSource = item.Source, SubjectKind = item.Kind, SubjectId = item.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, SubjectSource = item.Source, SubjectKind = item.Kind, SubjectId = item.Id,
                 CreatedAt = now,
             }, ct);
 
@@ -173,7 +174,7 @@ public sealed class CaseGroupService : ICaseGroupService
         Guid tenantId, Guid conversationId, Guid employeeId, string reason, Guid? addedBy, DateTimeOffset now, CancellationToken ct)
         => await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversationId, EmployeeId = employeeId, JoinReason = reason,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversationId, EmployeeId = employeeId, JoinReason = reason,
             AddedByEmployeeId = addedBy, AddedAt = now, CreatedAt = now,
         }, ct);
 

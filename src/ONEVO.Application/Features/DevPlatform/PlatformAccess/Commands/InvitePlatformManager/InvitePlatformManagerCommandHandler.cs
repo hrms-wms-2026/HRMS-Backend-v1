@@ -7,6 +7,7 @@ using ONEVO.Application.Features.DevPlatform.PlatformAccess.OutboxHandlers;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.InvitePlatformManager;
 
@@ -73,7 +74,7 @@ public sealed class InvitePlatformManagerCommandHandler : IRequestHandler<Invite
 
         var user = new PlatformUser
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Email = email,
             FullName = fullName,
             Status = PlatformUser.StatusPending,
@@ -94,7 +95,7 @@ public sealed class InvitePlatformManagerCommandHandler : IRequestHandler<Invite
         var rawToken = _tokens.GenerateOpaqueToken();
         var invite = new PlatformUserInvite
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Email = email,
             FullName = fullName,
             InviteTokenHash = _tokens.HashToken(rawToken),
@@ -113,7 +114,7 @@ public sealed class InvitePlatformManagerCommandHandler : IRequestHandler<Invite
 
         await _authEvents.AddAsync(new PlatformAuthEvent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             UserId = user.Id,
             EventType = PlatformAuthEvent.PlatformManagerInvited,
             MetadataJson = "{}",

@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces
 using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Monitoring.ActivityMonitoring.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.ActivityMonitoring.Commands.IngestActivitySnapshots;
 
@@ -146,7 +147,7 @@ public class IngestActivitySnapshotsCommandHandler
         var payloadJson = JsonSerializer.Serialize(request.Snapshots, PayloadJsonOptions);
         await _rawBuffer.AddAsync(new ActivityRawBuffer
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             AgentDeviceId = agentDeviceId,
             ReceivedAt = now,

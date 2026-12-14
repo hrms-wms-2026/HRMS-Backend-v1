@@ -17,6 +17,7 @@ using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Application.Features.CoreHr.Offboarding.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using IEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.ChangeEmployeePosition;
 
@@ -167,7 +168,7 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
 
                     var grantRequest = new AccessGrantRequest
                     {
-                        Id = Guid.NewGuid(),
+                        Id = SequentialGuid.NewId(),
                         TenantId = tenantId,
                         EmployeeId = employee.Id,
                         ActionType = AccessGrantActionType.PositionChange,
@@ -297,7 +298,7 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
 
                 var grantRequest = new AccessGrantRequest
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     EmployeeId = employee.Id,
                     ActionType = AccessGrantActionType.PositionChange,

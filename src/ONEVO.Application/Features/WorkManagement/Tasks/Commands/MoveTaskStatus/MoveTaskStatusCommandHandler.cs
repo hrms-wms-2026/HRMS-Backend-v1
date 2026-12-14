@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.WorkManagement.Notifications.Entities;
 using ONEVO.Domain.Features.WorkManagement.Objectives.Entities;
 using ONEVO.Domain.Features.WorkManagement.Sprints.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.MoveTaskStatus;
 
@@ -133,7 +134,7 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
 
                 await _percentageLogs.AddAsync(new TaskPercentageLog
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                     EmployeeId = callerEmployeeId.Value, PreviousPercent = previousPercent, NewPercent = 100,
                     Source = TaskPercentageLogSources.StatusChange, ClockingSessionId = null, ChangedAt = now
                 }, innerCt);
@@ -169,7 +170,7 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
                 task.ProgressPercent = 0;
                 await _percentageLogs.AddAsync(new TaskPercentageLog
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                     EmployeeId = callerEmployeeId.Value, PreviousPercent = previousPercent, NewPercent = 0,
                     Source = TaskPercentageLogSources.StatusChange, ClockingSessionId = null, ChangedAt = now
                 }, innerCt);
@@ -178,7 +179,7 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
 
                         await _statusChangeLogs.AddAsync(new TaskStatusChangeLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                 EmployeeId = callerEmployeeId.Value, FromStatusId = fromStatusId, ToStatusId = newStatus.Id,
                 ChangedAt = now
             }, innerCt);

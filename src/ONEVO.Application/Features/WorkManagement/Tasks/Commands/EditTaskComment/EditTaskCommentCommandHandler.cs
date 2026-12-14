@@ -8,6 +8,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.EditTaskComment;
 
@@ -63,7 +64,7 @@ public sealed class EditTaskCommentCommandHandler : IRequestHandler<EditTaskComm
         await _assetLinker.SyncCommentDescriptionImagesAsync(tenantId, userId, comment.Id, request.Content, ct);
         await _logs.AddAsync(new TaskCommentLog
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, TaskId = comment.TaskId, CommentId = comment.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = comment.TaskId, CommentId = comment.Id,
             EmployeeId = comment.EmployeeId, Action = TaskCommentLogActions.Edited,
             OccurredAt = DateTimeOffset.UtcNow, CreatedById = userId, CreatedAt = DateTimeOffset.UtcNow
         }, ct);

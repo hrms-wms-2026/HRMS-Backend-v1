@@ -7,6 +7,7 @@ using ONEVO.Application.Features.CoreHr.Onboarding.Services;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.DevPlatform.ConfigurationTemplates.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.Checklists;
 
@@ -135,7 +136,7 @@ public sealed class ChecklistTemplatePackExecutor : IConfigurationTemplateExecut
 
                 await _checklistTemplates.AddAsync(new ChecklistTemplate
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     Name = name,
                     TemplateType = item.TemplateType,

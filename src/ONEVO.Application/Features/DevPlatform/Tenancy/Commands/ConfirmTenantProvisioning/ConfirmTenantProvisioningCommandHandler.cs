@@ -8,6 +8,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.Commands.ConfirmTenantProvisioning;
 
@@ -81,7 +82,7 @@ public class ConfirmTenantProvisioningCommandHandler
 
         var history = new TenantStatusHistory
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenant.Id,
             FromStatus = previousStatus,
             ToStatus = TenantStatus.Trial,

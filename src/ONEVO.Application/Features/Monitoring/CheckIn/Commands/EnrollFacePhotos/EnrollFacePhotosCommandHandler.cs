@@ -13,6 +13,7 @@ using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.Monitoring.Biometrics.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.CheckIn.Commands.EnrollFacePhotos;
 
@@ -157,7 +158,7 @@ public class EnrollFacePhotosCommandHandler
             {
                 await _profiles.AddAsync(new BiometricProfile
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = _device.TenantId,
                     EmployeeId = employeeId,
                     Status = BiometricProfileStatus.Enrolled,

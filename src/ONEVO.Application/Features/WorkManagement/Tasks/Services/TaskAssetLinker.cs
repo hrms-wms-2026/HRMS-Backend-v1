@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Storage.File.DTOs.Responses;
 using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.Storage.EntityAssets.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Services;
 
@@ -117,7 +118,7 @@ public sealed class TaskAssetLinker : ITaskAssetLinker
 
         await _assets.AddAsync(new EntityAsset
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             OwnerType = EntityAssetOwnerTypes.Task,
             OwnerId = destinationTaskId,
@@ -163,7 +164,7 @@ public sealed class TaskAssetLinker : ITaskAssetLinker
 
             await _assets.AddAsync(new EntityAsset
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 OwnerType = ownerType,
                 OwnerId = ownerId,

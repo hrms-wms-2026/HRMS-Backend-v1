@@ -29,6 +29,7 @@ using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
 using ONEVO.Domain.Features.WorkManagement.ReleaseCalendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Versions.Entities;
 using ONEVO.Domain.Lookups;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Projects.Commands.CreateProject;
 
@@ -156,7 +157,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             var project = new Project
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 OwningLegalEntityId = legalEntity.Id,
                 CategoryId = category.Id,
@@ -178,7 +179,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             var defaultObjective = new Objective
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 ParentObjectiveId = null,
@@ -199,7 +200,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             var creatorMembership = new ProjectMember
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 ObjectiveId = defaultObjective.Id,
@@ -213,7 +214,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             var defaultVersion = new ProjectVersion
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 Name = "Initial Release",
@@ -224,7 +225,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             var releaseReminder = new ReleaseCalendarEntry
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 VersionId = defaultVersion.Id,
@@ -238,7 +239,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             var labels = request.Labels.Select(l => new Label
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 Name = l.Name.Trim(),
@@ -252,7 +253,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
             {
                 logoAsset = new EntityAsset
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     OwnerType = EntityAssetOwnerTypes.Project,
                     OwnerId = project.Id,
@@ -270,7 +271,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
             {
                 bannerAsset = new EntityAsset
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     OwnerType = EntityAssetOwnerTypes.Project,
                     OwnerId = project.Id,
@@ -301,7 +302,7 @@ public class CreateProjectCommandHandler : IRequestHandler<CreateProjectCommand,
 
             await _auditLogs.AddAsync(new AuditLog
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 UserId = userId,
                 Action = "project.created",

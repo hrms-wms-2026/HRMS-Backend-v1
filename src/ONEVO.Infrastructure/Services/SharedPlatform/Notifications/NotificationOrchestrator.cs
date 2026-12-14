@@ -7,6 +7,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.Helpers;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Rendering;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 
@@ -74,7 +75,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
 
             var delivery = new NotificationDelivery
             {
-                Id = Guid.NewGuid(), TenantId = request.TenantId, EventId = request.EventId, EventKey = request.EventKey,
+                Id = SequentialGuid.NewId(), TenantId = request.TenantId, EventId = request.EventId, EventKey = request.EventKey,
                 RecipientUserId = request.RecipientUserId, Channel = channel, TemplateVersionId = version?.Id,
                 RelatedEntityType = request.RelatedEntityType, RelatedEntityId = request.RelatedEntityId,
                 ActionKey = content?.ActionKey ?? NotificationActionKeys.None, CreatedAt = now,
@@ -115,7 +116,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                 {
                     var row = new Notification
                     {
-                        Id = Guid.NewGuid(), TenantId = request.TenantId, RecipientUserId = request.RecipientUserId,
+                        Id = SequentialGuid.NewId(), TenantId = request.TenantId, RecipientUserId = request.RecipientUserId,
                         TemplateCode = request.EventKey, Title = delivery.Title, Body = delivery.Body,
                         RelatedEntityType = request.RelatedEntityType, RelatedEntityId = request.RelatedEntityId,
                         IsRead = false, CreatedAt = now

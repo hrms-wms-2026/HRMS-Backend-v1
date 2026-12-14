@@ -23,6 +23,7 @@ using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Application.Features.Leave.Inbox;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Cancellation.Commands;
 
@@ -332,7 +333,7 @@ public sealed class CancelLeaveRequestCommandHandler
         var remaining = LeaveEntitlementMapper.Remaining(state.Entitlement);
         await _repository.AddBalanceAuditAsync(new LeaveBalanceAudit
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             EmployeeId = state.Request.EmployeeId,
             LeaveTypeId = state.Request.LeaveTypeId,

@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Offboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Onboarding.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Offboarding.Commands.CreateBypassRequest;
 
@@ -39,7 +40,7 @@ public class CreateBypassRequestCommandHandler(
 
         var bypassRequest = new OffboardingTaskBypassRequest
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeChecklistTaskId = task.Id,
             OffboardingRecordId = openRecord.Id,

@@ -13,6 +13,7 @@ using ONEVO.Domain.Features.WorkManagement.Objectives.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
 using ONEVO.Domain.Features.WorkManagement.Sprints.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Services;
 
@@ -119,7 +120,7 @@ public sealed class TaskWriteService : ITaskWriteService
         var now = DateTimeOffset.UtcNow;
         var task = new WorkTask
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = objective.ProjectId, ObjectiveId = objective.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = objective.ProjectId, ObjectiveId = objective.Id,
             ShortId = $"{project.Identifier}-{taskNumber}",
             StatusId = defaultStatus.Id,
             Title = input.Title.Trim(), Description = input.Description?.Trim(),
@@ -243,7 +244,7 @@ public sealed class TaskWriteService : ITaskWriteService
             task.ProgressPercent = input.ProgressPercent.Value;
             await _percentageLogs.AddAsync(new TaskPercentageLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                 EmployeeId = actorEmployeeId, PreviousPercent = previousPercent,
                 NewPercent = task.ProgressPercent, Source = TaskPercentageLogSources.ManualEdit,
                 ClockingSessionId = null, Reason = input.Reason?.Trim(), ChangedAt = now
@@ -256,7 +257,7 @@ public sealed class TaskWriteService : ITaskWriteService
         {
             await _editLogs.AddAsync(new TaskEditLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                 EmployeeId = actorEmployeeId, Source = editLogSource, EditRequestId = approvalRequestId,
                 OldValuesJson = JsonSerializer.Serialize(oldValues),
                 NewValuesJson = JsonSerializer.Serialize(newValues),

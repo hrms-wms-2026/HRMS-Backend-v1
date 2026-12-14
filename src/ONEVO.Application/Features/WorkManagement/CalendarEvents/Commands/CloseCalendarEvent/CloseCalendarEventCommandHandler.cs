@@ -8,6 +8,7 @@ using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.CalendarEvents.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.ProjectMembers.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.CalendarEvents.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.CalendarEvents.Commands.CloseCalendarEvent;
 
@@ -75,7 +76,7 @@ public sealed class CloseCalendarEventCommandHandler : IRequestHandler<CloseCale
             _calendarEvents.Update(calendarEvent);
             await _activityLogs.AddAsync(new CalendarEventActivityLog
             {
-                Id = Guid.NewGuid(), TenantId = _currentUser.TenantId, CalendarEventId = calendarEvent.Id,
+                Id = SequentialGuid.NewId(), TenantId = _currentUser.TenantId, CalendarEventId = calendarEvent.Id,
                 Action = CalendarEventActivityActions.Closed, PerformedById = employeeId.Value,
                 PerformedAt = calendarEvent.ArchivedAt!.Value, DetailsJson = "{}"
             }, innerCt);

@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Inbox;
 
@@ -139,7 +140,7 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
             entitlement.UpdatedAt = now;
             await _approvals.AddBalanceAuditAsync(new LeaveBalanceAudit
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = request.EmployeeId, LeaveTypeId = request.LeaveTypeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = request.EmployeeId, LeaveTypeId = request.LeaveTypeId,
                 ChangeType = LeaveBalanceChangeTypes.Adjustment,
                 HoursChanged = after.Status == LeaveRequestStatuses.Approved ? request.PaidHours : 0m,
                 BalanceAfter = LeaveApprovalMapper.CalculateRemaining(

@@ -10,6 +10,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy;
 using ONEVO.Application.Features.DevPlatform.Tenancy.Mappers;
 using ONEVO.Application.Features.DevPlatform.Tenancy.DTOs.Responses;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.Commands.CreateRoleTemplate;
 
@@ -75,7 +76,7 @@ public sealed class CreateRoleTemplateCommandHandler
 
         var template = new RoleTemplate
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Name = name,
             Description = description,
             ModuleKeysJson = RoleTemplateJson.SerializeStringList(moduleKeys),

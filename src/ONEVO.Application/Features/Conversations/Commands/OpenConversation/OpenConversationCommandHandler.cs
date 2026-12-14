@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.OpenConversation;
 
@@ -52,7 +53,7 @@ public sealed class OpenConversationCommandHandler : IRequestHandler<OpenConvers
                 return Result<ConversationResponse>.NotFound(ConversationRules.NotFoundMessage);
             conversation = await _conversations.GetOrCreateAsync(new Conversation
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, SubjectSource = subject.Source, SubjectKind = subject.Kind,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, SubjectSource = subject.Source, SubjectKind = subject.Kind,
                 SubjectId = subject.Id, CreatedById = _currentUser.UserId, CreatedAt = DateTimeOffset.UtcNow
             }, ct);
         }
@@ -100,7 +101,7 @@ public sealed class OpenConversationCommandHandler : IRequestHandler<OpenConvers
         {
             inserted |= await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = context.Conversation.Id, EmployeeId = employeeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = context.Conversation.Id, EmployeeId = employeeId,
                 JoinReason = ConversationJoinReasons.Base, AddedAt = DateTimeOffset.UtcNow, CreatedById = _currentUser.UserId
             }, ct);
         }
