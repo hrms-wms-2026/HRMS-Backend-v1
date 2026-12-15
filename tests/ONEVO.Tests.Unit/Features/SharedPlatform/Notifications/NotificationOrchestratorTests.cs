@@ -3,10 +3,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.WebPush;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 using Xunit;
@@ -63,10 +65,12 @@ public class NotificationOrchestratorTests
     }
 
     private readonly Mock<IWebAppConnectionPresence> _webApp = new();
+    private readonly Mock<ITrayConnectionPresence> _trays = new();
+    private readonly Mock<IWebPushReach> _webPush = new();
 
     private NotificationOrchestrator Build() => new(
         _rules, _store, _deliveries, new NotificationTemplateRenderer(), _outbox.Object, _clock.Object,
-        NullLogger<NotificationOrchestrator>.Instance, _inbox.Object, _webApp.Object);
+        NullLogger<NotificationOrchestrator>.Instance, _inbox.Object, _webApp.Object, _trays.Object, _webPush.Object);
 
     private NotificationDispatchRequest Request(Guid? eventId = null) => new(
         eventId ?? Guid.NewGuid(), Event, _tenant, _recipient,
@@ -135,6 +139,89 @@ public class NotificationOrchestratorTests
         TrayDelivery(next.EventId).Status.Should().Be(NotificationDeliveryStatus.Pending);
     }
 
+    private void TrayOnline() => _trays.Setup(t => t.IsConnected(_tenant, _recipient)).Returns(true);
+
+    private void WebPushOn(bool subscribed)
+    {
+        _webPush.SetupGet(w => w.IsEnabled).Returns(true);
+        _webPush.Setup(w => w.CanReachAsync(_tenant, _recipient, It.IsAny<CancellationToken>())).ReturnsAsync(subscribed);
+    }
+
+    private async Task<(NotificationDelivery Tray, NotificationDelivery WebPush)> DispatchPopupsAsync()
+    {
+        var request = Request();
+        await Build().EnqueueAsync(request);
+        return (TrayDelivery(request.EventId), _deliveries.Deliveries.Single(d => d.Channel == NotificationChannels.WebPush));
+    }
+
+    [Fact]
+    public async Task OpenTab_SilencesTheTrayAndWebPush()
+    {
+        OpenTab();
+        TrayOnline();
+        WebPushOn(subscribed: true);
+
+        var (tray, webPush) = await DispatchPopupsAsync();
+
+        (tray.Status, tray.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "web_app_open"));
+        (webPush.Status, webPush.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "web_app_open"));
+        _trayPushes.Should().BeEmpty();
+        _enqueued.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task NoTab_TrayOnline_AlertsOnTheTrayOnly()
+    {
+        TrayOnline();
+        WebPushOn(subscribed: true);
+
+        var (tray, webPush) = await DispatchPopupsAsync();
+
+        tray.Status.Should().Be(NotificationDeliveryStatus.Pending);
+        (webPush.Status, webPush.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "tray_online"));
+        _trayPushes.Should().ContainSingle();
+        _enqueued.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task NothingOnline_SendsWebPush_AndTheTrayDoesNotRepeatItLater()
+    {
+        WebPushOn(subscribed: true);
+
+        var (tray, webPush) = await DispatchPopupsAsync();
+
+        webPush.Status.Should().Be(NotificationDeliveryStatus.Pending);
+        webPush.Title.Should().Be("Approval needed");
+        webPush.NotificationId.Should().Be(_inboxRows.Single().Id);
+        webPush.ExpiresAt.Should().Be(Now.Add(NotificationOrchestrator.PopupExpiry));
+        (tray.Status, tray.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "sent_by_web_push"));
+        _enqueued.Should().ContainSingle(p => p.DeliveryId == webPush.Id);
+        _trayPushes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task NothingOnline_AndNoSubscribedBrowser_WaitsForTheTray()
+    {
+        WebPushOn(subscribed: false);
+
+        var (tray, webPush) = await DispatchPopupsAsync();
+
+        tray.Status.Should().Be(NotificationDeliveryStatus.Pending);
+        (webPush.Status, webPush.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "no_subscribed_browser"));
+    }
+
+    [Fact]
+    public async Task TrayTurnedOffByTheCompany_DoesNotHoldBackWebPush()
+    {
+        TrayOnline();
+        WebPushOn(subscribed: true);
+        Route(NotificationChannels.InApp | NotificationChannels.WebPush);
+
+        await Build().EnqueueAsync(Request());
+
+        _deliveries.Deliveries.Single(d => d.Channel == NotificationChannels.WebPush).Status.Should().Be(NotificationDeliveryStatus.Pending);
+    }
+
     [Fact]
     public async Task OpenTab_ThatWouldNotAlert_DoesNotSilenceTheTray()
     {
@@ -186,7 +273,7 @@ public class NotificationOrchestratorTests
         var tray = _deliveries.Deliveries.Should().ContainSingle().Subject;
         tray.Channel.Should().Be(NotificationChannels.Tray);
         tray.Title.Should().Be("Approval needed");
-        tray.ExpiresAt.Should().Be(Now.Add(NotificationOrchestrator.TrayExpiry));
+        tray.ExpiresAt.Should().Be(Now.Add(NotificationOrchestrator.PopupExpiry));
         _enqueued.Should().BeEmpty("the tray collects its own deliveries");
         // ...but is woken after commit, instead of waiting for its slow fallback poll.
         _trayPushes.Should().ContainSingle(p => p.TenantId == _tenant && p.UserId == _recipient);

@@ -71,18 +71,18 @@ public class NotificationEventMigrationTests
         {
             var e = NotificationEventCatalog.Get(key);
             e.OrchestratorOwned.Should().BeTrue(key);
-            e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray, key);
+            e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray | NotificationChannels.WebPush, key);
         }
     }
 
     [Fact]
-    public void OtherMigratedEvents_OfferAllThreeChannels_WithInAppOnAndEmailOffByDefault()
+    public void OtherMigratedEvents_OfferEveryChannel_WithInAppOnAndEmailOffByDefault()
     {
         foreach (var e in NotificationEventCatalog.All.Where(e => e.OrchestratorOwned && !ProducerSendsOwnEmail.Contains(e.Key)
                      && e.Key != NotificationEventCatalog.ConversationMessageReceivedEventKey))
         {
-            e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray, e.Key);
-            (e.DefaultChannels & ~NotificationChannels.Tray).Should().Be(NotificationChannels.InApp, e.Key);
+            e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray | NotificationChannels.WebPush, e.Key);
+            (e.DefaultChannels & ~(NotificationChannels.Tray | NotificationChannels.WebPush)).Should().Be(NotificationChannels.InApp, e.Key);
         }
     }
 

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Helpers;
@@ -8,6 +9,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Rendering;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.WebPush;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
@@ -15,11 +17,16 @@ namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 /// <inheritdoc cref="INotificationOrchestrator"/>
 public sealed class NotificationOrchestrator : INotificationOrchestrator
 {
-    /// <summary>A tray alert not collected within this window is marked Expired rather than shown late.</summary>
-    public static readonly TimeSpan TrayExpiry = TimeSpan.FromHours(24);
+    /// <summary>A popup not shown within this window is marked Expired rather than shown late.</summary>
+    public static readonly TimeSpan PopupExpiry = TimeSpan.FromHours(24);
 
-    /// <summary>Status reason of a tray alert that was not sent because an open web app tab alerts instead (DEC-251).</summary>
+    private const NotificationChannels PopupChannels = NotificationChannels.Tray | NotificationChannels.WebPush;
+
+    // Why a popup channel was skipped: where the alert went instead (DEC-251), or that no browser can show it.
     public const string WebAppOpenReason = "web_app_open";
+    public const string TrayOnlineReason = "tray_online";
+    public const string SentByWebPushReason = "sent_by_web_push";
+    public const string NoSubscribedBrowserReason = "no_subscribed_browser";
 
     private readonly ITenantNotificationRuleRepository _rules;
     private readonly INotificationTemplateStore _templates;
@@ -30,14 +37,19 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
     private readonly ILogger<NotificationOrchestrator> _logger;
     private readonly INotificationRepository _inbox;
     private readonly IWebAppConnectionPresence? _webApp;
+    private readonly ITrayConnectionPresence? _trays;
+    private readonly IWebPushReach? _webPush;
 
     public NotificationOrchestrator(
         ITenantNotificationRuleRepository rules, INotificationTemplateStore templates,
         INotificationDeliveryRepository deliveries, INotificationTemplateRenderer renderer,
         IOutboxWriter outbox, IDateTimeProvider clock, ILogger<NotificationOrchestrator> logger,
-        INotificationRepository inbox, IWebAppConnectionPresence? webApp = null)
+        INotificationRepository inbox, IWebAppConnectionPresence? webApp = null,
+        ITrayConnectionPresence? trays = null, IWebPushReach? webPush = null)
     {
         _webApp = webApp;
+        _trays = trays;
+        _webPush = webPush;
         _inbox = inbox;
         _rules = rules;
         _templates = templates;
@@ -74,9 +86,15 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
         }
 
         var now = _clock.UtcNow;
-        // Whether an open tab will alert about this event. InApp comes before Tray in NotificationChannelNames.Each.
-        var webAppAlerts = definition.WebAppAlertsItself;
-        foreach (var channel in NotificationChannelNames.Each(rule.Channels))
+        var channels = _webPush is { IsEnabled: true } ? rule.Channels : rule.Channels & ~NotificationChannels.WebPush;
+        // Decided here rather than when a popup is sent, because the tray collects pending deliveries on its own as well.
+        var (popupChannel, popupReason) = content is null || (channels & PopupChannels) == NotificationChannels.None
+            ? default
+            : await ChoosePopupAsync(
+                request, channels,
+                webAppAlerts: definition.WebAppAlertsItself || (channels.HasFlag(NotificationChannels.InApp) && template is { InAppEnabled: true }), ct);
+        Guid? inboxRowId = null; // InApp comes before the popups in NotificationChannelNames.Each
+        foreach (var channel in NotificationChannelNames.Each(channels))
         {
             if (await _deliveries.ExistsAsync(request.TenantId, request.EventId, request.RecipientUserId, channel, ct))
                 continue;
@@ -87,7 +105,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                 RecipientUserId = request.RecipientUserId, Channel = channel, TemplateVersionId = version?.Id,
                 RelatedEntityType = request.RelatedEntityType, RelatedEntityId = request.RelatedEntityId,
                 ActionKey = content?.ActionKey ?? NotificationActionKeys.None, CreatedAt = now,
-                ExpiresAt = channel == NotificationChannels.Tray ? now.Add(definition.TrayLifetime ?? TrayExpiry) : null
+                ExpiresAt = PopupChannels.HasFlag(channel) ? now.Add(definition.PopupLifetime ?? PopupExpiry) : null
             };
 
             if (content is null)
@@ -100,7 +118,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                 continue;
             }
 
-            (delivery.Title, delivery.Body) = channel == NotificationChannels.Tray
+            (delivery.Title, delivery.Body) = PopupChannels.HasFlag(channel)
                 ? (content.TrayTitle, content.TrayBody)
                 : (content.InAppTitle, content.InAppBody);
             if (channel == NotificationChannels.Email)
@@ -135,26 +153,25 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                     delivery.Status = NotificationDeliveryStatus.AvailableInInbox;
                     delivery.AttemptCount = 1;
                     delivery.CompletedAt = now;
-                    webAppAlerts = true;
+                    inboxRowId = row.Id;
                 }
                 await _deliveries.AddAsync(delivery, ct);
                 continue;
             }
 
-            // One place alerts, never two (DEC-251). Decided here rather than when the tray is woken, because the tray
-            // collects pending deliveries on its own as well.
-            if (channel == NotificationChannels.Tray && webAppAlerts
-                && _webApp?.IsConnected(request.TenantId, request.RecipientUserId) == true)
+            if (PopupChannels.HasFlag(channel) && channel != popupChannel)
             {
                 delivery.Status = NotificationDeliveryStatus.Skipped;
-                delivery.StatusReason = WebAppOpenReason;
+                delivery.StatusReason = popupReason;
                 delivery.CompletedAt = now;
                 await _deliveries.AddAsync(delivery, ct);
                 continue;
             }
 
+            if (channel == NotificationChannels.WebPush)
+                delivery.NotificationId = inboxRowId;
             await _deliveries.AddAsync(delivery, ct);
-            // Email is delivered through the outbox. The tray collects its own pending deliveries;
+            // Email and Web Push are delivered through the outbox. The tray collects its own pending deliveries;
             // it only gets a post-commit wake-up so it fetches now rather than on its slow fallback poll.
             if (channel == NotificationChannels.Tray)
                 await _outbox.EnqueueAsync(OutboxMessageTypes.NotificationTrayPush,
@@ -163,6 +180,28 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                 await _outbox.EnqueueAsync(OutboxMessageTypes.NotificationDelivery,
                     new NotificationDeliveryPayload(delivery.Id, delivery.TenantId), delivery.TenantId, ct);
         }
+    }
+
+    /// <summary>
+    /// One place alerts, never two (DEC-251): the open web app, else the tray, else Web Push. Returns the popup channel to
+    /// use (None when the web app alerts) and why the other one is skipped. With nowhere to show it now, the alert waits
+    /// for the tray.
+    /// </summary>
+    private async Task<(NotificationChannels Channel, string Reason)> ChoosePopupAsync(
+        NotificationDispatchRequest request, NotificationChannels channels, bool webAppAlerts, CancellationToken ct)
+    {
+        var (tenantId, userId) = (request.TenantId, request.RecipientUserId);
+        if (webAppAlerts && _webApp?.IsConnected(tenantId, userId) == true)
+            return (NotificationChannels.None, WebAppOpenReason);
+
+        var trayAllowed = channels.HasFlag(NotificationChannels.Tray);
+        if (trayAllowed && _trays?.IsConnected(tenantId, userId) == true)
+            return (NotificationChannels.Tray, TrayOnlineReason);
+
+        if (channels.HasFlag(NotificationChannels.WebPush) && _webPush is not null && await _webPush.CanReachAsync(tenantId, userId, ct))
+            return (NotificationChannels.WebPush, SentByWebPushReason);
+
+        return (trayAllowed ? NotificationChannels.Tray : NotificationChannels.None, NoSubscribedBrowserReason);
     }
 
     private async Task<(NotificationTemplate? Template, NotificationTemplateVersion? Version, string? Failure)> ResolveVersionAsync(
