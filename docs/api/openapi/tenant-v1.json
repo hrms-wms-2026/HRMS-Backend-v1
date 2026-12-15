@@ -6253,6 +6253,48 @@
         }
       }
     },
+    "/api/v1/notifications/preferences/me": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationPreferenceCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationPreferenceCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationPreferenceCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/settings/notifications": {
       "get": {
         "tags": [
@@ -30384,6 +30426,25 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "UpdateMyNotificationPreferenceCommand": {
+        "required": [
+          "soundKey",
+          "soundEnabled",
+          "desktopEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "soundKey": {
+            "type": "string"
+          },
+          "soundEnabled": {
+            "type": "boolean"
+          },
+          "desktopEnabled": {
+            "type": "boolean"
           }
         }
       },
