@@ -115,7 +115,7 @@ public sealed class CreatePaymentGatewayCommandHandler
             : null;
 
         // 7. Build config entity
-        var configId = Guid.NewGuid();
+        var configId = SequentialGuid.NewId();
         var now = DateTimeOffset.UtcNow;
 
         var config = new PaymentGatewayConfig

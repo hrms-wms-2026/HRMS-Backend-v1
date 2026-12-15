@@ -142,7 +142,7 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
     {
         var tenantId = _currentUser.TenantId;
         var now = _clock.UtcNow;
-        var requestId = Guid.NewGuid();
+        var requestId = SequentialGuid.NewId();
         var request = new LeaveRequest
         {
             Id = requestId,

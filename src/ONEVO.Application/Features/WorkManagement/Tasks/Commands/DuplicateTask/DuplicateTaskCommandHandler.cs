@@ -188,7 +188,7 @@ public class DuplicateTaskCommandHandler : IRequestHandler<DuplicateTaskCommand,
                 var idMap = new Dictionary<Guid, Guid>();
                 foreach (var sourceComment in sourceComments)
                 {
-                    var newId = Guid.NewGuid();
+                    var newId = SequentialGuid.NewId();
                     idMap[sourceComment.Id] = newId;
                     Guid? parentId = sourceComment.ParentCommentId.HasValue && idMap.TryGetValue(sourceComment.ParentCommentId.Value, out var mappedParentId)
                         ? mappedParentId

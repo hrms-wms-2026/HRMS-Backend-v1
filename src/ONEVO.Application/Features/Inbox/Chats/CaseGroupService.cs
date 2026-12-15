@@ -138,7 +138,7 @@ public sealed class CaseGroupService : ICaseGroupService
                 Id = CaseCards.CardId(direct.SubjectId, item), TenantId = tenantId, ConversationId = direct.Id, Kind = ConversationMessageKinds.Case,
                 BodyHtml = WebUtility.HtmlEncode(subject.Title), SystemEventJson = CaseCards.CardJson(item, subject.Title), CreatedAt = now,
             }, ct);
-            await _conversations.AddMessageIfMissingAsync(System(tenantId, direct.Id, Guid.NewGuid(), now.AddTicks(1),
+            await _conversations.AddMessageIfMissingAsync(System(tenantId, direct.Id, SequentialGuid.NewId(), now.AddTicks(1),
                 $"Escalated to {people.GetValueOrDefault(target, "a reviewer")}{by}{reason}",
                 new { type = PeopleChatEvents.Escalated, by = actorEmployeeId, to = new[] { target }, source = item.Source, kind = item.Kind, id = item.Id }), ct);
             await _conversations.TouchAsync(tenantId, direct.Id, now.AddTicks(1), ct);
@@ -147,7 +147,7 @@ public sealed class CaseGroupService : ICaseGroupService
         {
             if (newChats.Contains(card.ConversationId))
                 continue;
-            await _conversations.AddMessageIfMissingAsync(System(tenantId, card.ConversationId, Guid.NewGuid(), now,
+            await _conversations.AddMessageIfMissingAsync(System(tenantId, card.ConversationId, SequentialGuid.NewId(), now,
                 $"Escalated to {targetNames}{by}{reason}",
                 new { type = PeopleChatEvents.Escalated, by = actorEmployeeId, to = targets, source = item.Source, kind = item.Kind, id = item.Id }), ct);
             await _conversations.TouchAsync(tenantId, card.ConversationId, now, ct);

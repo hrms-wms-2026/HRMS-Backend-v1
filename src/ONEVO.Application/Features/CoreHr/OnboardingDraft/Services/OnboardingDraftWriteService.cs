@@ -355,7 +355,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
             if (await _seatIncreaseRequests.AnyPendingAsync(draft.TenantId, ct))
                 return;
             var seats = await _seatEntitlementService.EvaluateAsync(draft.TenantId, ct);
-            var seatRequestId = Guid.NewGuid();
+            var seatRequestId = SequentialGuid.NewId();
             await _seatIncreaseRequests.AddAsync(new SeatIncreaseRequest
             {
                 Id = seatRequestId,
@@ -640,7 +640,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
                     OnboardingFinalizeFactory.TemplateNoLongerAppliesMessage);
         }
 
-        var employeeId = Guid.NewGuid();
+        var employeeId = SequentialGuid.NewId();
         var tasksCreated = 0;
         IReadOnlyList<EmployeeChecklistTask> checklistTasks = Array.Empty<EmployeeChecklistTask>();
         if (template is not null)

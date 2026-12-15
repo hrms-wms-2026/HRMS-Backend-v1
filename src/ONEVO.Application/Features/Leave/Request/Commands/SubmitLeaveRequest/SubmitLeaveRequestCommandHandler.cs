@@ -75,7 +75,7 @@ public sealed class SubmitLeaveRequestCommandHandler
 
         var draft = evaluation.Value!;
         var now = _clock.UtcNow;
-        var requestId = Guid.NewGuid();
+        var requestId = SequentialGuid.NewId();
         var snapshotJson = LeaveRequestMapper.ToConflictSnapshotJson(
             draft.Warnings, draft.CalendarConflicts, draft.TeamAbsencePercent);
 

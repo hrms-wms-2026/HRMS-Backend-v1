@@ -67,7 +67,7 @@ public sealed class OutboxWriter : IOutboxWriter
                 INSERT INTO outbox_messages
                     (id, type, encrypted_payload, tenant_id, status, attempt_count, created_at, next_attempt_at, deduplication_key)
                 SELECT
-                    {Guid.NewGuid()}, {type}, {encryptedPayload}, {tenantId}, {OutboxMessageStatus.Pending}, 0, {now}, {now}, {deduplicationKey}
+                    {SequentialGuid.NewId()}, {type}, {encryptedPayload}, {tenantId}, {OutboxMessageStatus.Pending}, 0, {now}, {now}, {deduplicationKey}
                 WHERE NOT EXISTS (
                     SELECT 1 FROM outbox_messages WITH (UPDLOCK, HOLDLOCK) WHERE deduplication_key = {deduplicationKey})
                 """, ct);

@@ -58,7 +58,7 @@ public sealed class PeopleChatService : IPeopleChatService
         Guid tenantId, Guid creatorEmployeeId, string creatorName, string name, IReadOnlyCollection<Guid> memberIds, CancellationToken ct)
     {
         var now = _clock.UtcNow;
-        var id = Guid.NewGuid();
+        var id = SequentialGuid.NewId();
         var group = await _conversations.GetOrCreateAsync(new Conversation
         {
             Id = id, TenantId = tenantId, SubjectSource = ConversationSources.Group, SubjectKind = ConversationSources.Group, SubjectId = id,
