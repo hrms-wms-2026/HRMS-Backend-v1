@@ -200,7 +200,7 @@ public sealed class DataDependentQueryTests
         var notifications = await db.Notifications.AsNoTracking().ToListAsync();
         Assert.NotEmpty(notifications);
         // The live bell pushes commit with the move: one per notification row.
-        var pushes = await db.Set<ONEVO.Domain.Features.SharedPlatform.Outbox.Entities.OutboxMessage>().AsNoTracking()
+        var pushes = await db.Set<ONEVO.Domain.Features.SharedPlatform.Entities.OutboxMessage>().AsNoTracking()
             .Where(m => m.Type == ONEVO.Application.Common.ServiceInterfaces.OutboxMessageTypes.NotificationWebRealtime)
             .CountAsync();
         Assert.Equal(notifications.Count, pushes);
