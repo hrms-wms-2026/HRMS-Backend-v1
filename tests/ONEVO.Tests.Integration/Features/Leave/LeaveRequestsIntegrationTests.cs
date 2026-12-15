@@ -547,7 +547,16 @@ public class LeaveRequestsIntegrationTests : IAsyncLifetime
             maxRequestHours = 112m,
             maxTeamAbsencePercent = 20m,
             approvalMode = "any_one",
-            blackouts = new[] { new { startDate = "2026-12-24", endDate = "2026-12-26", reason = "Peak closure" } }
+            // Relative and far from FutureWeekdayUtc(): a fixed 24–26 Dec blackout caught the booked day every December.
+            blackouts = new[]
+            {
+                new
+                {
+                    startDate = DateTime.UtcNow.Date.AddDays(200).ToString("yyyy-MM-dd"),
+                    endDate = DateTime.UtcNow.Date.AddDays(202).ToString("yyyy-MM-dd"),
+                    reason = "Peak closure"
+                }
+            }
         },
         assignments = new[] { new { targetKind = "legal_entity", targetId = legalEntityId } },
         replaceConflicts = confirm

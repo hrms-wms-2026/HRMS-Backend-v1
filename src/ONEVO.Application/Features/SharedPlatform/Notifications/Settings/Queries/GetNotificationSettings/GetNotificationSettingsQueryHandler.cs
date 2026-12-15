@@ -32,6 +32,7 @@ public sealed class GetNotificationSettingsQueryHandler
         var templates = await _templates.ListAsync(null, ct);
 
         IReadOnlyList<NotificationSettingResponse> settings = NotificationEventCatalog.All
+            .Where(e => !e.Hidden)
             .OrderBy(e => e.Module).ThenBy(e => e.DisplayName)
             .Select(e => NotificationSettingMapper.ToSetting(e, rules.GetValueOrDefault(e.Key), templates))
             .ToList();

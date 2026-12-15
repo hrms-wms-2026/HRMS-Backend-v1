@@ -32,15 +32,11 @@ public sealed class DashboardWidgetAccess(
         switch (dashboardKey)
         {
             case DashboardKeys.MyWork:
+                // Every My Work widget, Action center included, is shown to everyone: someone with nothing to
+                // approve or lead sees its "all caught up" state (product decision 2026-12-09).
                 foreach (var def in DashboardWidgetRegistry.ForDashboard(DashboardKeys.MyWork))
                 {
-                    if (def.Key != ActionCenter) keys.Add(def.Key);
-                }
-                if (caps is not null
-                    && (caps.CanReviewPeopleApprovals || caps.CanReviewExceptions
-                        || caps.HasWorkApprovals || caps.LeadsWork))
-                {
-                    keys.Add(ActionCenter);
+                    keys.Add(def.Key);
                 }
                 break;
             case DashboardKeys.MyTeam:

@@ -74,7 +74,7 @@ public sealed class StartBreakCommandHandler(
         bool autoDetected,
         CancellationToken ct)
     {
-        var allowance = context.LegalEntity.BreakDurationMinutes;
+        var allowance = context.WorkSchedule.BreakMinutes;
         if (allowance is null)
             return Result<bool>.Conflict("break_allowance_not_configured");
 

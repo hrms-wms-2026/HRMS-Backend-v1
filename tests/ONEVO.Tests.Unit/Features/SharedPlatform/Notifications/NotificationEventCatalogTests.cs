@@ -19,6 +19,75 @@ public class NotificationEventCatalogTests
     }
 
     [Fact]
+    public void EveryVisibleEvent_HasASettingsGroup()
+    {
+        NotificationEventCatalog.All.Where(e => !e.Hidden).Should().AllSatisfy(e =>
+        {
+            e.Group.Should().NotBeNullOrWhiteSpace(e.Key);
+            e.GroupLabel.Should().NotBeNullOrWhiteSpace(e.Key);
+        });
+    }
+
+    [Fact]
+    public void EventsOfOneGroup_AgreeOnEverythingTheSharedRowShows()
+    {
+        // One settings row is shown and saved for the whole group, so its events must behave the same.
+        foreach (var group in NotificationEventCatalog.All.Where(e => !e.Hidden).GroupBy(e => e.Group))
+        {
+            var first = group.First();
+            group.Should().AllSatisfy(e =>
+            {
+                e.GroupLabel.Should().Be(first.GroupLabel, group.Key);
+                e.Module.Should().Be(first.Module, group.Key);
+                e.SupportedChannels.Should().Be(first.SupportedChannels, group.Key);
+                e.RequiredChannels.Should().Be(first.RequiredChannels, group.Key);
+                e.DefaultChannels.Should().Be(first.DefaultChannels, group.Key);
+                e.OrchestratorOwned.Should().Be(first.OrchestratorOwned, group.Key);
+                e.SendsOwnEmail.Should().Be(first.SendsOwnEmail, group.Key);
+            });
+        }
+    }
+
+    [Fact]
+    public void HiddenEvents_AreTheProducerlessAndTechnicalOnes()
+    {
+        var hidden = NotificationEventCatalog.All.Where(e => e.Hidden).Select(e => e.Key).ToList();
+
+        hidden.Should().Contain(["work_task_creation_request_created", "work_objective_edit_request_decided",
+            "calendar_connection_failed", "calendar_event_meeting_cancel_failed"]);
+        hidden.Should().NotContain(["work_project_member_invited", "leave_request_submitted", "calendar_connection_reauth_required"]);
+    }
+
+    [Fact]
+    public void CalendarReconnect_RequiresEmail()
+    {
+        var reconnect = NotificationEventCatalog.Get("calendar_connection_reauth_required");
+
+        reconnect.RequiredChannels.Should().Be(NotificationChannels.Email);
+        reconnect.Supports(NotificationChannels.Email).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(NotificationEventCatalog.LeaveRequestSubmittedEventKey)]
+    [InlineData(NotificationEventCatalog.OnboardingPositionApprovalRequestedEventKey)]
+    [InlineData(NotificationEventCatalog.OnboardingSeatIncreaseRequestedEventKey)]
+    public void InboxApprovalEvents_GoThroughTheOrchestrator_SoTheyReachTheBell(string key)
+    {
+        var definition = NotificationEventCatalog.Get(key);
+
+        definition.OrchestratorOwned.Should().BeTrue();
+        definition.DefaultChannels.Should().Be(NotificationChannels.InApp);
+        definition.Hidden.Should().BeFalse();
+    }
+
+    [Fact]
+    public void AlwaysSentEmails_IncludeTheEmployeeInvitation()
+    {
+        NotificationEventCatalog.AlwaysSentEmails.Select(e => e.Key).Should().OnlyHaveUniqueItems()
+            .And.Contain("employee_invite");
+    }
+
+    [Fact]
     public void EverySeededTemplateCode_IsRegistered()
     {
         var seeded = NotificationTemplateSeeder.DefaultTemplates().Select(t => t.Code);

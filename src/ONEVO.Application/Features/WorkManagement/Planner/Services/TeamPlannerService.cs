@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Planner.Contracts;
@@ -30,10 +31,13 @@ public sealed class TeamPlannerService
     private readonly ILeaveRequestReadRepository _leave;
     private readonly IDateTimeProvider _clock;
     private readonly IOptions<PlannerOptions> _options;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
 
     public TeamPlannerService(IPlannerRepository planner, IMeetingRepository meetings, ICalendarTimezoneResolver timezones,
-        IEmployeeRepository employees, ILeaveRequestReadRepository leave, IDateTimeProvider clock, IOptions<PlannerOptions> options)
+        IEmployeeRepository employees, ILeaveRequestReadRepository leave, IDateTimeProvider clock, IOptions<PlannerOptions> options,
+        IEmployeeWorkScheduleProvider workSchedules)
     {
+        _workSchedules = workSchedules;
         _planner = planner;
         _meetings = meetings;
         _timezones = timezones;
@@ -60,8 +64,9 @@ public sealed class TeamPlannerService
         var zone = await PlannerZones.ResolveForAsync(_timezones, tenantId, employee, ct);
         var canReadLeave = own || callerCanReadLeave;
         var leave = await LoadLeaveAsync(tenantId, [employeeId], from, to, canReadLeave, ct);
+        var schedules = await _workSchedules.LoadAsync(tenantId, [employeeId], to, ct);
 
-        var days = await BuildDaysAsync(tenantId, employeeId, zone, from, to, detail: true, maskPrivate: !own, canReadLeave, leave, ct);
+        var days = await BuildDaysAsync(tenantId, employeeId, zone, from, to, detail: true, maskPrivate: !own, canReadLeave, leave, schedules, ct);
         return Result<PlannerPersonRangeResponse>.Success(new PlannerPersonRangeResponse(employeeId, NameOf(employee),
             zone.Id, PlannerZones.TodayIn(_clock.UtcNow, zone.Info), days));
     }
@@ -105,12 +110,14 @@ public sealed class TeamPlannerService
         var reports = await _employees.ListByIdsAsync(tenantId, reportIds, ct);
         // Leave for the whole team in three reads, not three per member.
         var leave = await LoadLeaveAsync(tenantId, reports.Keys.ToList(), from, to, callerCanReadLeave, ct);
+        // One read of every report's work schedule for the range; each day uses the version in force that day.
+        var schedules = await _workSchedules.LoadAsync(tenantId, reports.Keys.ToList(), to, ct);
         var members = new List<TeamPlannerMember>(reports.Count);
         foreach (var report in reports.Values.OrderBy(e => e.FirstName).ThenBy(e => e.LastName))
         {
             var zone = await PlannerZones.ResolveForAsync(_timezones, tenantId, report, ct);
             var directReports = (await _employees.ListDirectReportEmployeeIdsAsync(tenantId, [report.Id], ct)).Distinct().Count();
-            var days = await BuildDaysAsync(tenantId, report.Id, zone, from, to, detail, maskPrivate: true, callerCanReadLeave, leave, ct);
+            var days = await BuildDaysAsync(tenantId, report.Id, zone, from, to, detail, maskPrivate: true, callerCanReadLeave, leave, schedules, ct);
             members.Add(new TeamPlannerMember(report.Id, NameOf(report), directReports, zone.Id, days));
         }
         return Result<TeamPlannerResponse>.Success(new TeamPlannerResponse(managerEmployeeId, NameOf(manager), from, to, members));
@@ -139,7 +146,8 @@ public sealed class TeamPlannerService
         ILookup<Guid, LeaveRequest> Pending);
 
     private async Task<IReadOnlyList<PlannerPersonDay>> BuildDaysAsync(Guid tenantId, Guid employeeId, PlannerZones.Zone zone,
-        DateOnly from, DateOnly to, bool detail, bool maskPrivate, bool canReadLeave, LeaveRows leave, CancellationToken ct)
+        DateOnly from, DateOnly to, bool detail, bool maskPrivate, bool canReadLeave, LeaveRows leave, EmployeeWorkScheduleLookup schedules,
+        CancellationToken ct)
     {
         var (start, _) = PlannerActuals.DayBounds(from, zone.Info);
         var (_, end) = PlannerActuals.DayBounds(to, zone.Info);
@@ -162,7 +170,7 @@ public sealed class TeamPlannerService
         for (var day = from; day <= to; day = day.AddDays(1))
         {
             var (dayStart, dayEnd) = PlannerActuals.DayBounds(day, zone.Info);
-            var window = PlannerWorkWindows.For(legalEntity, day);
+            var window = PlannerWorkWindows.For(legalEntity, schedules.For(employeeId, legalEntity, day), day);
             DateTimeOffset? workStart = window is { IsWorkingDay: true } ? PlannerZones.At(day, window.WorkStart, zone.Info) : null;
             DateTimeOffset? workEnd = window is { IsWorkingDay: true } ? PlannerZones.At(day, window.WorkEnd, zone.Info) : null;
 

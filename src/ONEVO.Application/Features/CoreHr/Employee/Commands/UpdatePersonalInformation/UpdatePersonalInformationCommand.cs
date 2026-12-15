@@ -14,4 +14,5 @@ public record UpdatePersonalInformationCommand(
     Guid? NationalityId,
     string? DisplayTimezone,
     IReadOnlyList<UpdateAddressInput> Addresses,
-    string Version) : IRequest<Result>;
+    string Version,
+    Guid? EmployeeId = null) : IRequest<Result>;

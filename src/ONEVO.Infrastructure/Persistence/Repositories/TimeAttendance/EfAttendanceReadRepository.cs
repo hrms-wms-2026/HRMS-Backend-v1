@@ -72,6 +72,22 @@ public sealed class EfAttendanceReadRepository(ApplicationDbContext db) : IAtten
         return (items, totalCount);
     }
 
+    public async Task<IReadOnlyList<AttendanceRecord>> ListRecordsForEmployeesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0)
+            return Array.Empty<AttendanceRecord>();
+
+        return await db.AttendanceRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && employeeIds.Contains(x.EmployeeId) && x.Date >= from && x.Date <= to)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<AttendanceRecord>> ListRecordsForDateAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,

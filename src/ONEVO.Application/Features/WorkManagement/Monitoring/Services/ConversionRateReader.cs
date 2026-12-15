@@ -33,9 +33,10 @@ public sealed class ConversionRateReader(
         DateOnly today;
         if (legalEntity is not null)
         {
-            var schedule = AttendanceScheduleResolver.Resolve(legalEntity, clock.UtcNow);
-            zone = schedule.TimeZone;
-            today = schedule.WorkDate;
+            // Only the legal entity's clock (zone and local date): no working hours are read here.
+            var local = AttendanceScheduleResolver.LocalClock(legalEntity, clock.UtcNow);
+            zone = local.TimeZone;
+            today = local.WorkDate;
         }
         else
         {

@@ -86,6 +86,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "inbox_items", "inbox_item_assignees",
         // 20261130075249_AddLeaveBlackoutPeriods (MTG-12)
         "leave_blackout_periods",
+        // 20261209074241_AddEmployeeWorkSchedules
+        "employee_work_schedules",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".

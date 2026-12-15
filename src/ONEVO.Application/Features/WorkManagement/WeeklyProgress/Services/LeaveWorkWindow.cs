@@ -11,17 +11,24 @@ public static class LeaveWorkWindow
     /// full leave day), else its hours. A partial cancellation ends the leave the day before its effective date.</summary>
     public static Dictionary<DateOnly, decimal?> HoursByDate(IEnumerable<LeaveRequest> leaves, DateOnly from, DateOnly to,
         TimeZoneInfo zone, TimeOnly? workStart, TimeOnly? workEnd)
+        => HoursByDate(leaves, from, to, zone, _ => (workStart, workEnd));
+
+    /// <summary>Per-date form: each day's leave is measured against that day's work window from
+    /// <paramref name="windowFor"/> (an employee's schedule can change inside the range). A day without a valid window
+    /// (times unset, or end not after start) has no leave hours.</summary>
+    public static Dictionary<DateOnly, decimal?> HoursByDate(IEnumerable<LeaveRequest> leaves, DateOnly from, DateOnly to,
+        TimeZoneInfo zone, Func<DateOnly, (TimeOnly? Start, TimeOnly? End)> windowFor)
     {
         var result = new Dictionary<DateOnly, decimal?>();
-        if (workStart is not { } ws || workEnd is not { } we || ws >= we)
-            return result;
-        var windowMinutes = (we - ws).TotalMinutes;
         foreach (var leave in leaves)
         {
             for (var day = from; day <= to; day = day.AddDays(1))
             {
                 if (leave.PartialCancelEffectiveDate is { } cancelledFrom && day >= cancelledFrom)
                     break;
+                if (windowFor(day) is not ({ } ws, { } we) || ws >= we)
+                    continue;
+                var windowMinutes = (we - ws).TotalMinutes;
                 var dayStart = PlannerActuals.DayBounds(day, zone).Start;
                 var windowStart = dayStart.Add(ws.ToTimeSpan());
                 var windowEnd = dayStart.Add(we.ToTimeSpan());

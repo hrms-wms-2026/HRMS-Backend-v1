@@ -35,6 +35,9 @@ public static class NotificationSettingMapper
             PublishedOptions(templates, definition.Key),
             effective.IsOverridden,
             effective.Revision,
-            definition.OrchestratorOwned);
+            definition.OrchestratorOwned && !definition.Hidden,
+            definition.Group,
+            definition.GroupLabel,
+            definition.SendsOwnEmail);
     }
 }

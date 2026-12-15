@@ -8,6 +8,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
@@ -39,7 +40,8 @@ public sealed class GetMyWeeklyWorkProgressQueryHandler(
     ILeaveRequestReadRepository leaveRequests,
     IWeeklyWorkProgressReadRepository weekly,
     IOptions<PlannerOptions> plannerOptions,
-    IDateTimeProvider clock)
+    IDateTimeProvider clock,
+    IEmployeeWorkScheduleProvider workSchedules)
     : IRequestHandler<GetMyWeeklyWorkProgressQuery, Result<WeeklyWorkProgressResponse>>
 {
     public const int MaxWeeksBack = 52;
@@ -76,12 +78,23 @@ public sealed class GetMyWeeklyWorkProgressQueryHandler(
         var legalEntity = employee.LegalEntityId is Guid entityId
             ? await legalEntities.GetByIdForTenantAsync(tenantId, entityId, ct)
             : null;
-        var configured = legalEntity is not null && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity);
-        var weekdays = configured ? AttendanceScheduleResolver.ParseWorkingDays(legalEntity!.StandardWorkingDays) : new HashSet<int>();
-        var workStart = configured ? legalEntity!.WorkStartTime : null;
-        var workEnd = configured ? legalEntity!.WorkEndTime : null;
-        var breakMinutes = configured ? Math.Max(0, legalEntity!.BreakDurationMinutes ?? 0) : 0;
-        var schedule = Schedule(legalEntity, workStart, workEnd, breakMinutes);
+        // Each date follows the schedule in force that day (the employee's own version, or the legal entity's hours); one read
+        // for both weeks. The reported schedule (axis days, daily hours) is the one in force today, or on the week's last day
+        // for a past week.
+        var schedules = await workSchedules.LoadAsync(tenantId, [employeeId], weekEnd, ct);
+        var byDate = new Dictionary<DateOnly, WeeklyDaySchedule>();
+        WeeklyDaySchedule ScheduleOn(DateOnly date)
+        {
+            if (byDate.TryGetValue(date, out var known))
+                return known;
+            var effective = schedules.For(employeeId, legalEntity, date);
+            return byDate[date] = legalEntity is not null && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity, effective)
+                ? new WeeklyDaySchedule(effective.WorkingDays, effective.Start, effective.End, Math.Max(0, effective.BreakMinutes ?? 0))
+                : new WeeklyDaySchedule(new HashSet<int>(), null, null, 0);
+        }
+        var shownOn = today < weekEnd ? today : weekEnd;
+        var shown = ScheduleOn(shownOn);
+        var schedule = Schedule(legalEntity, schedules.For(employeeId, legalEntity, shownOn).WorkingDays, shown);
 
         var blocks = await planner.ListBlocksAsync(tenantId, employeeId, rangeStart, rangeEnd, ct);
         var sessions = await planner.ListSessionsAsync(tenantId, employeeId, rangeStart, rangeEnd, ct);
@@ -91,15 +104,16 @@ public sealed class GetMyWeeklyWorkProgressQueryHandler(
         var leaves = await leaveRequests.ListApprovedCoveringAsync(tenantId, [employeeId], lastWeekStart, weekEnd, ct);
         var weights = await weekly.ListWeekTaskWeightsAsync(tenantId, employeeId, weekStart, weekEnd, thisWeekStartUtc, rangeEnd, ct);
 
-        var leaveHours = LeaveWorkWindow.HoursByDate(leaves.Where(l => l.EmployeeId == employeeId), lastWeekStart, weekEnd, zone, workStart, workEnd);
+        var leaveHours = LeaveWorkWindow.HoursByDate(leaves.Where(l => l.EmployeeId == employeeId), lastWeekStart, weekEnd, zone,
+            date => (ScheduleOn(date).WorkStart, ScheduleOn(date).WorkEnd));
         WeeklyWorkProgressInput Input(DateOnly start) => new(
-            start, zone, now, weekdays, workStart, workEnd, holidays, employee.HireDate, employee.TerminationDate, leaveHours,
+            start, zone, now, shown.WorkingWeekdays, shown.WorkStart, shown.WorkEnd, holidays, employee.HireDate, employee.TerminationDate, leaveHours,
             blocks.Select(b => (b.StartAt, b.EndAt)).ToList(),
             dayMeetings.Select(m => new WeeklyMeetingInterval(m.StartAt, m.EndAt, m.IsAllDay, m.Declined, m.Cancelled)).ToList(),
             sessions.Select(s => (s.ClockInAt, s.ClockOutAt)).ToList(),
             records.Where(r => r.EmployeeId == employeeId)
                 .Select(r => new WeeklyAttendanceDay(r.Date, r.ActualStart, r.ActualEnd, r.WorkedMinutes, r.BreakMinutes)).ToList(),
-            breakMinutes);
+            shown.BreakMinutes, ScheduleOn);
 
         return Result<WeeklyWorkProgressResponse>.Success(new WeeklyWorkProgressResponse(
             weekStart, weekEnd, today, zoneId, plannerOptions.Value.Enabled,
@@ -108,17 +122,17 @@ public sealed class GetMyWeeklyWorkProgressQueryHandler(
             TaskWeights(weights), schedule));
     }
 
-    /// <summary>The legal entity's working days in week order from its first day, and the day's full minutes.</summary>
-    private static WeeklyWorkScheduleDto Schedule(
-        LegalEntity? legalEntity, TimeOnly? workStart, TimeOnly? workEnd, int breakMinutes)
+    /// <summary>The schedule's working days in week order from the legal entity's first day (kept even when no work times
+    /// are set), and the day's full minutes.</summary>
+    private static WeeklyWorkScheduleDto Schedule(LegalEntity? legalEntity, IReadOnlySet<int> workingDays, WeeklyDaySchedule day)
     {
         var firstDay = legalEntity?.FirstDayOfWeek is >= 1 and <= 7 ? legalEntity.FirstDayOfWeek : 1;
-        var days = AttendanceScheduleResolver.ParseWorkingDays(legalEntity?.StandardWorkingDays)
+        var days = workingDays
             .Where(d => d is >= 1 and <= 7)
             .OrderBy(d => (d - firstDay + 7) % 7)
             .ToList();
-        var daily = WeeklyWorkProgressCalculator.DailyMinutes(workStart, workEnd, breakMinutes);
-        return new WeeklyWorkScheduleDto(daily > 0, daily, breakMinutes, firstDay, days);
+        var daily = WeeklyWorkProgressCalculator.DailyMinutes(day.WorkStart, day.WorkEnd, day.BreakMinutes);
+        return new WeeklyWorkScheduleDto(daily > 0, daily, day.BreakMinutes, firstDay, days);
     }
 
     private static DateOnly MondayOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));

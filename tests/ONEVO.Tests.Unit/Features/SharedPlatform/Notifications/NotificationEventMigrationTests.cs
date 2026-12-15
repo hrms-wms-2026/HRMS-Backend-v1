@@ -37,7 +37,8 @@ public class NotificationEventMigrationTests
         "leave_request_approved", "leave_request_rejected",
         "leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled",
         "calendar_event_participant_added", "calendar_event_updated", "calendar_event_cancelled",
-        "calendar_event_participant_removed", "calendar_event_meeting_link_removed"
+        "calendar_event_participant_removed", "calendar_event_meeting_link_removed",
+        "onboarding_position_approval_requested"
     ];
 
     public static TheoryData<string> MigratedEvents()

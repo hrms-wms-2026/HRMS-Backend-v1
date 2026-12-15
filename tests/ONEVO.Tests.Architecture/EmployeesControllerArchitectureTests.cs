@@ -108,6 +108,37 @@ public sealed class EmployeesControllerArchitectureTests
         Assert.True(permissionIndex > routeIndex, $"{action} is missing [RequireVisibleEmployee] after its route attribute.");
     }
 
+    // Employee work schedule: the read relies on the handler's visibility check (there is no
+    // employees:read), the three writes require employees:write; the handlers add the coverage check.
+    [Theory]
+    [InlineData("HttpGet", "{id:guid}/work-schedule", "GetWorkSchedule", null)]
+    [InlineData("HttpPost", "{id:guid}/work-schedule", "AddWorkSchedule", "PermissionCatalog.Employees.Write")]
+    [InlineData("HttpPut", "{id:guid}/work-schedule/{versionId:guid}", "UpdateWorkSchedule", "PermissionCatalog.Employees.Write")]
+    [InlineData("HttpDelete", "{id:guid}/work-schedule/{versionId:guid}", "DeleteWorkSchedule", "PermissionCatalog.Employees.Write")]
+    public void EmployeesController_WorkScheduleActions_CarryTheirRouteAndPermission(
+        string verb, string route, string action, string? permission)
+    {
+        var path = FindRepositoryPath(
+            "src", "ONEVO.Api", "Controllers", "Tenant", "CoreHr", "EmployeesController.cs");
+        var source = File.ReadAllText(path);
+
+        var actionIndex = source.IndexOf($"public async Task<IActionResult> {action}(", StringComparison.Ordinal);
+        Assert.True(actionIndex > 0, $"Could not locate the {action} action.");
+
+        var routeAttribute = $"[{verb}(\"{route}\")]";
+        var routeIndex = source[..actionIndex].LastIndexOf(routeAttribute, StringComparison.Ordinal);
+        Assert.True(routeIndex > 0, $"{action} is missing {routeAttribute}.");
+
+        // Only the attributes between this action's route and its signature.
+        var attributes = source[routeIndex..actionIndex];
+        Assert.DoesNotContain("public ", attributes, StringComparison.Ordinal);
+
+        if (permission is null)
+            Assert.DoesNotContain("[RequirePermission(", attributes, StringComparison.Ordinal);
+        else
+            Assert.Contains($"[RequirePermission({permission})]", attributes, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryPath(params string[] segments)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

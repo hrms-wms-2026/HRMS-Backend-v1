@@ -111,6 +111,12 @@ public interface IEmployeeRepository
     Task<bool> EmployeeExistsInLegalEntityAsync(
         Guid tenantId, Guid legalEntityId, string email, Guid? excludeId, CancellationToken ct = default);
 
+    /// <summary>The employee in this legal entity whose work email matches (trimmed, case-insensitive) and whose
+    /// employment status is active - invited new hires included, anyone offboarding or gone excluded - or null.
+    /// Bulk onboarding resolves the Reporting Manager column with it.</summary>
+    Task<Guid?> FindIdByEmailInLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default);
+
     /// <summary>Tenant-scoped uniqueness check matching the <c>ix_employees_tenant_id_employee_number</c>
     /// unique index. Includes soft-deleted rows so a number held by an archived employee is still
     /// treated as taken (the unique index has no soft-delete filter).</summary>

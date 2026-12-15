@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Auth.Invite.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
+using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Onboarding.Commands.ApproveAccessGrantRequest;
 using ONEVO.Application.Features.CoreHr.Onboarding.RepositoryInterfaces;
@@ -119,13 +120,15 @@ public sealed class ApproveAccessGrantRequestCommandHandlerTests
             .ReturnsAsync(new Tenant { Id = _tenantId, Slug = "acme" });
     }
 
+    private readonly Mock<IPositionRoleSync> _positionRoleSync = new();
+
     private ApproveAccessGrantRequestCommandHandler CreateHandler() => new(
         _accessGrantRequestRepository.Object, _draftRepository.Object, _employeeRepository.Object, _userRepository.Object,
         _userRoleRepository.Object, _positionRepository.Object, _positionAssignmentRepository.Object,
         _legalEntityRepository.Object, _departmentRepository.Object, _employmentTypeRepository.Object,
         _workModeRepository.Object, _seatEntitlementService.Object, _checklistTemplateRepository.Object,
         _checklistTaskRepository.Object, _invitationTokenRepository.Object, _tenantRepository.Object, _outboxWriter.Object,
-        _tokenGenerator.Object, _currentUser.Object, _clock.Object, _unitOfWork,
+        _tokenGenerator.Object, _currentUser.Object, _clock.Object, _unitOfWork, _positionRoleSync.Object,
         officeReconciler: _officeReconciler.Object);
 
     private OnboardingDraftEntity ValidDraft(Guid draftId, string status = OnboardingDraftStatus.WaitingForPositionApproval) => new()
@@ -643,11 +646,21 @@ public sealed class ApproveAccessGrantRequestCommandHandlerTests
         _positionAssignmentRepository
             .Setup(a => a.GetTrackedAsync(_tenantId, reservedAssignmentId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(reservedAssignment);
+        var movedUserId = Guid.NewGuid();
+        _employeeRepository
+            .Setup(r => r.GetByIdAsync(_tenantId, employeeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EmployeeEntity { Id = employeeId, TenantId = _tenantId, UserId = movedUserId });
 
         var result = await CreateHandler().Handle(new ApproveAccessGrantRequestCommand(grantRequest.Id), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Promotion", reservedAssignment.ChangeReason);
+        // The moved employee takes the new position's role, in the same transaction.
+        _positionRoleSync.Verify(s => s.ReconcileUsersAsync(
+            _tenantId,
+            It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(movedUserId)),
+            It.Is<PositionRoleSyncOptions>(o => o.Apply && o.AllowGrants),
+            It.IsAny<CancellationToken>()), Times.Once);
         _positionAssignmentRepository.Verify(
             a => a.ActivatePlannedAsync(_tenantId, reservedAssignmentId, It.IsAny<CancellationToken>()), Times.Once);
         _positionAssignmentRepository.Verify(

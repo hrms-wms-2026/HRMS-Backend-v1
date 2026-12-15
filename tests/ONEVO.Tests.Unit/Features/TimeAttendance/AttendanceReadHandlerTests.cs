@@ -925,7 +925,8 @@ public sealed class AttendanceReadHandlerTests
             authority.Object,
             expectedWorkAreas.Object,
             workModes.Object,
-            toggles.Object);
+            toggles.Object,
+            ONEVO.Tests.Unit.Features.TimeAttendance.Schedules.FakeWorkScheduleProvider.None());
         return new Fixture(
             new AttendanceReadHandler(
                 currentUser.Object,

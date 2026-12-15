@@ -60,12 +60,13 @@ public sealed class TeamPlannerServiceIntegrationTests
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             new EfEmployeeRepository(db), new EfLeaveRequestReadRepository(db), new MeetingTestClock(Now),
-            Options.Create(new PlannerOptions { Enabled = enabled }));
+            Options.Create(new PlannerOptions { Enabled = enabled }), new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static PlannerService Planner(ApplicationDbContext db)
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
-            new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(Now), Options.Create(new PlannerOptions { Enabled = true }));
+            new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(Now), Options.Create(new PlannerOptions { Enabled = true }),
+            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static async Task<Result<PlannerPersonRangeResponse>> RangeAsync(World w, Guid caller, DateOnly from, DateOnly to,
         bool callerCanReadLeave = true)

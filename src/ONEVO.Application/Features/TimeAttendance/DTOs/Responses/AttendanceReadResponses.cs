@@ -53,7 +53,10 @@ public sealed record AttendanceTodayResponse(
     int BreakOverageMinutes = 0,
     bool IsOverBreakAllowance = false,
     string? ExpectedWorkAreaSource = null,
-    DateOnly? AttentionWorkDate = null);
+    DateOnly? AttentionWorkDate = null,
+    // The effective working week (ISO 1 = Monday ... 7 = Sunday) for the work date: the employee's own
+    // schedule when one applies, otherwise the legal entity's. Always set by AttendanceTodayStateService.
+    IReadOnlyList<int>? WorkingDays = null);
 
 public sealed record AttendanceHistoryEmployee(
     Guid EmployeeId,

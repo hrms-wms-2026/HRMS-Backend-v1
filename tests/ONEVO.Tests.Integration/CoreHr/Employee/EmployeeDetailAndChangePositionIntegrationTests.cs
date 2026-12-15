@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.Auth.Permission.Services;
 using ONEVO.Tests.Integration.TestDoubles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -310,7 +311,8 @@ public sealed class EmployeeDetailAndChangePositionIntegrationTests : IAsyncLife
             new EfUserRepository(db),
             new EfTenantRepository(db),
             new EmployeeOffboardingLockGuard(employees),
-            new AllowAllManageScopeGuard());
+            new AllowAllManageScopeGuard(),
+            new PositionRoleSync(new EfPositionRoleSyncRepository(db), _clock));
     }
 
     private Position NewPosition(Guid id, string name) => new()

@@ -274,6 +274,48 @@ public class LeaveApprovalDecisionServiceTests
         header.Assignees.Single(a => a.EmployeeId == harness.Approver.ApproverEmployeeId).Status.Should().Be(InboxEntryAssigneeStatuses.Skipped);
     }
 
+    [Fact]
+    public async Task NotifySubmitted_tells_every_actionable_approver_but_not_later_in_order_ones()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending, otherApprover: true);
+        var first = NewApprover(harness, sequence: 1);
+        var second = NewApprover(harness, sequence: 2);
+        var state = State(harness, LeaveApprovalModes.InOrder, [first, second]);
+
+        await harness.Sut.NotifySubmittedAsync(state, default);
+
+        harness.Notifications.Verify(x => x.SendTemplatedAsync(
+            harness.Request.TenantId, It.IsAny<Guid>(), "leave_request_submitted",
+            It.Is<IReadOnlyDictionary<string, string>>(p => p["employeeName"] == "Priya Nair" && p["leaveTypeName"] == "Annual Leave"),
+            "inbox:leave:request", harness.Request.Id, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task NotifySubmitted_any_one_mode_tells_every_approver_but_never_the_employee_on_leave()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending, otherApprover: true);
+        var a = NewApprover(harness, sequence: 1);
+        var b = NewApprover(harness, sequence: 1);
+        var subject = NewApprover(harness, sequence: 1, employeeId: harness.Request.EmployeeId);
+
+        await harness.Sut.NotifySubmittedAsync(State(harness, LeaveApprovalModes.AnyOne, [a, b, subject]), default);
+
+        harness.Notifications.Verify(x => x.SendTemplatedAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), "leave_request_submitted", It.IsAny<IReadOnlyDictionary<string, string>>(),
+            It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    private static LeaveRequestApprover NewApprover(Harness harness, int sequence, Guid? employeeId = null) => new()
+    {
+        Id = Guid.NewGuid(), TenantId = harness.Request.TenantId, LeaveRequestId = harness.Request.Id,
+        ApproverEmployeeId = employeeId ?? Guid.NewGuid(), SequenceOrder = sequence, Status = LeaveRequestApproverStatuses.Pending
+    };
+
+    private static LeaveApprovalState State(Harness harness, string mode, IReadOnlyList<LeaveRequestApprover> approvers) =>
+        new(harness.Request, harness.Entitlement,
+            new Employee { Id = harness.Request.EmployeeId, TenantId = harness.Request.TenantId, UserId = Guid.NewGuid(), FirstName = "Priya", LastName = "Nair", HireDate = new DateOnly(2024, 1, 1) },
+            "Annual Leave", "AL", mode, approvers);
+
     private sealed class Harness
     {
         public LeaveRequest Request { get; }
@@ -286,6 +328,7 @@ public class LeaveApprovalDecisionServiceTests
         public List<InboxEntryState> StagedHeaders { get; } = [];
         public Mock<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService> Blackouts { get; } = new();
         public LeaveApprovalDecisionService Sut { get; }
+        public Mock<INotificationDispatcher> Notifications { get; } = new();
 
         private IInboxEntryStore InboxStore()
         {
@@ -411,7 +454,7 @@ public class LeaveApprovalDecisionServiceTests
                     It.IsAny<Guid?>(),
                     It.IsAny<CancellationToken>()))
                 .Returns(Task.CompletedTask);
-            var notifications = new Mock<INotificationDispatcher>();
+            var notifications = Notifications;
             notifications.Setup(x => x.SendTemplatedAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
                 .Returns(Task.CompletedTask);
             var conflicts = new Mock<ILeaveRequestConflictProvider>();

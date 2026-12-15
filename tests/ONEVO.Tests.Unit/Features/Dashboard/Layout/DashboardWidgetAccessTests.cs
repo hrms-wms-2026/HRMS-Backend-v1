@@ -44,17 +44,16 @@ public sealed class DashboardWidgetAccessTests
     private static DashboardWidgetAccess With(MyTeamCapabilitiesResponse caps) =>
         Create(() => Task.FromResult(Result<MyTeamCapabilitiesResponse>.Success(caps))).Sut;
 
-    private static readonly string[] AllMyWorkExceptActionCenter =
-        DashboardWidgetRegistry.ForDashboard(DashboardKeys.MyWork)
-            .Select(d => d.Key).Where(k => k != "action-center").ToArray();
+    private static readonly string[] AllMyWork =
+        DashboardWidgetRegistry.ForDashboard(DashboardKeys.MyWork).Select(d => d.Key).ToArray();
 
     [Fact]
-    public async Task Plain_employee_gets_my_work_without_action_center()
+    public async Task Plain_employee_gets_every_my_work_widget_including_action_center()
     {
         var keys = await With(Caps()).GetAllowedKeysAsync(DashboardKeys.MyWork, default);
 
-        Assert.DoesNotContain("action-center", keys);
-        Assert.True(keys.SetEquals(AllMyWorkExceptActionCenter));
+        Assert.Contains("action-center", keys);
+        Assert.True(keys.SetEquals(AllMyWork));
     }
 
     [Fact]
@@ -129,14 +128,14 @@ public sealed class DashboardWidgetAccessTests
     }
 
     [Fact]
-    public async Task Capabilities_failure_hides_gated_widgets()
+    public async Task Capabilities_failure_hides_gated_team_widgets_but_keeps_my_work()
     {
         var (sut, _) = Create(() => Task.FromResult(Result<MyTeamCapabilitiesResponse>.Failure("boom")));
 
         var work = await sut.GetAllowedKeysAsync(DashboardKeys.MyWork, default);
         var team = await sut.GetAllowedKeysAsync(DashboardKeys.MyTeam, default);
 
-        Assert.DoesNotContain("action-center", work);
+        Assert.True(work.SetEquals(AllMyWork));
         Assert.Equal(["team-quick-actions"], team.ToArray());
     }
 

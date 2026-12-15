@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers;
 using ONEVO.Application.Features.CoreHr.BulkOnboarding.RepositoryInterfaces;
+using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
 using ONEVO.Application.Features.CoreHr.OnboardingDrafts.Commands.SaveOnboardingDraft;
 using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
@@ -105,7 +107,9 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
         }
         else
         {
-            await ProcessFinalizeAsync(batch, batchRepository, writeService, clock, ct);
+            await ProcessFinalizeAsync(
+                batch, batchRepository, scope.ServiceProvider.GetRequiredService<IOnboardingDraftRepository>(),
+                scope.ServiceProvider.GetRequiredService<IEmployeeRepository>(), writeService, clock, ct);
         }
     }
 
@@ -172,7 +176,9 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
                 EditedTasksJson: null,
                 LastSavedStep: OnboardingWizardStep.ReviewAndSubmit,
                 IfMatchVersion: null,
-                ReportsToEmployeeId: row.ResolvedReportsToEmployeeId);
+                ReportsToEmployeeId: row.ResolvedReportsToEmployeeId,
+                ReportingManagerSetAtFinalize: row.ResolvedReportsToEmployeeId is null
+                    && !string.IsNullOrWhiteSpace(Get("reportingManager")));
 
             var result = await writeService.SaveAsync(batch.TenantId, batch.CreatedByUserId, command, ct);
             if (result.IsSuccess)
@@ -195,19 +201,61 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
 
     private static async Task ProcessFinalizeAsync(
         BulkOnboardingBatch batch, IBulkOnboardingBatchRepository batchRepository,
+        IOnboardingDraftRepository draftRepository, IEmployeeRepository employeeRepository,
         IOnboardingDraftWriteService writeService, IDateTimeProvider clock, CancellationToken ct)
     {
         var selectedIds = JsonSerializer.Deserialize<List<Guid>>(batch.SelectedDraftIdsJson ?? "[]") ?? new();
         var rows = await batchRepository.ListRowsAsync(batch.TenantId, batch.Id, ct);
+        var mapping = JsonSerializer.Deserialize<Dictionary<string, string?>>(batch.ColumnMappingJson ?? "{}") ?? new();
+        var resolutionState = BulkOnboardingResolutionStateSerializer.Deserialize(batch.ResolutionStateJson);
 
         // A row already finalized (by an earlier, interrupted pass) is not finalized again.
-        foreach (var row in rows.Where(r => r.OnboardingDraftId is not null
-            && selectedIds.Contains(r.OnboardingDraftId!.Value)
-            && r.Status != BulkOnboardingBatchRowStatus.Finalized))
+        var pending = rows.Where(r => r.OnboardingDraftId is not null
+                && selectedIds.Contains(r.OnboardingDraftId!.Value)
+                && r.Status != BulkOnboardingBatchRowStatus.Finalized)
+            .Select(r =>
+            {
+                var raw = BulkOnboardingResolutionStateSerializer.BuildEffectiveRawData(
+                    JsonSerializer.Deserialize<Dictionary<string, string>>(r.RawDataJson) ?? new(),
+                    mapping, resolutionState, r.RowNumber);
+                return new FinalizeRow(
+                    r,
+                    BulkOnboardingFieldReader.Get(raw, mapping, "workEmail")?.Trim().ToLowerInvariant(),
+                    r.ResolvedReportsToEmployeeId is null
+                        ? BulkOnboardingFieldReader.Get(raw, mapping, "reportingManager")?.Trim().ToLowerInvariant()
+                        : null);
+            })
+            .ToList();
+
+        foreach (var item in OrderManagersFirst(pending))
         {
+            var row = item.Row;
+            string? managerNote = null;
+            if (!string.IsNullOrEmpty(item.ManagerEmail))
+            {
+                // Named in the Reporting Manager column but not active at validation (another row of this
+                // file, or still invited): their employee record exists now if they were finalized.
+                var managerId = await employeeRepository.FindIdByEmailInLegalEntityAsync(
+                    batch.TenantId, batch.LegalEntityId, item.ManagerEmail, ct);
+                if (managerId is { } id)
+                {
+                    var draft = await draftRepository.GetTrackedAsync(batch.TenantId, row.OnboardingDraftId!.Value, ct);
+                    if (draft is not null && draft.ReportsToEmployeeId != id)
+                    {
+                        draft.ReportsToEmployeeId = id;
+                        draft.UpdatedAt = clock.UtcNow;
+                        await draftRepository.SaveChangesAsync(ct);
+                    }
+                }
+                else
+                {
+                    managerNote = $"Reporting manager '{item.ManagerEmail}' was not onboarded, so no reporting manager was set. Set it on the employee's profile.";
+                }
+            }
+
             var result = await writeService.FinalizeAsync(batch.TenantId, batch.CreatedByUserId, row.OnboardingDraftId!.Value, ct);
             string status;
-            string? error = null;
+            string? error = managerNote;
             if (!result.IsSuccess)
             {
                 // FinalizeAsync persists WaitingForSeat on the draft then returns 409 Conflict
@@ -237,5 +285,37 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
         var now = clock.UtcNow;
         await batchRepository.SetBatchStatusAsync(
             batch.TenantId, batch.Id, BulkOnboardingBatchStatus.FinalizeCompleted, now, now, ct);
+    }
+
+    private sealed record FinalizeRow(BulkOnboardingBatchRow Row, string? WorkEmail, string? ManagerEmail);
+
+    /// <summary>Row order, except a row whose reporting manager is another row of this pass comes after that
+    /// row, so the manager's employee record exists when it is linked. Validation rejects loops; any left
+    /// over keep row order.</summary>
+    private static IEnumerable<FinalizeRow> OrderManagersFirst(IReadOnlyList<FinalizeRow> rows)
+    {
+        var byEmail = new Dictionary<string, FinalizeRow>();
+        foreach (var row in rows.OrderBy(r => r.Row.RowNumber))
+            if (!string.IsNullOrEmpty(row.WorkEmail))
+                byEmail.TryAdd(row.WorkEmail, row);
+
+        var emitted = new HashSet<FinalizeRow>();
+        var visiting = new HashSet<FinalizeRow>();
+        var ordered = new List<FinalizeRow>();
+
+        void Visit(FinalizeRow row)
+        {
+            if (emitted.Contains(row) || !visiting.Add(row))
+                return;
+            if (!string.IsNullOrEmpty(row.ManagerEmail) && byEmail.TryGetValue(row.ManagerEmail, out var manager))
+                Visit(manager);
+            visiting.Remove(row);
+            if (emitted.Add(row))
+                ordered.Add(row);
+        }
+
+        foreach (var row in rows.OrderBy(r => r.Row.RowNumber))
+            Visit(row);
+        return ordered;
     }
 }

@@ -2,7 +2,9 @@ using MediatR;
 using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.CoreHr.Employee.Helpers;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
+using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.UpdatePersonalInformation;
@@ -13,32 +15,35 @@ public class UpdatePersonalInformationCommandHandler : IRequestHandler<UpdatePer
     private readonly IEmployeeRepository _featureEmployees;
     private readonly IEmployeeProfileRepository _profile;
     private readonly ICurrentUser _currentUser;
+    private readonly IEmployeeProfileEditGuard? _editGuard;
 
     public UpdatePersonalInformationCommandHandler(
         Common.RepositoryInterfaces.IEmployeeRepository commonEmployees,
         IEmployeeRepository featureEmployees,
         IEmployeeProfileRepository profile,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        IEmployeeProfileEditGuard? editGuard = null)
     {
         _commonEmployees = commonEmployees;
         _featureEmployees = featureEmployees;
         _profile = profile;
         _currentUser = currentUser;
+        _editGuard = editGuard;
     }
 
     public async Task<Result> Handle(UpdatePersonalInformationCommand request, CancellationToken ct)
     {
-        if (!_currentUser.IsAuthenticated)
-            return Result.Forbidden("Authentication required.");
+        var (employeeId, error) = await EmployeeProfileEditTarget.ResolveAsync(
+            request.EmployeeId, _currentUser, _commonEmployees, _editGuard, ct);
+        if (error is not null)
+            return error;
 
         var tenantId = _currentUser.TenantId;
-        var lookup = await _commonEmployees.GetByUserIdAsync(tenantId, _currentUser.UserId, ct);
-        if (lookup is null)
-            return Result.NotFound("No employee record for the current user.");
-
-        var tracked = await _featureEmployees.GetTrackedByIdAsync(tenantId, lookup.Id, ct);
+        var tracked = await _featureEmployees.GetTrackedByIdAsync(tenantId, employeeId, ct);
         if (tracked is null)
-            return Result.NotFound("No employee record for the current user.");
+            return Result.NotFound(request.EmployeeId is null
+                ? "No employee record for the current user."
+                : "The employee could not be found.");
 
         tracked.FirstName = request.FirstName.Trim();
         tracked.LastName = request.LastName.Trim();

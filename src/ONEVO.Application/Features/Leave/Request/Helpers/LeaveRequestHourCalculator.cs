@@ -1,14 +1,13 @@
 using ONEVO.Application.Common.Helpers;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Application.Features.Leave.Request.Helpers;
 
 public sealed record LeaveRequestHourCalculationInput(
     DateTimeOffset StartAt,
     DateTimeOffset EndAt,
-    TimeOnly WorkStart,
-    TimeOnly WorkEnd,
-    int BreakMinutes,
-    IReadOnlyCollection<int> StandardWorkingDays,
+    // The employee's schedule effective on a shift's start date (their own version or the legal entity's hours).
+    Func<DateOnly, EffectiveWorkSchedule> ScheduleFor,
     IReadOnlyCollection<DateOnly> HolidayDates);
 
 public sealed record LeaveRequestHourCalculationResult(
@@ -30,25 +29,32 @@ public sealed class LeaveRequestHourCalculator
         if (input.EndAt <= input.StartAt)
             return new(0m, [], []);
 
-        var workDayHours = WorkDayHoursCalculator.Compute(input.WorkStart, input.WorkEnd, input.BreakMinutes);
-        var working = input.StandardWorkingDays.ToHashSet();
         var holidays = input.HolidayDates.ToHashSet();
         var counted = new List<DateOnly>();
         var hoursByDate = new List<decimal>();
         decimal total = 0m;
 
-        var fromDate = DateOnly.FromDateTime(input.StartAt.UtcDateTime);
+        // Start a day early: an overnight shift that began the day before can reach into the request.
+        // Days whose shift does not overlap the request are dropped by the overlap check below.
+        var fromDate = DateOnly.FromDateTime(input.StartAt.UtcDateTime).AddDays(-1);
         var toDate = DateOnly.FromDateTime(input.EndAt.UtcDateTime);
-        if (input.WorkEnd <= input.WorkStart)
-            fromDate = fromDate.AddDays(-1);
 
         for (var date = fromDate; date <= toDate; date = date.AddDays(1))
         {
-            var iso = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
-            if (!working.Contains(iso) || holidays.Contains(date))
+            // Each day follows the schedule in force on that day; a day without times is not a working day.
+            var schedule = input.ScheduleFor(date);
+            if (schedule.Start is not TimeOnly workStart || schedule.End is not TimeOnly workEnd)
                 continue;
 
-            var (shiftStart, shiftEnd) = WorkDayHoursCalculator.ShiftInterval(date, input.WorkStart, input.WorkEnd);
+            var iso = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
+            if (!schedule.WorkingDays.Contains(iso) || holidays.Contains(date))
+                continue;
+
+            var workDayHours = WorkDayHoursCalculator.Compute(workStart, workEnd, schedule.BreakMinutes ?? 0);
+            if (workDayHours <= 0m)
+                continue;
+
+            var (shiftStart, shiftEnd) = WorkDayHoursCalculator.ShiftInterval(date, workStart, workEnd);
             var shiftStartDto = new DateTimeOffset(DateTime.SpecifyKind(shiftStart, DateTimeKind.Utc));
             var shiftEndDto = new DateTimeOffset(DateTime.SpecifyKind(shiftEnd, DateTimeKind.Utc));
 

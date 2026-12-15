@@ -218,6 +218,11 @@ public sealed class BulkOnboardingRowValidatorTests
                 new(chosenManagerId, "A", "One", "a@acme.test", null),
                 new(Guid.NewGuid(), "B", "Two", "b@acme.test", null),
             });
+        _employeeRepositoryMock.Setup(r => r.FindIdByEmailInLegalEntityAsync(
+                _tenantId, _batch.LegalEntityId, "a@acme.test", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(chosenManagerId);
+        _positionAssignments.Setup(a => a.GetActivePrimaryAsync(_tenantId, chosenManagerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ONEVO.Domain.Features.CoreHr.Entities.PositionAssignment { EmployeeId = chosenManagerId });
 
         var mapping = new Dictionary<string, string?>
         {
@@ -264,5 +269,68 @@ public sealed class BulkOnboardingRowValidatorTests
         var outcome = await _validator.ValidateRowAsync(_tenantId, _batch, rawData, mapping, new HashSet<string>(), CancellationToken.None);
 
         Assert.False(outcome.IsValid);
+    }
+
+    private static readonly Dictionary<string, string?> ManagerMapping = new()
+    {
+        ["firstName"] = "First Name", ["lastName"] = "Last Name", ["workEmail"] = "Email",
+        ["startDate"] = "Start", ["reportingManager"] = "Reports To",
+    };
+
+    private static Dictionary<string, string> ManagerRow(string managerEmail) => new()
+    {
+        ["First Name"] = "Jane", ["Last Name"] = "Doe", ["Email"] = "jane@acme.com",
+        ["Start"] = "2026-09-01", ["Reports To"] = managerEmail,
+    };
+
+    [Fact]
+    public async Task ValidateRowAsync_ReportingManagerIsAnActiveEmployee_IsUsedEvenWithoutSeveralHolders()
+    {
+        var managerId = Guid.NewGuid();
+        _employeeRepositoryMock.Setup(r => r.FindIdByEmailInLegalEntityAsync(
+                _tenantId, _batch.LegalEntityId, "Boss@Acme.test", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(managerId);
+        _positionAssignments.Setup(a => a.GetActivePrimaryAsync(_tenantId, managerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ONEVO.Domain.Features.CoreHr.Entities.PositionAssignment { EmployeeId = managerId });
+
+        var outcome = await _validator.ValidateRowAsync(
+            _tenantId, _batch, ManagerRow(" Boss@Acme.test "), ManagerMapping, new HashSet<string>(), CancellationToken.None);
+
+        Assert.True(outcome.IsValid);
+        Assert.Equal(managerId, outcome.ReportsToEmployeeId);
+    }
+
+    [Fact]
+    public async Task ValidateRowAsync_ReportingManagerIsAnotherRowOfTheFile_IsValidAndLinkedLater()
+    {
+        var outcome = await _validator.ValidateRowAsync(
+            _tenantId, _batch, ManagerRow("Lead@Acme.test"), ManagerMapping, new HashSet<string>(), CancellationToken.None,
+            workEmailsInFile: new HashSet<string> { "jane@acme.com", "lead@acme.test" });
+
+        Assert.True(outcome.IsValid);
+        Assert.Null(outcome.ReportsToEmployeeId);
+    }
+
+    [Fact]
+    public async Task ValidateRowAsync_ReportingManagerUnknown_IsInvalid()
+    {
+        var outcome = await _validator.ValidateRowAsync(
+            _tenantId, _batch, ManagerRow("nobody@acme.test"), ManagerMapping, new HashSet<string>(), CancellationToken.None,
+            workEmailsInFile: new HashSet<string> { "jane@acme.com" });
+
+        Assert.False(outcome.IsValid);
+        Assert.Equal("reporting_manager_not_found", outcome.Error!.Code);
+        Assert.Contains("nobody@acme.test", outcome.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ValidateRowAsync_ReportingManagerIsThemselves_IsInvalid()
+    {
+        var outcome = await _validator.ValidateRowAsync(
+            _tenantId, _batch, ManagerRow("JANE@acme.com"), ManagerMapping, new HashSet<string>(), CancellationToken.None,
+            workEmailsInFile: new HashSet<string> { "jane@acme.com" });
+
+        Assert.False(outcome.IsValid);
+        Assert.Contains("own reporting manager", outcome.ErrorMessage);
     }
 }

@@ -7,12 +7,84 @@ namespace ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 /// Every notification event the product can send, registered in code. Built from the migration
 /// inventory (docs/notifications/event-inventory.md): the shared in-app template codes plus the
 /// monitoring tray alerts. Platform/security emails (invites, password reset, invoices) are not
-/// tenant-routable and are deliberately absent.
+/// tenant-routable and are deliberately absent; <see cref="AlwaysSentEmails"/> lists them for the settings screen.
 /// </summary>
 public static class NotificationEventCatalog
 {
     /// <summary>The first event delivered through the orchestrator on all three channels.</summary>
     public const string FirstSliceEventKey = "work_approval_requested";
+
+    /// <summary>A new leave request is waiting for this approver (the first approvers; later ones get
+    /// leave_request_next_approval_required).</summary>
+    public const string LeaveRequestSubmittedEventKey = "leave_request_submitted";
+    public const string OnboardingPositionApprovalRequestedEventKey = "onboarding_position_approval_requested";
+    public const string OnboardingSeatIncreaseRequestedEventKey = "onboarding_seat_increase_requested";
+
+    /// <summary>Settings row (group key, label) of every event shown in tenant settings. Events sharing a group are
+    /// shown and saved as one row.</summary>
+    private static readonly Dictionary<string, (string Group, string Label)> Groups = BuildGroups(
+        ("work_approval_requests", "Approval requests", [FirstSliceEventKey]),
+        ("work_approval_decisions", "Approval decisions", ["work_approval_decided"]),
+        ("work_activity", "Activity on my work", ["work_activity_recorded"]),
+        ("work_monitor_alerts", "Work monitor alerts", ["work_monitor_alert", "work_monitor_alert_escalated"]),
+        ("work_sprint_results", "Sprint results", ["work_sprint_completed", "work_sprint_incomplete", "work_sprint_achieved"]),
+        ("work_invitations", "Project and milestone invitations", ["work_project_member_invited", "work_objective_invitation_created"]),
+        ("work_invitation_accepted", "Invitation accepted", ["work_project_member_accepted"]),
+        ("conversation_added", "Added to a conversation", ["conversation_member_added"]),
+        ("conversation_mentions", "Mentions", ["conversation_mentioned"]),
+        ("leave_to_approve", "Leave requests to approve", [LeaveRequestSubmittedEventKey, "leave_request_next_approval_required"]),
+        ("leave_decisions", "Leave approved or rejected", ["leave_request_approved", "leave_request_rejected"]),
+        ("leave_decision_undone", "Leave decision undone", ["leave_request_decision_undone"]),
+        ("leave_cancellations", "Leave cancelled", ["leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled"]),
+        ("attendance_to_approve", "Attendance requests to approve", ["attendance_correction_request_created", "work_area_change_request_created"]),
+        ("attendance_request_updates", "Attendance request updates",
+            ["attendance_correction_request_decided", "attendance_correction_request_cancelled", "work_area_change_request_decided", "work_area_change_request_cancelled"]),
+        ("attendance_schedule", "Work schedule changes", ["employee_work_schedule_changed"]),
+        ("onboarding_position_approvals", "Position access to approve", [OnboardingPositionApprovalRequestedEventKey]),
+        ("onboarding_seat_increases", "Seat increase requests", [OnboardingSeatIncreaseRequestedEventKey]),
+        ("calendar_invitations", "Meeting invitations and changes",
+            ["calendar_event_participant_added", "calendar_event_updated", "calendar_event_cancelled", "calendar_event_participant_removed", "calendar_event_meeting_link_removed"]),
+        ("calendar_responses", "Responses from attendees",
+            ["calendar_event_rsvp_accepted", "calendar_event_rsvp_rejected", "calendar_event_resolution_requested", "calendar_event_replacement_nominated", "calendar_event_replacement_nominee"]),
+        ("calendar_reminders", "Meeting reminders", ["calendar_event_reminder"]),
+        ("calendar_exceptions", "Meeting exceptions", ["calendar_exception_detected", "calendar_exception_raised_for_you", "calendar_exception_escalated"]),
+        ("calendar_reconnect", "Calendar needs reconnecting", ["calendar_connection_reauth_required"]),
+        ("monitoring_face_overrides", "Face verification overrides", ["face_verification_override"]),
+        ("monitoring_exceptions", "Exception alerts", ["exception_alert_detected", "exception_alert_escalated"]),
+        ("support_updates", "Support ticket updates", ["support_ticket_replied", "support_ticket_status_changed"]));
+
+    /// <summary>Not shown in tenant settings, always delivered with the catalog defaults (in-app): events nothing sends
+    /// any more (task, allocation and objective requests go through work_approval_requested/decided), and technical
+    /// faults the organizer sees in the event itself.</summary>
+    private static readonly HashSet<string> HiddenEvents = new(StringComparer.Ordinal)
+    {
+        "work_task_creation_request_created", "work_task_creation_request_decided", "work_task_edit_request_decided",
+        "work_task_status_change_request_created", "work_task_status_change_request_decided",
+        "work_allocation_extend_request_created", "work_allocation_extend_request_decided",
+        "work_objective_edit_request_created", "work_objective_edit_request_decided",
+        "calendar_connection_failed", "calendar_connection_sync_conflict",
+        "calendar_event_meeting_link_failed", "calendar_event_meeting_link_unknown",
+        "calendar_event_meeting_unresolved", "calendar_event_meeting_cancel_failed",
+    };
+
+    /// <summary>Events a tenant cannot switch email off for: a broken calendar connection silently stops syncing until
+    /// the person reconnects, so they must hear about it even when they are not in the app.</summary>
+    private static readonly HashSet<string> EmailRequiredEvents = new(StringComparer.Ordinal)
+    {
+        "calendar_connection_reauth_required",
+    };
+
+    /// <summary>The emails every person or company gets whatever these settings say: account and security mail, and
+    /// mail other products expect (calendar invites). Shown read-only so admins know they are sent.</summary>
+    public static readonly IReadOnlyList<AlwaysSentEmail> AlwaysSentEmails =
+    [
+        new("employee_invite", "Employee invitation", "A new employee's invitation to set up their account."),
+        new("password_reset", "Password reset", "The link a person asks for to reset their password."),
+        new("position_access_request", "Position access request", "Asks the people who manage roles to approve a new employee's position access."),
+        new("leave_decision", "Leave decision", "Tells the employee their leave was approved, rejected or cancelled."),
+        new("calendar_invite", "Meeting invitations", "Calendar invites, updates and cancellations, with the calendar file attached."),
+        new("invoice", "Invoices", "Billing invoices, sent to the company's billing contact."),
+    ];
 
     /// <summary>
     /// Events cut over to INotificationOrchestrator - one owner per event, see docs/notifications/rollout.md. Grouped
@@ -30,9 +102,13 @@ public static class NotificationEventCatalog
         // Time & Attendance
         "attendance_correction_request_created", "attendance_correction_request_decided", "attendance_correction_request_cancelled",
         "work_area_change_request_created", "work_area_change_request_decided", "work_area_change_request_cancelled",
+        "employee_work_schedule_changed",
         // Leave
         "leave_request_approved", "leave_request_rejected", "leave_request_next_approval_required",
         "leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled", "leave_request_decision_undone",
+        LeaveRequestSubmittedEventKey,
+        // Onboarding (approval requests that also appear in the Inbox)
+        OnboardingPositionApprovalRequestedEventKey, OnboardingSeatIncreaseRequestedEventKey,
         // Calendar
         "calendar_event_participant_added", "calendar_event_updated", "calendar_event_cancelled", "calendar_event_resolution_requested",
         "calendar_event_replacement_nominated", "calendar_event_rsvp_accepted", "calendar_event_rsvp_rejected",
@@ -57,6 +133,8 @@ public static class NotificationEventCatalog
         "leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled",
         "calendar_event_participant_added", "calendar_event_updated", "calendar_event_cancelled",
         "calendar_event_participant_removed", "calendar_event_meeting_link_removed",
+        // The position access request email to every roles:manage holder (PositionChangeApprovalRequestEmail).
+        OnboardingPositionApprovalRequestedEventKey,
     };
 
     private const NotificationChannels OrchestratorChannels = NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray;
@@ -96,6 +174,7 @@ public static class NotificationEventCatalog
         Shared("work_area_change_request_created", "time_attendance", "Work area change request created", [V("employeeName"), V("requestedWorkArea"), V("date")]),
         Shared("work_area_change_request_decided", "time_attendance", "Work area change request decided", [V("decision"), V("date"), V("reviewComment")]),
         Shared("work_area_change_request_cancelled", "time_attendance", "Work area change request cancelled", [V("employeeName"), V("date")]),
+        Shared("employee_work_schedule_changed", "time_attendance", "Employee work schedule changed", [V("effectiveFrom"), V("schedule")]),
         Shared("work_project_member_invited", "work_management", "Work project member invited", [V("inviterName"), V("projectName")]),
         Shared("work_objective_invitation_created", "work_management", "Work objective invitation created", [V("inviterName"), V("objectiveName"), V("inviteType")]),
         Shared("work_project_member_accepted", "work_management", "Work project member accepted", [V("accepterName"), V("projectName")]),
@@ -122,6 +201,9 @@ public static class NotificationEventCatalog
         Shared("calendar_exception_escalated", "calendar", "Calendar exception escalated", [V("title"), V("description")]),
         Shared("work_monitor_alert_escalated", "work_management", "Work monitor alert escalated", [V("title"), V("message")]),
         Shared("leave_request_decision_undone", "leave", "Leave request decision undone", [V("decision"), V("leaveType"), V("startDate")]),
+        Shared(LeaveRequestSubmittedEventKey, "leave", "Leave request submitted", [V("employeeName"), V("leaveTypeName"), V("startDate"), V("endDate")]),
+        Shared(OnboardingPositionApprovalRequestedEventKey, "onboarding", "Position access approval requested", [V("employeeName"), V("positionName")]),
+        Shared(OnboardingSeatIncreaseRequestedEventKey, "onboarding", "Seat increase requested", [V("requesterName"), V("requestedSeats")]),
         Shared("support_ticket_replied", "support", "Support replied to a ticket", [V("subject", required: true), V("authorName", required: true)]),
         Shared("support_ticket_status_changed", "support", "Support ticket status changed", [V("subject", required: true), V("status", required: true)]),
         Monitoring(MonitoringNotificationType.BreakReminder, "Break reminder"),
@@ -159,11 +241,15 @@ public static class NotificationEventCatalog
                 ? NotificationChannels.InApp
                 : ProducerSendsOwnEmail.Contains(key) ? OrchestratorChannels & ~NotificationChannels.Email : OrchestratorChannels,
             DefaultChannels: NotificationChannels.InApp,
-            RequiredChannels: NotificationChannels.None,
+            RequiredChannels: EmailRequiredEvents.Contains(key) ? NotificationChannels.Email : NotificationChannels.None,
             AllowedVariables: variables,
             AllowedRecipientRules: [NotificationRecipientRules.Default],
             AllowedActionKeys: [NotificationActionKeys.OpenRelated, NotificationActionKeys.None],
-            OrchestratorOwned: OrchestratorOwnedEvents.Contains(key));
+            OrchestratorOwned: OrchestratorOwnedEvents.Contains(key),
+            Group: Groups.TryGetValue(key, out var group) ? group.Group : key,
+            GroupLabel: Groups.TryGetValue(key, out var labelled) ? labelled.Label : displayName,
+            Hidden: HiddenEvents.Contains(key),
+            SendsOwnEmail: OrchestratorOwnedEvents.Contains(key) && ProducerSendsOwnEmail.Contains(key));
 
     /// <summary>A monitoring alert produced straight into the monitoring notification table and polled by the
     /// tray. Tray-only until its producer is migrated (Task 8).</summary>
@@ -174,7 +260,19 @@ public static class NotificationEventCatalog
             RequiredChannels: NotificationChannels.None,
             AllowedVariables: [V("title"), V("message")],
             AllowedRecipientRules: [NotificationRecipientRules.Default],
-            AllowedActionKeys: [NotificationActionKeys.None]);
+            AllowedActionKeys: [NotificationActionKeys.None],
+            Group: "monitoring_tray_alerts",
+            GroupLabel: "Activity alerts on the tray app");
+
+    private static Dictionary<string, (string Group, string Label)> BuildGroups(
+        params (string Group, string Label, string[] EventKeys)[] groups)
+    {
+        var byEvent = new Dictionary<string, (string Group, string Label)>(StringComparer.Ordinal);
+        foreach (var (groupKey, label, eventKeys) in groups)
+            foreach (var eventKey in eventKeys)
+                byEvent.Add(eventKey, (groupKey, label));
+        return byEvent;
+    }
 
     private static NotificationVariableDefinition V(string key, bool required = false) => new(key, "string", required);
 

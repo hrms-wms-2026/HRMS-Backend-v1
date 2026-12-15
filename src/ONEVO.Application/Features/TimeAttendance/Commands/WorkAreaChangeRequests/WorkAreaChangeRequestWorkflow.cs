@@ -203,7 +203,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
             currentUser.TenantId, context.Value!.Employee.Id, query.From, query.To,
             query.Status, (pageNumber - 1) * pageSize, pageSize, ct);
         var items = rows.Select(row => ToResponse(row, context.Value.Employee,
-            ResolveTimezone(context.Value.LegalEntity, row.Date))).ToArray();
+            ResolveTimezone(context.Value.LegalEntity))).ToArray();
         return Result<PagedResult<WorkAreaChangeRequestResponse>>.Success(
             new PagedResult<WorkAreaChangeRequestResponse>(items, pageNumber, pageSize, totalCount));
     }
@@ -239,7 +239,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
         var items = rows.Select(row =>
         {
             identities.TryGetValue(row.EmployeeId, out var requester);
-            return ToResponse(row, null, ResolveTimezone(value.LegalEntity, row.Date), null, requester?.DisplayName);
+            return ToResponse(row, null, ResolveTimezone(value.LegalEntity), null, requester?.DisplayName);
         }).ToArray();
         return Result<PagedResult<WorkAreaChangeRequestResponse>>.Success(
             new PagedResult<WorkAreaChangeRequestResponse>(items, pageNumber, pageSize, totalCount));
@@ -490,9 +490,8 @@ public sealed class WorkAreaChangeRequestWorkflow(
             request.ReviewComment,
             receiver);
 
-    private string ResolveTimezone(
-        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, DateOnly date)
-        => AttendanceScheduleResolver.ResolveForDate(legalEntity, date, dateTime.UtcNow).Timezone;
+    private string ResolveTimezone(ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity)
+        => AttendanceScheduleResolver.LocalClock(legalEntity, dateTime.UtcNow).Timezone;
 
     private sealed record EmployeeContext(
         ONEVO.Domain.Features.CoreHr.Entities.Employee Employee,

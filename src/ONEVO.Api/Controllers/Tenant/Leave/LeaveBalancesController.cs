@@ -29,9 +29,10 @@ public class LeaveBalancesController : ControllerBase
 
     [HttpGet("work-window")]
     [RequireAnyPermission(PermissionCatalog.Leave.ReadOwn, PermissionCatalog.Leave.Manage)]
-    public async Task<IActionResult> WorkWindow(CancellationToken ct = default)
+    public async Task<IActionResult> WorkWindow(
+        [FromQuery] DateOnly? date, [FromQuery] Guid? employeeId, CancellationToken ct = default)
     {
-        var result = await _mediator.Send(new GetMyLeaveWorkWindowQuery(), ct);
+        var result = await _mediator.Send(new GetMyLeaveWorkWindowQuery(date, employeeId), ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 

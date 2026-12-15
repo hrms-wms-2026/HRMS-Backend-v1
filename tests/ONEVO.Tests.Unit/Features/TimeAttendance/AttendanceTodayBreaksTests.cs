@@ -11,6 +11,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -156,6 +157,6 @@ public sealed class AttendanceTodayBreaksTests
         return new AttendanceTodayStateService(
             currentUser.Object, dateTime.Object, employees.Object, legalEntities.Object,
             policies.Object, attendance.Object, authority.Object, expectedWorkAreas,
-            workModes.Object, toggles.Object);
+            workModes.Object, toggles.Object, FakeWorkScheduleProvider.None());
     }
 }
