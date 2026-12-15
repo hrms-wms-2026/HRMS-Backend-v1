@@ -258,7 +258,7 @@ public class NotificationManagementApiTests
         var result = await handler.Handle(new GetNotificationSettingsQuery(), default);
 
         var setting = result.Value!.Single(s => s.EventKey == Event);
-        setting.EnabledChannels.Should().Equal(NotificationChannelNames.InApp);
+        setting.EnabledChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Tray);
         setting.SupportedChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Email, NotificationChannelNames.Tray);
         setting.Configurable.Should().BeTrue();
         // Events nothing sends any more are hidden; the legacy monitoring tray alerts are listed but locked.
@@ -382,7 +382,7 @@ public class NotificationManagementApiTests
 
         _rules.Rules.Should().BeEmpty();
         result.Value!.IsOverridden.Should().BeFalse();
-        result.Value.EnabledChannels.Should().Equal(NotificationChannelNames.InApp);
+        result.Value.EnabledChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Tray);
     }
 
     [Fact]

@@ -20,6 +20,10 @@ public static class NotificationEventCatalog
     public const string OnboardingPositionApprovalRequestedEventKey = "onboarding_position_approval_requested";
     public const string OnboardingSeatIncreaseRequestedEventKey = "onboarding_seat_increase_requested";
 
+    /// <summary>Someone posted in a chat. Sent by ConversationMessageNotificationOutboxHandler, which applies the chat
+    /// alert rules (muted, already read, one alert per chat per minute).</summary>
+    public const string ConversationMessageReceivedEventKey = "conversation_message_received";
+
     /// <summary>Settings row (group key, label) of every event shown in tenant settings. Events sharing a group are
     /// shown and saved as one row.</summary>
     private static readonly Dictionary<string, (string Group, string Label)> Groups = BuildGroups(
@@ -32,6 +36,7 @@ public static class NotificationEventCatalog
         ("work_invitation_accepted", "Invitation accepted", ["work_project_member_accepted"]),
         ("conversation_added", "Added to a conversation", ["conversation_member_added"]),
         ("conversation_mentions", "Mentions", ["conversation_mentioned"]),
+        ("conversation_messages", "Chat messages on the tray app", [ConversationMessageReceivedEventKey]),
         ("leave_to_approve", "Leave requests to approve", [LeaveRequestSubmittedEventKey, "leave_request_next_approval_required"]),
         ("leave_decisions", "Leave approved or rejected", ["leave_request_approved", "leave_request_rejected"]),
         ("leave_decision_undone", "Leave decision undone", ["leave_request_decision_undone"]),
@@ -137,6 +142,26 @@ public static class NotificationEventCatalog
         OnboardingPositionApprovalRequestedEventKey,
     };
 
+    /// <summary>
+    /// Events that also pop up on the tray unless the tenant chose otherwise: something waits for the person, or they
+    /// were invited or added. A mention is not listed: the chat message that carries it already alerts the tray
+    /// (<see cref="ConversationMessageReceivedEventKey"/>), so it would pop up twice.
+    /// </summary>
+    private static readonly HashSet<string> TrayByDefaultEvents = new(StringComparer.Ordinal)
+    {
+        // Approvals and requests to decide
+        FirstSliceEventKey, LeaveRequestSubmittedEventKey, "leave_request_next_approval_required",
+        "attendance_correction_request_created", "work_area_change_request_created",
+        OnboardingPositionApprovalRequestedEventKey, OnboardingSeatIncreaseRequestedEventKey,
+        // Invitations (the calendar events share one settings row, so they share its defaults)
+        "work_project_member_invited", "work_objective_invitation_created", "conversation_member_added",
+        "calendar_event_participant_added", "calendar_event_updated", "calendar_event_cancelled",
+        "calendar_event_participant_removed", "calendar_event_meeting_link_removed",
+    };
+
+    /// <summary>An old chat alert says nothing the unread badge does not: no pile of popups when the tray starts.</summary>
+    private static readonly TimeSpan ChatMessageTrayLifetime = TimeSpan.FromMinutes(5);
+
     private const NotificationChannels OrchestratorChannels = NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray;
 
     public static readonly IReadOnlyList<NotificationEventDefinition> All =
@@ -159,6 +184,18 @@ public static class NotificationEventCatalog
         Shared("work_monitor_alert", "work_management", "Work monitor alert", [V("actionLabel"), V("targetTitle")]),
         Shared("conversation_member_added", "conversations", "Conversation member added", [V("actorName"), V("itemTitle")]),
         Shared("conversation_mentioned", "conversations", "Conversation mentioned", [V("actorName"), V("itemTitle")]),
+        // Tray only: the open web app alerts from its own live message, and a bell entry per message would flood the bell.
+        new(ConversationMessageReceivedEventKey, "conversations", "Chat message received",
+            SupportedChannels: NotificationChannels.Tray,
+            DefaultChannels: NotificationChannels.Tray,
+            RequiredChannels: NotificationChannels.None,
+            AllowedVariables: [V("actorName"), V("itemTitle"), V("preview")],
+            AllowedRecipientRules: [NotificationRecipientRules.Default],
+            AllowedActionKeys: [NotificationActionKeys.OpenRelated, NotificationActionKeys.None],
+            OrchestratorOwned: true,
+            Group: Groups[ConversationMessageReceivedEventKey].Group,
+            GroupLabel: Groups[ConversationMessageReceivedEventKey].Label,
+            TrayLifetime: ChatMessageTrayLifetime),
         Shared("leave_request_approved", "leave", "Leave request approved", [V("leaveTypeName"), V("startDate"), V("endDate")]),
         Shared("leave_request_rejected", "leave", "Leave request rejected", [V("leaveTypeName"), V("startDate"), V("endDate"), V("reason")]),
         Shared("leave_request_next_approval_required", "leave", "Leave request next approval required", [V("employeeName"), V("leaveTypeName"), V("startDate"), V("endDate")]),
@@ -233,14 +270,17 @@ public static class NotificationEventCatalog
 
     /// <summary>An event the shared dispatcher sends in-app. While the legacy dispatcher owns it, in-app is the only
     /// channel anything delivers, so it is the only one advertised. Once cut over to the orchestrator, email becomes
-    /// and tray (generic tray transport) become available, both OFF by default.</summary>
+    /// and tray (generic tray transport) become available; email is OFF by default, tray ON only for
+    /// <see cref="TrayByDefaultEvents"/>.</summary>
     private static NotificationEventDefinition Shared(
         string key, string module, string displayName, IReadOnlyList<NotificationVariableDefinition> variables)
         => new(key, module, displayName,
             SupportedChannels: !OrchestratorOwnedEvents.Contains(key)
                 ? NotificationChannels.InApp
                 : ProducerSendsOwnEmail.Contains(key) ? OrchestratorChannels & ~NotificationChannels.Email : OrchestratorChannels,
-            DefaultChannels: NotificationChannels.InApp,
+            DefaultChannels: TrayByDefaultEvents.Contains(key)
+                ? NotificationChannels.InApp | NotificationChannels.Tray
+                : NotificationChannels.InApp,
             RequiredChannels: EmailRequiredEvents.Contains(key) ? NotificationChannels.Email : NotificationChannels.None,
             AllowedVariables: variables,
             AllowedRecipientRules: [NotificationRecipientRules.Default],

@@ -271,6 +271,10 @@ internal sealed class InMemoryConversationRepository : IConversationRepository
         => Task.FromResult<IReadOnlySet<Guid>>(Mutes.Where(m => m.TenantId == tenantId && m.EmployeeId == employeeId)
             .Select(m => m.ConversationId).ToHashSet());
 
+    public Task<IReadOnlySet<Guid>> ListMutedEmployeeIdsAsync(Guid tenantId, Guid conversationId, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlySet<Guid>>(Mutes.Where(m => m.TenantId == tenantId && m.ConversationId == conversationId)
+            .Select(m => m.EmployeeId).ToHashSet());
+
     public Task SetMutedAsync(Guid tenantId, Guid employeeId, Guid conversationId, bool muted, CancellationToken ct = default)
     {
         Mutes.RemoveAll(m => m.EmployeeId == employeeId && m.ConversationId == conversationId);

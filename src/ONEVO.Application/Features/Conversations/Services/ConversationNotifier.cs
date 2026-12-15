@@ -1,7 +1,9 @@
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Conversations.Contracts;
+using ONEVO.Application.Features.Conversations.OutboxHandlers;
 using ONEVO.Application.Features.WorkManagement.Common.OutboxHandlers;
 using ONEVO.Application.Features.WorkManagement.Objectives.Services;
+using ONEVO.Domain.Features.Conversations.Entities;
 
 namespace ONEVO.Application.Features.Conversations.Services;
 
@@ -44,5 +46,21 @@ public sealed class ConversationNotifier
                 tenantId,
                 ct);
         }
+    }
+
+    /// <summary>Enqueues the alert for a new message to everyone in the chat but its author, inside the caller's transaction.</summary>
+    public Task NotifyMessageAsync(
+        ConversationMessage message, IEnumerable<Guid> participantEmployeeIds, string actorName, string itemTitle, ItemRef subject,
+        CancellationToken ct)
+    {
+        var recipients = participantEmployeeIds.Where(id => id != message.AuthorEmployeeId).Distinct().ToList();
+        return recipients.Count == 0
+            ? Task.CompletedTask
+            : _outbox.EnqueueAsync(
+                OutboxMessageTypes.ConversationMessageNotification,
+                new ConversationMessageNotificationPayload(
+                    message.TenantId, message.ConversationId, message.Id, subject, itemTitle, actorName, recipients),
+                message.TenantId,
+                ct);
     }
 }

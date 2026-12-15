@@ -156,6 +156,12 @@ public class NotificationTemplateSeeder : IHostedService
             },
             new()
             {
+                Id = Guid.NewGuid(), Code = NotificationEventCatalog.ConversationMessageReceivedEventKey,
+                InAppTitleTemplate = "{{actorName}} · {{itemTitle}}",
+                InAppBodyTemplate = "{{preview}}"
+            },
+            new()
+            {
                 Id = Guid.NewGuid(), Code = "leave_request_approved",
                 InAppTitleTemplate = "Leave approved",
                 InAppBodyTemplate = "{{leaveTypeName}} from {{startDate}} to {{endDate}} was approved."

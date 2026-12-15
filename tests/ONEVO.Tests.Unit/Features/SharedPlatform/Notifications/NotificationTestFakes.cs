@@ -22,6 +22,12 @@ internal static class NotificationTestFakes
                 .Where(d => d.TenantId == tenantId && d.RecipientUserId == recipientUserId && d.Channel == NotificationChannels.Tray
                     && d.Status == NotificationDeliveryStatus.Pending && d.ExpiresAt > now)
                 .OrderBy(d => d.CreatedAt).Take(max).ToList());
+        public Task<IReadOnlySet<Guid>> ListRecentRecipientsAsync(
+            Guid tenantId, string eventKey, Guid relatedEntityId, IReadOnlyCollection<Guid> recipientUserIds, DateTimeOffset since, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlySet<Guid>>(Deliveries
+                .Where(d => d.TenantId == tenantId && d.EventKey == eventKey && d.RelatedEntityId == relatedEntityId
+                    && recipientUserIds.Contains(d.RecipientUserId) && d.CreatedAt > since)
+                .Select(d => d.RecipientUserId).ToHashSet());
         public Task<int> ExpirePendingTrayAsync(DateTimeOffset now, CancellationToken ct = default)
         {
             var expired = Deliveries.Where(d => d.Channel == NotificationChannels.Tray && d.Status == NotificationDeliveryStatus.Pending && d.ExpiresAt <= now).ToList();

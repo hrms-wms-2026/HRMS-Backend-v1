@@ -9,7 +9,8 @@ Status values: **legacy** (still owned by its old path), **orchestrator** (cut o
 tenant-routable in v1; reason given).
 
 Variables per event are registered in `NotificationEventCatalog` (taken from the seeded copy). Every
-shared event currently delivers **in-app only**; email and tray are supported but start OFF. Recipient rule
+shared event delivers in-app; email starts OFF. Tray starts ON for requests to decide and invitations
+(`TrayByDefaultEvents`, 2026-12-15) and OFF for the rest; a tenant with a saved rule keeps its own choice. Recipient rule
 for every event is `default` = the recipients the producer resolves today (described per group below).
 Action for shared events is `open_related` (existing `RelatedEntityType`/`RelatedEntityId` → inbox navigation).
 
@@ -25,6 +26,7 @@ Action for shared events is `open_related` (existing `RelatedEntityType`/`Relate
 | `work_project_member_accepted` | `Features/WorkManagement/ProjectInvitations/Commands/AcceptObjectiveInvitation/AcceptObjectiveInvitationCommandHandler.cs` | `work_notification` outbox | Inviter | orchestrator |
 | `work_task_creation_request_*`, `work_task_edit_request_decided`, `work_task_status_change_request_*`, `work_allocation_extend_request_*`, `work_objective_edit_request_*` (9 codes) | No current producer found (seeded only; superseded by `work_approval_*`) | — | — | **not migrated** — no producer; default copy stays editable |
 | `conversation_member_added`, `conversation_mentioned` | `Features/Conversations/Services/ConversationNotifier.cs` | direct | Added / mentioned member | orchestrator |
+| `conversation_message_received` (**tray only**) | `Features/Conversations/OutboxHandlers/ConversationMessageNotificationOutboxHandler.cs` | `conversation_message_notification` outbox → `INotificationOrchestrator` | Everyone in the chat except the author, those who muted it and those who already read the message; at most one per person per chat per 60 s; expires after 5 minutes | orchestrator |
 | `leave_request_approved`, `leave_request_rejected`, `leave_request_information_requested`, `leave_request_next_approval_required` | `Features/Leave/Approval/Commands/LeaveApprovalDecisionService.cs`, `CreateApproverBackdatedLeaveCommand.cs` | direct | Requesting employee / next approver | orchestrator |
 | `leave_request_cancelled_by_employee`, `leave_request_cancelled_by_hr`, `leave_request_partially_cancelled` | `Features/Leave/Cancellation/Commands/CancelLeaveRequestCommand.cs` | direct | Approver(s) / employee | orchestrator |
 | `leave_request_decision_undone` | `Features/Leave/Inbox/LeaveDecisionReverter.cs` | direct | Requesting employee | orchestrator |
