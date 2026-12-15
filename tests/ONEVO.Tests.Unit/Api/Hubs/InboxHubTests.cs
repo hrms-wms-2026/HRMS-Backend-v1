@@ -17,13 +17,15 @@ public class InboxHubTests
     private static readonly Guid TenantId = Guid.NewGuid();
     private static readonly Guid UserId = Guid.NewGuid();
 
-    private static (InboxHub Hub, Mock<IGroupManager> Groups, Mock<HubCallerContext> Context) CreateHub(params Claim[] claims)
+    private readonly WebAppConnectionTracker _tabs = new();
+
+    private (InboxHub Hub, Mock<IGroupManager> Groups, Mock<HubCallerContext> Context) CreateHub(params Claim[] claims)
     {
         var context = new Mock<HubCallerContext>();
         context.SetupGet(c => c.ConnectionId).Returns("conn-1");
         context.SetupGet(c => c.User).Returns(new ClaimsPrincipal(new ClaimsIdentity(claims, "TenantScheme")));
         var groups = new Mock<IGroupManager>();
-        var hub = new InboxHub { Context = context.Object, Groups = groups.Object };
+        var hub = new InboxHub(_tabs) { Context = context.Object, Groups = groups.Object };
         return (hub, groups, context);
     }
 
@@ -39,6 +41,18 @@ public class InboxHubTests
     }
 
     [Fact]
+    public async Task The_web_app_is_open_until_the_connection_closes()
+    {
+        var (hub, _, _) = CreateHub(new Claim("tenant_id", TenantId.ToString()), new Claim(ClaimTypes.NameIdentifier, UserId.ToString()));
+
+        await hub.OnConnectedAsync();
+        _tabs.IsConnected(TenantId, UserId).Should().BeTrue();
+
+        await hub.OnDisconnectedAsync(null);
+        _tabs.IsConnected(TenantId, UserId).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_connection_without_tenant_or_user_claims_is_aborted()
     {
         var (hub, groups, context) = CreateHub(new Claim(ClaimTypes.NameIdentifier, UserId.ToString()));
@@ -47,6 +61,7 @@ public class InboxHubTests
 
         context.Verify(c => c.Abort(), Times.Once);
         groups.VerifyNoOtherCalls();
+        _tabs.LocalConnections().Should().BeEmpty();
     }
 }
 

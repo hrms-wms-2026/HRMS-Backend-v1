@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
+using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 using Xunit;
@@ -61,9 +62,11 @@ public class NotificationOrchestratorTests
         return template;
     }
 
+    private readonly Mock<IWebAppConnectionPresence> _webApp = new();
+
     private NotificationOrchestrator Build() => new(
         _rules, _store, _deliveries, new NotificationTemplateRenderer(), _outbox.Object, _clock.Object,
-        NullLogger<NotificationOrchestrator>.Instance, _inbox.Object);
+        NullLogger<NotificationOrchestrator>.Instance, _inbox.Object, _webApp.Object);
 
     private NotificationDispatchRequest Request(Guid? eventId = null) => new(
         eventId ?? Guid.NewGuid(), Event, _tenant, _recipient,
@@ -95,6 +98,55 @@ public class NotificationOrchestratorTests
         _enqueued.Should().BeEmpty();
         // ...and the open web app is told after that commit, so the badge updates at once.
         _webPushes.Should().ContainSingle().Which.Should().Be(new NotificationWebRealtimePayload(_tenant, _recipient, row.Id));
+    }
+
+    private void OpenTab(bool open = true) => _webApp.Setup(w => w.IsConnected(_tenant, _recipient)).Returns(open);
+
+    private NotificationDelivery TrayDelivery(Guid eventId)
+        => _deliveries.Deliveries.Single(d => d.EventId == eventId && d.Channel == NotificationChannels.Tray);
+
+    [Fact]
+    public async Task OpenTab_AlertsAlone_AndTheTraySkipSaysWhy()
+    {
+        OpenTab();
+        var request = Request();
+
+        await Build().EnqueueAsync(request);
+
+        _webPushes.Should().ContainSingle();
+        _trayPushes.Should().BeEmpty();
+        var tray = TrayDelivery(request.EventId);
+        tray.Status.Should().Be(NotificationDeliveryStatus.Skipped);
+        tray.StatusReason.Should().Be("web_app_open");
+        tray.CompletedAt.Should().Be(Now);
+    }
+
+    [Fact]
+    public async Task ClosedTab_TheNextNotificationGoesToTheTray()
+    {
+        OpenTab();
+        await Build().EnqueueAsync(Request());
+        OpenTab(false);
+        var next = Request();
+
+        await Build().EnqueueAsync(next);
+
+        _trayPushes.Should().ContainSingle();
+        TrayDelivery(next.EventId).Status.Should().Be(NotificationDeliveryStatus.Pending);
+    }
+
+    [Fact]
+    public async Task OpenTab_ThatWouldNotAlert_DoesNotSilenceTheTray()
+    {
+        // The company turned the in-app channel off for this event, so the tab never hears of it.
+        OpenTab();
+        Route(NotificationChannels.Tray);
+        var request = Request();
+
+        await Build().EnqueueAsync(request);
+
+        _trayPushes.Should().ContainSingle();
+        TrayDelivery(request.EventId).Status.Should().Be(NotificationDeliveryStatus.Pending);
     }
 
     [Fact]

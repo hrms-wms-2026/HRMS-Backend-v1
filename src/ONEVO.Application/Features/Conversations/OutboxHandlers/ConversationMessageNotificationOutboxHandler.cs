@@ -7,6 +7,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
 using ONEVO.Domain.Lookups;
 
 namespace ONEVO.Application.Features.Conversations.OutboxHandlers;
@@ -31,11 +32,13 @@ public sealed class ConversationMessageNotificationOutboxHandler : IOutboxMessag
     private readonly INotificationDeliveryRepository _deliveries;
     private readonly INotificationOrchestrator _notifications;
     private readonly IDateTimeProvider _clock;
+    private readonly IWebAppConnectionPresence? _webApp;
 
     public ConversationMessageNotificationOutboxHandler(
         IConversationRepository conversations, IEmployeeRepository employees, INotificationDeliveryRepository deliveries,
-        INotificationOrchestrator notifications, IDateTimeProvider clock)
+        INotificationOrchestrator notifications, IDateTimeProvider clock, IWebAppConnectionPresence? webApp = null)
     {
+        _webApp = webApp;
         _conversations = conversations;
         _employees = employees;
         _deliveries = deliveries;
@@ -68,7 +71,7 @@ public sealed class ConversationMessageNotificationOutboxHandler : IOutboxMessag
             .Where(e => e.EmploymentStatusId == EmploymentStatusIds.Active)
             .Select(e => e.UserId)
             .ToList();
-        var alerted = await _deliveries.ListRecentRecipientsAsync(
+        var recent = await _deliveries.ListRecentRecipientsAsync(
             payload.TenantId, NotificationEventCatalog.ConversationMessageReceivedEventKey, payload.Subject.Id, userIds,
             _clock.UtcNow - AlertWindow, ct);
 
@@ -79,9 +82,14 @@ public sealed class ConversationMessageNotificationOutboxHandler : IOutboxMessag
             ["itemTitle"] = payload.ItemTitle,
             ["preview"] = string.IsNullOrWhiteSpace(preview) ? AttachmentOnlyPreview : preview
         };
-        foreach (var userId in userIds.Where(id => !alerted.Contains(id)))
+        foreach (var userId in userIds.Where(id => !AlreadyAlerted(id)))
             await _notifications.EnqueueAsync(new NotificationDispatchRequest(
                 message.Id, NotificationEventCatalog.ConversationMessageReceivedEventKey, payload.TenantId, userId, variables,
                 ConversationNotifier.RelatedEntityType(payload.Subject), payload.Subject.Id), ct);
+
+        // While a tab is open its Skipped rows count too, or a busy chat would add one per message. Once the tab is
+        // closed they do not: the tab alerted then, and the next message must reach the tray at once.
+        bool AlreadyAlerted(Guid userId)
+            => recent.TryGetValue(userId, out var sent) && (sent || _webApp?.IsConnected(payload.TenantId, userId) == true);
     }
 }

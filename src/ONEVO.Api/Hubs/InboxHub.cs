@@ -11,7 +11,7 @@ namespace ONEVO.Api.Hubs;
 /// conversation's events reach its current participants and nobody else (no client-joinable channels).
 /// </summary>
 [Authorize]
-public sealed class InboxHub : Hub
+public sealed class InboxHub(WebAppConnectionTracker connections) : Hub
 {
     public const string MessageCreated = "messageCreated";
     public const string ParticipantAdded = "participantAdded";
@@ -27,15 +27,29 @@ public sealed class InboxHub : Hub
 
     public override async Task OnConnectedAsync()
     {
-        var user = Context.User;
-        if (!Guid.TryParse(user?.FindFirstValue("tenant_id"), out var tenantId) || tenantId == Guid.Empty
-            || !Guid.TryParse(user?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) || userId == Guid.Empty)
+        if (!TryGetCaller(out var tenantId, out var userId))
         {
             Context.Abort();
             return;
         }
 
         await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(tenantId, userId));
+        // Present only once it can receive events: from here on this tab is the one that alerts the user.
+        connections.Connected(tenantId, userId, Context.ConnectionId);
         await base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        if (TryGetCaller(out var tenantId, out var userId))
+            connections.Disconnected(tenantId, userId, Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
+    }
+
+    private bool TryGetCaller(out Guid tenantId, out Guid userId)
+    {
+        userId = Guid.Empty;
+        return Guid.TryParse(Context.User?.FindFirstValue("tenant_id"), out tenantId) && tenantId != Guid.Empty
+            && Guid.TryParse(Context.User?.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && userId != Guid.Empty;
     }
 }
