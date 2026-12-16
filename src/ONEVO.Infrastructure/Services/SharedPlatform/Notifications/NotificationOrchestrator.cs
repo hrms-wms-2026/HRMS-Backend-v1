@@ -22,11 +22,12 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
 
     private const NotificationChannels PopupChannels = NotificationChannels.Tray | NotificationChannels.WebPush;
 
-    // Why a popup channel was skipped: where the alert went instead (DEC-251), or that no browser can show it.
+    // Why a popup channel was skipped: where the alert went instead (DEC-251), or why nothing can show it.
     public const string WebAppOpenReason = "web_app_open";
     public const string TrayOnlineReason = "tray_online";
     public const string SentByWebPushReason = "sent_by_web_push";
     public const string NoSubscribedBrowserReason = "no_subscribed_browser";
+    public const string PopupsOffReason = "popups_off";
 
     private readonly ITenantNotificationRuleRepository _rules;
     private readonly INotificationTemplateStore _templates;
@@ -39,14 +40,17 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
     private readonly IWebAppConnectionPresence? _webApp;
     private readonly ITrayConnectionPresence? _trays;
     private readonly IWebPushReach? _webPush;
+    private readonly IUserNotificationPreferenceRepository? _preferences;
 
     public NotificationOrchestrator(
         ITenantNotificationRuleRepository rules, INotificationTemplateStore templates,
         INotificationDeliveryRepository deliveries, INotificationTemplateRenderer renderer,
         IOutboxWriter outbox, IDateTimeProvider clock, ILogger<NotificationOrchestrator> logger,
         INotificationRepository inbox, IWebAppConnectionPresence? webApp = null,
-        ITrayConnectionPresence? trays = null, IWebPushReach? webPush = null)
+        ITrayConnectionPresence? trays = null, IWebPushReach? webPush = null,
+        IUserNotificationPreferenceRepository? preferences = null)
     {
+        _preferences = preferences;
         _webApp = webApp;
         _trays = trays;
         _webPush = webPush;
@@ -185,7 +189,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
     /// <summary>
     /// One place alerts, never two (DEC-251): the open web app, else the tray, else Web Push. Returns the popup channel to
     /// use (None when the web app alerts) and why the other one is skipped. With nowhere to show it now, the alert waits
-    /// for the tray.
+    /// for the tray. A user who turned desktop popups off gets none, on the tray either.
     /// </summary>
     private async Task<(NotificationChannels Channel, string Reason)> ChoosePopupAsync(
         NotificationDispatchRequest request, NotificationChannels channels, bool webAppAlerts, CancellationToken ct)
@@ -193,6 +197,9 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
         var (tenantId, userId) = (request.TenantId, request.RecipientUserId);
         if (webAppAlerts && _webApp?.IsConnected(tenantId, userId) == true)
             return (NotificationChannels.None, WebAppOpenReason);
+
+        if (_preferences is not null && await _preferences.GetAsync(tenantId, userId, ct) is { DesktopEnabled: false })
+            return (NotificationChannels.None, PopupsOffReason);
 
         var trayAllowed = channels.HasFlag(NotificationChannels.Tray);
         if (trayAllowed && _trays?.IsConnected(tenantId, userId) == true)

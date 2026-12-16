@@ -11,7 +11,7 @@ public class UserNotificationPreference : ITenantOwnedEntity
     /// <summary>One of <see cref="NotificationSounds.All"/>.</summary>
     public string SoundKey { get; set; } = NotificationSounds.Default;
     public bool SoundEnabled { get; set; } = true;
-    /// <summary>Show a native desktop popup while the web app is in the background.</summary>
+    /// <summary>Desktop popups: from the browser, from Web Push and from the tray app. Off means none of them.</summary>
     public bool DesktopEnabled { get; set; } = true;
     public DateTimeOffset UpdatedAt { get; set; }
 }

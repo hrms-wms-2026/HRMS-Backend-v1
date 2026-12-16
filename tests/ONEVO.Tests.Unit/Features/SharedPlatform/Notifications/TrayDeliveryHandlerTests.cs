@@ -88,6 +88,16 @@ public class TrayDeliveryHandlerTests
     }
 
     [Fact]
+    public async Task Pending_IsEmpty_WhenTheUserTurnedPopupsOffInTheMeantime()
+    {
+        Tray();
+        _preferences.Setup(p => p.GetAsync(_tenant, _user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserNotificationPreference { TenantId = _tenant, UserId = _user, DesktopEnabled = false });
+
+        (await Pending().Handle(new GetPendingTrayDeliveriesQuery(), default)).Value.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Pending_WithoutAValidDevice_Is401()
     {
         _device.SetupGet(d => d.IsAuthenticated).Returns(false);

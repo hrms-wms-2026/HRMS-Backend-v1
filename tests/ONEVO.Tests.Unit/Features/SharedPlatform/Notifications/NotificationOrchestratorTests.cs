@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
+using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.WebPush;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
@@ -67,10 +68,11 @@ public class NotificationOrchestratorTests
     private readonly Mock<IWebAppConnectionPresence> _webApp = new();
     private readonly Mock<ITrayConnectionPresence> _trays = new();
     private readonly Mock<IWebPushReach> _webPush = new();
+    private readonly Mock<IUserNotificationPreferenceRepository> _preferences = new();
 
     private NotificationOrchestrator Build() => new(
         _rules, _store, _deliveries, new NotificationTemplateRenderer(), _outbox.Object, _clock.Object,
-        NullLogger<NotificationOrchestrator>.Instance, _inbox.Object, _webApp.Object, _trays.Object, _webPush.Object);
+        NullLogger<NotificationOrchestrator>.Instance, _inbox.Object, _webApp.Object, _trays.Object, _webPush.Object, _preferences.Object);
 
     private NotificationDispatchRequest Request(Guid? eventId = null) => new(
         eventId ?? Guid.NewGuid(), Event, _tenant, _recipient,
@@ -208,6 +210,26 @@ public class NotificationOrchestratorTests
 
         tray.Status.Should().Be(NotificationDeliveryStatus.Pending);
         (webPush.Status, webPush.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "no_subscribed_browser"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PopupsTurnedOffByTheUser_AlertsNowhereButTheInbox(bool trayOnline)
+    {
+        if (trayOnline)
+            TrayOnline();
+        WebPushOn(subscribed: true);
+        _preferences.Setup(p => p.GetAsync(_tenant, _recipient, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserNotificationPreference { TenantId = _tenant, UserId = _recipient, DesktopEnabled = false });
+
+        var (tray, webPush) = await DispatchPopupsAsync();
+
+        (tray.Status, tray.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "popups_off"));
+        (webPush.Status, webPush.StatusReason).Should().Be((NotificationDeliveryStatus.Skipped, "popups_off"));
+        _trayPushes.Should().BeEmpty();
+        _enqueued.Should().BeEmpty();
+        _inboxRows.Should().ContainSingle();
     }
 
     [Fact]

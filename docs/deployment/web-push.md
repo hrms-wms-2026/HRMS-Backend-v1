@@ -1,6 +1,7 @@
 # Web Push keys
 
 Web Push shows a popup through the user's browser when the web app is closed and no tray is online (DEC-251).
+A user who turned "Desktop popups" off gets none, from the browser or the tray (`skipped`, reason `popups_off`).
 It is off until all three settings are set. Off means: the API hands browsers no key, and no `web_push`
 delivery is written.
 

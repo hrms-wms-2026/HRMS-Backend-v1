@@ -33,11 +33,14 @@ public sealed class ConversationMessageNotificationOutboxHandler : IOutboxMessag
     private readonly INotificationOrchestrator _notifications;
     private readonly IDateTimeProvider _clock;
     private readonly IWebAppConnectionPresence? _webApp;
+    private readonly IUserNotificationPreferenceRepository? _preferences;
 
     public ConversationMessageNotificationOutboxHandler(
         IConversationRepository conversations, IEmployeeRepository employees, INotificationDeliveryRepository deliveries,
-        INotificationOrchestrator notifications, IDateTimeProvider clock, IWebAppConnectionPresence? webApp = null)
+        INotificationOrchestrator notifications, IDateTimeProvider clock, IWebAppConnectionPresence? webApp = null,
+        IUserNotificationPreferenceRepository? preferences = null)
     {
+        _preferences = preferences;
         _webApp = webApp;
         _conversations = conversations;
         _employees = employees;
@@ -82,14 +85,21 @@ public sealed class ConversationMessageNotificationOutboxHandler : IOutboxMessag
             ["itemTitle"] = payload.ItemTitle,
             ["preview"] = string.IsNullOrWhiteSpace(preview) ? AttachmentOnlyPreview : preview
         };
-        foreach (var userId in userIds.Where(id => !AlreadyAlerted(id)))
+        foreach (var userId in userIds)
+        {
+            if (await AlreadyAlertedAsync(userId))
+                continue;
             await _notifications.EnqueueAsync(new NotificationDispatchRequest(
                 message.Id, NotificationEventCatalog.ConversationMessageReceivedEventKey, payload.TenantId, userId, variables,
                 ConversationNotifier.RelatedEntityType(payload.Subject), payload.Subject.Id), ct);
+        }
 
-        // While a tab is open its Skipped rows count too, or a busy chat would add one per message. Once the tab is
-        // closed they do not: the tab alerted then, and the next message must reach the tray at once.
-        bool AlreadyAlerted(Guid userId)
-            => recent.TryGetValue(userId, out var sent) && (sent || _webApp?.IsConnected(payload.TenantId, userId) == true);
+        // While a tab is open or popups are off, Skipped rows count too, or a busy chat would add one per message. Once
+        // the tab is closed they do not: the tab alerted then, and the next message must reach the tray at once.
+        async Task<bool> AlreadyAlertedAsync(Guid userId)
+            => recent.TryGetValue(userId, out var sent)
+                && (sent
+                    || _webApp?.IsConnected(payload.TenantId, userId) == true
+                    || (_preferences is not null && await _preferences.GetAsync(payload.TenantId, userId, ct) is { DesktopEnabled: false }));
     }
 }
