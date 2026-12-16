@@ -352,6 +352,19 @@ public class EfLeaveApprovalRepository : ILeaveApprovalRepository
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyDictionary<Guid, Guid>> ListCurrentApproversAsync(Guid tenantId, IReadOnlyCollection<Guid> requestIds, CancellationToken ct = default)
+    {
+        if (requestIds.Count == 0)
+            return new Dictionary<Guid, Guid>();
+        var ids = requestIds.ToList();
+        var rows = await _db.LeaveRequestApprovers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.LeaveRequestId) && x.Status == LeaveRequestApproverStatuses.Pending)
+            .Select(x => new { x.LeaveRequestId, x.ApproverEmployeeId, x.SequenceOrder })
+            .ToListAsync(ct);
+        return rows.GroupBy(x => x.LeaveRequestId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.SequenceOrder).ThenBy(x => x.ApproverEmployeeId).First().ApproverEmployeeId);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> ListLeaveTypeNamesAsync(Guid tenantId, IReadOnlyCollection<Guid> leaveTypeIds, CancellationToken ct = default)
     {
         var ids = leaveTypeIds.ToList();

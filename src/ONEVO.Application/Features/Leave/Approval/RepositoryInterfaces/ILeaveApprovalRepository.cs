@@ -50,6 +50,10 @@ public interface ILeaveApprovalRepository
     /// <summary>Requests a user submitted on behalf of someone else, newest first.</summary>
     Task<IReadOnlyList<LeaveRequest>> ListSubmittedOnBehalfAsync(Guid tenantId, Guid submitterUserId, CancellationToken ct = default);
 
+    /// <summary>Per request, the approver of its earliest pending step (who holds it now). Requests with no pending
+    /// step are left out.</summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> ListCurrentApproversAsync(Guid tenantId, IReadOnlyCollection<Guid> requestIds, CancellationToken ct = default);
+
     Task<IReadOnlyDictionary<Guid, string>> ListLeaveTypeNamesAsync(Guid tenantId, IReadOnlyCollection<Guid> leaveTypeIds, CancellationToken ct = default);
 
     /// <summary>Removes a pending approver row (undoing a forward). Saved with SaveChangesAsync.</summary>
