@@ -112,6 +112,11 @@ public sealed class EfConversationRepositoryTests : IDisposable
         caseGroupEvent.SystemEventJson = ConversationUnreadCounts.CaseGroupEventPrefix + ",\"id\":\"x\"}";
         var evidence = NewMessage(direct.Id, Other);
         evidence.Kind = ConversationMessageKinds.Evidence;
+        // What the inbox projector drops into a 1-on-1 chat: a case card and its "approved by ..." line. The chat list
+        // shows neither as unread, so the rail badge must not either (it stayed at 9+ with every chat read).
+        var caseCard = NewMessage(direct.Id, null);
+        caseCard.Kind = ConversationMessageKinds.Case;
+        var resolvedLine = NewMessage(direct.Id, null);
 
         await using (var db = CreateContext())
         {
@@ -125,7 +130,7 @@ public sealed class EfConversationRepositoryTests : IDisposable
             db.ConversationMessages.AddRange(
                 NewMessage(direct.Id, Other),                            // unread
                 NewMessage(direct.Id, Me),                               // own
-                evidence, hidden,
+                evidence, hidden, caseCard, resolvedLine,
                 NewMessage(group.Id, Other),                             // unread
                 NewMessage(mutedGroup.Id, Other),                        // muted
                 NewMessage(plainCase.Id, Other),                         // a case chat that is not a group is not listed
@@ -147,10 +152,10 @@ public sealed class EfConversationRepositoryTests : IDisposable
         var muted = await repo.ListMutedConversationIdsAsync(TenantId, Me);
         var listed = members.Where(m => ConversationSources.IsPeopleChat(m.Conversation.SubjectSource) || groups.ContainsKey(m.Conversation.Id))
             .Where(m => !muted.Contains(m.Conversation.Id)).Select(m => m.Conversation.Id).ToList();
-        var expected = (await repo.CountUnreadByConversationAsync(TenantId, Me, listed)).Values.Sum();
+        var expected = (await repo.CountUnreadByConversationAsync(TenantId, Me, listed, textOnly: true)).Values.Sum();
 
-        total.Should().Be(expected);
-        total.Should().Be(4, "direct 1 + group 1 + case group 2 (its event and the message)");
+        total.Should().Be(expected, "the badge counts unread exactly as the chat list rows do: text messages only");
+        total.Should().Be(3, "direct 1 + group 1 + case group 1 (its message; the group event, case card and resolved line are not text)");
         (await repo.CountUnreadInListedChatsAsync(Guid.NewGuid(), Me, ConversationUnreadCounts.CaseGroupEventPrefix)).Should().Be(0);
     }
 
