@@ -42,7 +42,7 @@ User: **Nevi Peiris** (`nevi.peiris@dapi.test`, seeded by `WorkManagementDapiDem
 |---|---|---|
 | `GET /api/v1/inbox/counts` | `pendingReceived: 1`, `unreadMessages: 11` | `pendingReceived: 1`, `unreadMessages: 4` |
 | Rail badge (`pendingReceived + unreadMessages`) | **9+** (12) | **5** |
-| Inbox list | 2 chats; only Mathusanth Kumaran has an unread chip (5) | same |
+| Inbox list | 2 chats; only Mathusanth Kumaran has a chip: **5** = 1 waiting + 4 unread text | same |
 | Pending tab | 1 item | same |
 
 The Inbox list and Pending tab do not change: the fix only changes what the badge counts. The 7 messages dropped from the badge are case cards and system lines that the list never showed as unread.
@@ -57,8 +57,21 @@ Raw responses: [before](2026-12-17-inbox-badge-unread-fix/before-4-inbox-counts.
 
 Extra "before" evidence for a heavy user, Nadesh Coomaraswamy: `unreadMessages: 194`, badge 9+, while the list shows a few unread chips ([badge](2026-12-17-inbox-badge-unread-fix/before-nadesh-rail-badge.png), [list](2026-12-17-inbox-badge-unread-fix/before-nadesh-inbox-list.jpg)). Nadesh has 68 real unread text messages, so the badge stays 9+ after the fix too, which is correct.
 
-### Observation (not caused by this fix)
-For Nevi the Mathusanth chat row shows **5** unread, while the badge's text-only count is **4**. Both numbers are the same before and after the fix, so this is a separate one-message difference between `CountUnreadByConversationAsync(textOnly: true)` and `CountUnreadInListedChatsAsync` (for example hidden messages or author rules). Worth a small follow-up check; it does not affect the 9+ bug.
+### 4. Chat row numbers match the badge
+After the fix, the badge and the chat list agree:
+
+| Number | Where it comes from | Nevi |
+|---|---|---|
+| Rail badge | `pendingReceived + unreadMessages` (frontend `inbox.store.ts`) | 1 + 4 = **5** |
+| `unreadMessages` | `CountUnreadInListedChatsAsync`: text only, listed chats, not muted | **4** |
+| Row `unread` | `CountUnreadByConversationAsync(textOnly: true)` per chat (`InboxChatService.RowsAsync`) | Mathusanth chat: **4** |
+| Row chip | `waiting + unread` when the chat has an open case, else `unread` (frontend `chat-list.component.ts`) | 1 + 4 = **5** |
+
+Local DB check for Nevi: the Mathusanth direct chat has 4 unread text messages and 5 unread case/system lines. The "Sustained low activity" case group has 0 unread text and 3 system lines, so its row correctly shows no chip. So the chip's 5 is 1 open case plus 4 texts, not a counting difference. (An earlier draft of this report called it a 5 vs 4 mismatch; that was wrong.)
+
+Intended differences, not bugs:
+- A muted chat still shows its unread count on the row (grey), but it is left out of the badge.
+- The badge's `pendingReceived` counts every pending item received. A row's "waiting" count only covers items placed in a chat within the list's window. They matched here (1 and 1). They could differ for a user with many pending items; this is read from the code, not tested.
 
 ## Still to do
 - Integration test `DataDependentQueryTests` on SQL Server (it runs in CI).
