@@ -26,7 +26,8 @@ public sealed class AttendanceTodayStateService(
     IWorkModeRepository workModes,
     IMonitoringToggleResolver toggles,
     IEmployeeWorkScheduleProvider workSchedules,
-    ILeaveRequestReadRepository? leaveRequests = null)
+    ILeaveRequestReadRepository? leaveRequests = null,
+    IAttendanceCorrectionRepository? corrections = null)
     : IAttendanceTodayStateService
 {
     private const string AttendanceReadPermission = PermissionCatalog.Attendance.Read;
@@ -186,17 +187,24 @@ public sealed class AttendanceTodayStateService(
         // earlier day - clock-in/out always write to that day's own row, so a forgotten
         // clock-out from a prior day is otherwise invisible until the employee happens to open
         // that old day's history. Surface it here so it's seen before they clock in again.
-        var staleOpenRecord = await attendance.GetAnyOpenRecordAsync(
-            tenantId, context.Employee.Id, ct);
-        var hasStalePriorDay = staleOpenRecord is not null
-            && staleOpenRecord.Date != context.WorkDate
-            && staleOpenRecord.ActualStart is DateTimeOffset staleStart
-            && context.UtcNow - staleStart >= AttendanceDayStatusResolver.MissingClockOutThreshold;
+        // Looked up by date rather than "most recent open session", so clocking in today does not
+        // hide a forgotten clock-out from an earlier day. A session still carried over as today's
+        // work day (see ResolveContextAsync) has Date == WorkDate and is not stale.
+        var staleOpenRecord = await attendance.GetOldestOpenRecordBeforeAsync(
+            tenantId, context.Employee.Id, context.WorkDate, ct);
+        var hasStalePriorDay = staleOpenRecord?.ActualStart is not null;
         var effectiveAttentionType = hasStalePriorDay ? "missing_clock_out" : attendanceState.AttentionType;
         var effectiveAttentionLabel = hasStalePriorDay
             ? $"Still shown as clocked in from {staleOpenRecord!.Date:MMM d} — confirm the actual clock-out time"
             : attendanceState.AttentionLabel;
         var effectiveAttentionSeverity = hasStalePriorDay ? "critical" : attendanceState.AttentionSeverity;
+        var previousOpenSession = hasStalePriorDay
+            ? new AttendancePreviousOpenSession(
+                staleOpenRecord!.Date,
+                staleOpenRecord.ActualStart!.Value,
+                corrections is not null && await corrections.HasPendingForRecordAsync(
+                    tenantId, context.Employee.Id, staleOpenRecord.Id, AttendanceCorrection.TypeClockOut, ct))
+            : null;
         var attentionWorkDate = hasStalePriorDay ? staleOpenRecord!.Date : (DateOnly?)null;
         var visibility = await authority.ResolveVisibilityAsync(
             new EmployeeAuthorityVisibilityRequest(
@@ -254,7 +262,8 @@ public sealed class AttendanceTodayStateService(
             attendanceState.IsOverBreakAllowance,
             effectiveExpectedWorkAreaSource,
             attentionWorkDate,
-            WorkingDays: context.WorkSchedule.WorkingDays.Order().ToArray()));
+            WorkingDays: context.WorkSchedule.WorkingDays.Order().ToArray(),
+            PreviousOpenSession: previousOpenSession));
     }
 
     private async Task<PolicyResolution> ResolvePolicyAsync(
