@@ -256,11 +256,13 @@ public class InboxChatProjectorTests
         Unread(Chat(ConversationSources.Direct, Guid.NewGuid()), 2);
         Unread(Chat(ConversationSources.Group, Guid.NewGuid()), 1);
         Unread(Chat("leave", Guid.NewGuid()), 5); // an old per-item chat: not listed, not counted
-        Unread(Chat("monitoring", Guid.NewGuid()), 1, "{\"type\":\"case_group\",\"title\":\"Face check\"}");
+        var caseGroup = Chat("monitoring", Guid.NewGuid());
+        Unread(caseGroup, 1, "{\"type\":\"case_group\",\"title\":\"Face check\"}"); // lists the chat, is not itself unread
+        Unread(caseGroup, 1);
 
         var total = await new ConversationUnreadCounts(_repo).TotalInChatsAsync(TenantId, Manager, CancellationToken.None);
 
-        total.Should().Be(4);
+        total.Should().Be(4, "text only, as the chat list rows count it: direct 2 + group 1 + case group 1");
     }
 
     [Fact]
