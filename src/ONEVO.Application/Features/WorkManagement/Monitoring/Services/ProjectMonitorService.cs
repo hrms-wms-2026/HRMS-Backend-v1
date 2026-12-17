@@ -6,6 +6,7 @@ using ONEVO.Application.Features.WorkManagement.Notifications.Services;
 using ONEVO.Application.Features.WorkManagement.Projects.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Monitoring.Entities;
 using ONEVO.Domain.Features.WorkManagement.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Monitoring.Services;
 
@@ -66,7 +67,7 @@ public sealed class ProjectMonitorService : IProjectMonitorService
 
             var alert = new MonitorAlert
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = projectId, TargetType = finding.TargetType,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = projectId, TargetType = finding.TargetType,
                 TargetId = finding.TargetId, TargetTitle = finding.TargetTitle, RuleCode = finding.RuleCode,
                 SubjectEmployeeId = finding.SubjectEmployeeId, Message = finding.Message,
                 DetailsJson = JsonSerializer.Serialize(finding.Details), FirstDetectedAt = now, LastSeenAt = now, CreatedAt = now

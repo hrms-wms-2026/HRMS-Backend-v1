@@ -8,6 +8,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.UpdateBankDetails;
 
@@ -78,7 +79,7 @@ public class UpdateBankDetailsCommandHandler : IRequestHandler<UpdateBankDetails
         {
             await _profile.AddBankDetailAsync(new EmployeeBankDetail
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = employeeId,
                 BankName = request.BankName.Trim(),
@@ -98,7 +99,7 @@ public class UpdateBankDetailsCommandHandler : IRequestHandler<UpdateBankDetails
             // No account numbers in the entry: who changed whose bank details, and when.
             await _auditLogs!.AddAsync(new AuditLog
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 UserId = _currentUser.UserId,
                 Action = "employee.bank_details_updated",

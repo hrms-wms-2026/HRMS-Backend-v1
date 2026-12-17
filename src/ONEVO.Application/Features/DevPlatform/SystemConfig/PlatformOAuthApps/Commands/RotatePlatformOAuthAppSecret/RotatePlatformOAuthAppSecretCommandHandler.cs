@@ -7,6 +7,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Mapp
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Commands.RotatePlatformOAuthAppSecret;
 
@@ -78,7 +79,7 @@ public sealed class RotatePlatformOAuthAppSecretCommandHandler
 
         var newCredential = new PlatformOAuthAppCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             PlatformOAuthAppId = app.Id,
             ClientSecretEncrypted = _encryption.Encrypt(request.ClientSecret),
             PrivateKeyEncrypted = request.PrivateKey is not null

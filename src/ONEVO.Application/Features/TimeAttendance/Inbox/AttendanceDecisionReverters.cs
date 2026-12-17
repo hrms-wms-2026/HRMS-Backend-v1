@@ -8,6 +8,7 @@ using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Inbox;
 
@@ -108,7 +109,7 @@ public sealed class AttendanceCorrectionReverter : AttendanceDecisionReverterBas
                 foreach (var b in was.Breaks)
                     await _attendance.AddBreakAsync(new BreakRecord
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = correction.EmployeeId, BreakStart = b.BreakStart,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = correction.EmployeeId, BreakStart = b.BreakStart,
                         BreakEnd = b.BreakEnd, BreakType = b.BreakType ?? string.Empty, AutoDetected = false, CreatedAt = Clock.UtcNow,
                     }, ct);
             }

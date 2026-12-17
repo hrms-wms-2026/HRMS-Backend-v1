@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.EditConversationMessage;
 
@@ -90,7 +91,7 @@ public sealed class EditConversationMessageCommandHandler
         {
             await _conversations.AddRevisionAsync(new ConversationMessageRevision
             {
-                Id = Guid.NewGuid(), TenantId = caller.TenantId, MessageId = message.Id, BodyHtml = message.BodyHtml,
+                Id = SequentialGuid.NewId(), TenantId = caller.TenantId, MessageId = message.Id, BodyHtml = message.BodyHtml,
                 RevisedAt = now, RevisedByEmployeeId = caller.EmployeeId, Kind = ConversationRevisionKinds.Edit,
                 CreatedById = caller.UserId, CreatedAt = now
             }, innerCt);
@@ -101,7 +102,7 @@ public sealed class EditConversationMessageCommandHandler
             {
                 await _conversations.AddMentionsAsync(newMentions.Select(id => new ConversationMessageMention
                 {
-                    Id = Guid.NewGuid(), TenantId = caller.TenantId, MessageId = message.Id, EmployeeId = id,
+                    Id = SequentialGuid.NewId(), TenantId = caller.TenantId, MessageId = message.Id, EmployeeId = id,
                     CreatedById = caller.UserId, CreatedAt = now
                 }).ToList(), innerCt);
                 await _notifier.NotifyAsync(caller.TenantId, ConversationNotifier.MentionedTemplate,

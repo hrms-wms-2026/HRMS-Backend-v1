@@ -9,6 +9,7 @@ using ONEVO.Application.Features.WorkManagement.Projects.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
 using ONEVO.Domain.Lookups;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -91,7 +92,7 @@ public sealed class MeetingSeriesFactory : IMeetingSeriesFactory
         var now = _clock.UtcNow;
         var series = new MeetingSeries
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = placement.ProjectId, ObjectiveId = placement.ObjectiveId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = placement.ProjectId, ObjectiveId = placement.ObjectiveId,
             OrganizerEmployeeId = organizerEmployeeId, Title = request.Title.Trim(), Description = request.Description?.Trim(),
             Location = request.Location?.Trim(), IsPrivate = request.IsPrivate, DtStart = request.Start.ToUniversalTime(),
             DurationMinutes = request.DurationMinutes, IsAllDay = request.IsAllDay, Timezone = request.Timezone,
@@ -101,13 +102,13 @@ public sealed class MeetingSeriesFactory : IMeetingSeriesFactory
         _meetings.AddSeries(series);
         var participantRows = attendees.Prepend(organizerEmployeeId).Select(id => new CalendarEventParticipant
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = series.Id, EmployeeId = id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = series.Id, EmployeeId = id,
             ResponseStatus = id == organizerEmployeeId ? CalendarEventParticipantStatuses.Accepted : CalendarEventParticipantStatuses.Pending,
             RespondedAt = id == organizerEmployeeId ? now : null,
         }).ToList();
         var guestRows = MeetingCreateValidator.NormalizeGuests(request.GuestEmails).Select(email => new CalendarEventGuest
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = series.Id, Email = email, CreatedAt = now,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = series.Id, Email = email, CreatedAt = now,
         }).ToList();
         _meetings.AddParticipants(participantRows);
         _meetings.AddGuests(guestRows);

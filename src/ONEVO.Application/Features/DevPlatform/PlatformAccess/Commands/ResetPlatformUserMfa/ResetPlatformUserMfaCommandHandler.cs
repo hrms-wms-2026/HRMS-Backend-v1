@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.ResetPlatformUserMfa;
 
@@ -64,7 +65,7 @@ public sealed class ResetPlatformUserMfaCommandHandler : IRequestHandler<ResetPl
 
         await _authEvents.AddAsync(new PlatformAuthEvent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             UserId = target.Id,
             EventType = PlatformAuthEvent.MfaReset,
             MetadataJson = JsonSerializer.Serialize(new

@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Leave.Approval.DTOs.Responses;
 using ONEVO.Application.Features.Leave.Request.Helpers;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Approval.Commands;
 
@@ -106,7 +107,7 @@ public sealed class CreateLeaveApprovalDelegateCommandHandler
 
         var entity = new LeaveApprovalDelegate
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             ApproverEmployeeId = approver.Id,
             DelegateEmployeeId = command.DelegateEmployeeId,

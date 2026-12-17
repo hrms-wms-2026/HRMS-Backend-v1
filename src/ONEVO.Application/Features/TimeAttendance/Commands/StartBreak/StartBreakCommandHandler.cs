@@ -7,6 +7,7 @@ using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.StartBreak;
 
@@ -125,7 +126,7 @@ public sealed class StartBreakCommandHandler(
 
         var breakRecord = new BreakRecord
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = context.Employee.TenantId,
             EmployeeId = context.Employee.Id,
             BreakStart = context.UtcNow,

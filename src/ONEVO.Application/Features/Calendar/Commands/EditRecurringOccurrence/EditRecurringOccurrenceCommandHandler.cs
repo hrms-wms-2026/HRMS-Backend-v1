@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Calendar.Helpers;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.EditRecurringOccurrence;
 
@@ -97,7 +98,7 @@ public sealed class EditRecurringOccurrenceCommandHandler(
         {
             child = new CalendarEvent
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, RecurrenceParentId = master.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, RecurrenceParentId = master.Id,
                 RecurrenceOriginalStart = request.OriginalStart, Recurrence = CalendarRecurrences.None,
                 SourceType = master.SourceType, Timezone = master.Timezone
             };
@@ -130,7 +131,7 @@ public sealed class EditRecurringOccurrenceCommandHandler(
 
             var newMaster = new CalendarEvent
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, RecurrenceParentId = null,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, RecurrenceParentId = null,
                 Recurrence = master.Recurrence, RecurrenceRule = originalRule, SourceType = master.SourceType,
                 Timezone = master.Timezone
             };
@@ -147,7 +148,7 @@ public sealed class EditRecurringOccurrenceCommandHandler(
             {
                 await events.AddParticipantsAsync(participants.Select(x => new CalendarEventParticipant
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, EventId = newMaster.Id, EmployeeId = x.EmployeeId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = newMaster.Id, EmployeeId = x.EmployeeId,
                     ResponseStatus = timeChanged ? CalendarEventParticipantStatuses.Pending : x.ResponseStatus,
                     ResponseReason = timeChanged ? null : x.ResponseReason,
                 }).ToList(), innerCt);
@@ -157,7 +158,7 @@ public sealed class EditRecurringOccurrenceCommandHandler(
             {
                 await events.AddGuestsAsync(guestEmails.Select(email => new CalendarEventGuest
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, EventId = newMaster.Id, Email = email,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = newMaster.Id, Email = email,
                 }).ToList(), innerCt);
             }
 

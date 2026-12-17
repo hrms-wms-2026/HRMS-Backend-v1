@@ -1,5 +1,6 @@
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Policy.Commands.Common;
 
@@ -11,7 +12,7 @@ public static class LeavePolicyVersionFactory
     {
         var version = new LeavePolicyVersion
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LeavePolicyId = policyId,
             VersionNumber = versionNumber,
@@ -33,7 +34,7 @@ public static class LeavePolicyVersionFactory
         var blackouts = rules.Blackouts
             .Select(b => new LeavePolicyBlackoutPeriod
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 LeavePolicyVersionId = version.Id,
                 StartDate = b.StartDate,

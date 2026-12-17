@@ -12,6 +12,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Sprints.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.SetTaskAttributes;
 
@@ -86,7 +87,7 @@ public sealed class SetTaskAttributesCommandHandler(
 
         await editLogs.AddAsync(new TaskEditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             TaskId = task.Id,
             EmployeeId = callerEmployeeId.Value,

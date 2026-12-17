@@ -10,6 +10,7 @@ using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -143,7 +144,7 @@ public sealed class MeetingMoveService
             var task = (await _meetings.GetMeetingTaskTrackedAsync(tenantId, ensured.Value, ct))!;
             var target = new MeetingSeries
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = move.ProjectId, ObjectiveId = move.ObjectiveId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = move.ProjectId, ObjectiveId = move.ObjectiveId,
                 OrganizerEmployeeId = series.OrganizerEmployeeId, Title = task.Title, Description = task.Description,
                 Location = details.Location, IsPrivate = details.IsPrivate, DtStart = details.StartAt,
                 DurationMinutes = (int)(details.EndAt - details.StartAt).TotalMinutes, IsAllDay = details.IsAllDay,
@@ -154,12 +155,12 @@ public sealed class MeetingMoveService
             _meetings.AddParticipants((await _meetings.ListSeriesParticipantsAsync(tenantId, series.Id, ct)).Where(p => !p.IsDeleted)
                 .Select(p => new CalendarEventParticipant
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = target.Id, EmployeeId = p.EmployeeId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = target.Id, EmployeeId = p.EmployeeId,
                     ResponseStatus = p.ResponseStatus, ResponseReason = p.ResponseReason, RespondedAt = p.RespondedAt,
                 }));
             _meetings.AddGuests((await _meetings.ListSeriesGuestsAsync(tenantId, series.Id, ct)).Select(g => new CalendarEventGuest
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = target.Id, Email = g.Email, CreatedAt = now,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = target.Id, Email = g.Email, CreatedAt = now,
             }));
             _meetings.AddSuppression(new MeetingOccurrenceSuppression
             {
@@ -211,7 +212,7 @@ public sealed class MeetingMoveService
         MeetingPlacement to, DateTimeOffset now)
         => _meetings.AddEditLog(new TaskEditLog
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, TaskId = taskId, EmployeeId = actorEmployeeId, Source = TaskEditLogSources.MeetingMove,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = taskId, EmployeeId = actorEmployeeId, Source = TaskEditLogSources.MeetingMove,
             ChangedAt = now, CreatedById = actorUserId,
             OldValuesJson = JsonSerializer.Serialize(new { projectId = from.ProjectId, objectiveId = from.ObjectiveId }, Json),
             NewValuesJson = JsonSerializer.Serialize(new { projectId = to.ProjectId, objectiveId = to.ObjectiveId }, Json),

@@ -11,6 +11,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.CreateTaskCategory;
 
@@ -71,7 +72,7 @@ public class CreateTaskCategoryCommandHandler : IRequestHandler<CreateTaskCatego
             var now = DateTimeOffset.UtcNow;
             var category = new TaskCategory
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id,
                 Name = request.Name.Trim(), DisplayOrder = request.DisplayOrder,
                 Kind = request.Kind, Icon = EntityIconRules.Normalize(request.Icon),
                 CreatedById = _currentUser.UserId, CreatedAt = now

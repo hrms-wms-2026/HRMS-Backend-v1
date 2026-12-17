@@ -6,6 +6,7 @@ using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Helpers;
 using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Mappers;
 using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.TenantIntegrations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Commands.UpsertTenantIntegrationCredential;
 
@@ -63,7 +64,7 @@ public sealed class UpsertTenantIntegrationCredentialCommandHandler
         var isNew = credential is null;
         credential ??= new TenantIntegrationCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = request.TenantId,
             IntegrationKey = integrationKey,
             ConnectedAt = DateTimeOffset.UtcNow

@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Legal.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Compliance.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Legal.Commands.SubmitLegalAcceptance;
 
@@ -103,7 +104,7 @@ public class SubmitLegalAcceptanceCommandHandler : IRequestHandler<SubmitLegalAc
 
             var record = new LegalAcceptanceRecord
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = _tenantContext.TenantId,
                 UserId = userId,
                 DocumentType = docVer.DocumentType,

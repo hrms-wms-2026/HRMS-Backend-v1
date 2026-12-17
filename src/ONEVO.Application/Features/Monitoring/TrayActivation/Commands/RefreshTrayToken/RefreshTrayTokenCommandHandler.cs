@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.DTOs.Responses;
 using ONEVO.Application.Features.Monitoring.TrayActivation.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.TrayActivation.Commands.RefreshTrayToken;
 
@@ -111,7 +112,7 @@ public class RefreshTrayTokenCommandHandler
 
         var newRefreshToken = new TrayDeviceRefreshToken
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = existingToken.TenantId,
             UserId = existingToken.UserId,
             DeviceRegistrationId = existingToken.DeviceRegistrationId,

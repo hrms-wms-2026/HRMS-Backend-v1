@@ -10,6 +10,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using CoreHrEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.RevealEmployeeBankDetails;
 
@@ -79,7 +80,7 @@ public sealed class RevealEmployeeBankDetailsCommandHandler
 
         await _auditLogs.AddAsync(new AuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = _currentUser.UserId,
             Action = "employee.bank_details_revealed",

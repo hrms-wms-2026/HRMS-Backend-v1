@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Monitoring.Biometrics.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Biometrics.Commands.CompleteEnrollmentAttempt;
 
@@ -131,7 +132,7 @@ public class CompleteEnrollmentAttemptCommandHandler
         {
             profile = new BiometricProfile
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = employeeId,
                 Status = BiometricProfileStatus.Enrolled,

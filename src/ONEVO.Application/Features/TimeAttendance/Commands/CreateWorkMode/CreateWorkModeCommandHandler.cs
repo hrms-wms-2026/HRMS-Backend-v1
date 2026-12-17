@@ -6,6 +6,7 @@ using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.Mappers;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.CreateWorkMode;
 
@@ -60,7 +61,7 @@ public class CreateWorkModeCommandHandler : IRequestHandler<CreateWorkModeComman
         var now = _clock.UtcNow;
         var workMode = new WorkMode
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LegalEntityId = request.LegalEntityId,
             Name = name,

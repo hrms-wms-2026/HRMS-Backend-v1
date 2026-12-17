@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Auth.Roles.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.DTOs.Responses;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.OrgStructure.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.OrgStructure.Commands.SetPositionAccess;
 
@@ -71,7 +72,7 @@ public class SetPositionAccessCommandHandler : IRequestHandler<SetPositionAccess
             {
                 template = new PositionAccessTemplate
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     PositionId = request.PositionId,
                     RoleId = request.RoleId,

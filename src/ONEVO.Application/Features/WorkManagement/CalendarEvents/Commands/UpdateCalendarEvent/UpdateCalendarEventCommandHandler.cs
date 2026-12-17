@@ -11,6 +11,7 @@ using ONEVO.Application.Features.WorkManagement.ProjectMembers.RepositoryInterfa
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.CalendarEvents.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.CalendarEvents.Commands.UpdateCalendarEvent;
 
@@ -121,7 +122,7 @@ public sealed class UpdateCalendarEventCommandHandler : IRequestHandler<UpdateCa
             .Where(id => !existingObjectiveIds.Contains(id))
             .Select(id => new CalendarEventObjective
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 CalendarEventId = calendarEvent.Id,
                 ObjectiveId = id,
                 AddedAt = now
@@ -135,7 +136,7 @@ public sealed class UpdateCalendarEventCommandHandler : IRequestHandler<UpdateCa
             .Where(id => !existingTaskIds.Contains(id))
             .Select(id => new CalendarEventTask
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 CalendarEventId = calendarEvent.Id,
                 TaskId = id,
                 AddedAt = now
@@ -157,7 +158,7 @@ public sealed class UpdateCalendarEventCommandHandler : IRequestHandler<UpdateCa
             await _calendarEvents.AddTaskMembershipsAsync(taskLinksToAdd, innerCt);
             await _activityLogs.AddAsync(new CalendarEventActivityLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventId = calendarEvent.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventId = calendarEvent.Id,
                 Action = CalendarEventActivityActions.Updated, PerformedById = actorResult.EmployeeId,
                 PerformedAt = now, DetailsJson = $"{{\"name\":{System.Text.Json.JsonSerializer.Serialize(calendarEvent.Name)}}}"
             }, innerCt);

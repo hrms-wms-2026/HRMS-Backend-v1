@@ -5,6 +5,7 @@ using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.Monitoring.Settings.Entities;
 using EmployeeEntity = ONEVO.Domain.Features.CoreHr.Entities.Employee;
 using OnboardingDraftEntity = ONEVO.Domain.Features.CoreHr.Entities.OnboardingDraft;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
 
@@ -28,7 +29,7 @@ public static class OnboardingFinalizeFactory
     /// <summary>The inactive user a new hire activates through the invitation. Not persisted here.</summary>
     public static User NewPendingUser(OnboardingDraftEntity draft) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = SequentialGuid.NewId(),
         TenantId = draft.TenantId,
         Email = draft.WorkEmail.Trim(),
         FirstName = draft.FirstName.Trim(),
@@ -72,7 +73,7 @@ public static class OnboardingFinalizeFactory
 
         return new EmployeeMonitoringOverride
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = draft.TenantId,
             EmployeeId = employeeId,
             PhotoRequired = draft.PhotoRequiredOverride,
@@ -100,7 +101,7 @@ public static class OnboardingFinalizeFactory
         OnboardingDraftEntity draft, Guid userId, Guid employeeId, Guid? positionAssignmentId,
         string tokenHash, DateTimeOffset expiresAt, Guid actingUserId, DateTimeOffset now) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = SequentialGuid.NewId(),
         TenantId = draft.TenantId,
         UserId = userId,
         RoleId = null,

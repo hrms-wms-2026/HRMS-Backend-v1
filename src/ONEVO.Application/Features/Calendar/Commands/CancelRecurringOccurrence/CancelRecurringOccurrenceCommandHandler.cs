@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.CancelRecurringOccurrence;
 
@@ -37,7 +38,7 @@ public sealed class CancelRecurringOccurrenceCommandHandler(
         {
             child = new CalendarEvent
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, RecurrenceParentId = master.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, RecurrenceParentId = master.Id,
                 RecurrenceOriginalStart = request.OriginalStart, IsRecurrenceCancelled = true,
                 Title = master.Title, StartDate = request.OriginalStart,
                 EndDate = request.OriginalStart + (master.EndDate - master.StartDate),

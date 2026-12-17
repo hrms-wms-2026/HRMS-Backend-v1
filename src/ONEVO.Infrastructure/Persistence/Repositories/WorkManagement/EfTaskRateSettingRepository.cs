@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Features.WorkManagement.Monitoring.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Monitoring.Services;
 using ONEVO.Domain.Features.WorkManagement.Monitoring.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.WorkManagement;
 
@@ -22,7 +23,7 @@ public sealed class EfTaskRateSettingRepository(ApplicationDbContext db) : ITask
         {
             row = new TaskRateSetting
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, LegalEntityId = legalEntityId, MaxTaskRate = value,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, LegalEntityId = legalEntityId, MaxTaskRate = value,
                 UpdatedByEmployeeId = updatedByEmployeeId,
             };
             await db.TaskRateSettings.AddAsync(row, ct);

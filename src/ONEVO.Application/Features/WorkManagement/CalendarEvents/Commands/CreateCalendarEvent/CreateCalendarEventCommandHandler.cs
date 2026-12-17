@@ -11,6 +11,7 @@ using ONEVO.Application.Features.WorkManagement.ProjectMembers.RepositoryInterfa
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.CalendarEvents.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.CalendarEvents.Commands.CreateCalendarEvent;
 
@@ -108,7 +109,7 @@ public sealed class CreateCalendarEventCommandHandler : IRequestHandler<CreateCa
         var now = DateTimeOffset.UtcNow;
         var calendarEvent = new CalendarEvent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             ProjectId = request.ProjectId,
             Name = request.Name.Trim(),
@@ -122,14 +123,14 @@ public sealed class CreateCalendarEventCommandHandler : IRequestHandler<CreateCa
         };
         var memberships = objectiveIds.Select(objectiveId => new CalendarEventObjective
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             CalendarEventId = calendarEvent.Id,
             ObjectiveId = objectiveId,
             AddedAt = now
         }).ToList();
         var taskMemberships = directTaskIds.Select(taskId => new CalendarEventTask
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             CalendarEventId = calendarEvent.Id,
             TaskId = taskId,
             AddedAt = now
@@ -142,7 +143,7 @@ public sealed class CreateCalendarEventCommandHandler : IRequestHandler<CreateCa
             await _calendarEvents.AddTaskMembershipsAsync(taskMemberships, innerCt);
             await _activityLogs.AddAsync(new CalendarEventActivityLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventId = calendarEvent.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventId = calendarEvent.Id,
                 Action = CalendarEventActivityActions.Created, PerformedById = actorResult.EmployeeId,
                 PerformedAt = now, DetailsJson = $"{{\"name\":{System.Text.Json.JsonSerializer.Serialize(calendarEvent.Name)}}}"
             }, innerCt);

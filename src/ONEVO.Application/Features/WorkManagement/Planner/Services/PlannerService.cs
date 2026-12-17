@@ -11,6 +11,7 @@ using ONEVO.Application.Features.WorkManagement.Planner.Contracts;
 using ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Planner.Entities;
 using Zone = ONEVO.Application.Features.WorkManagement.Planner.Services.PlannerZones.Zone;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Planner.Services;
 
@@ -151,7 +152,7 @@ public sealed class PlannerService : IPlannerBlockWriter
 
             _planner.AddBlock(new PlannedTaskBlock
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = callerEmployeeId, TaskId = request.TaskId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = callerEmployeeId, TaskId = request.TaskId,
                 StartAt = request.StartAt.ToUniversalTime(), EndAt = request.EndAt.ToUniversalTime(), CreatedById = callerEmployeeId,
             });
             await _unitOfWork.SaveChangesAsync(innerCt);

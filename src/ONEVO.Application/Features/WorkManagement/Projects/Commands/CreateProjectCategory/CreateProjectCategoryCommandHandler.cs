@@ -6,6 +6,7 @@ using ONEVO.Application.Features.WorkManagement.Projects.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Projects.Mappers;
 using ONEVO.Application.Features.WorkManagement.Projects.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Projects.Commands.CreateProjectCategory;
 
@@ -40,7 +41,7 @@ public class CreateProjectCategoryCommandHandler : IRequestHandler<CreateProject
 
         var category = new ProjectCategory
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = name,
             IsActive = true,

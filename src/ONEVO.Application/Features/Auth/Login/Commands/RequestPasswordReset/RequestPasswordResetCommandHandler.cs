@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Roles.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.RequestPasswordReset;
 
@@ -75,7 +76,7 @@ public class RequestPasswordResetCommandHandler : IRequestHandler<RequestPasswor
 
         await _passwordResetTokens.AddAsync(new PasswordResetToken
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             UserId = user.Id,
             TenantId = user.TenantId,
             TokenHash = tokenHash,

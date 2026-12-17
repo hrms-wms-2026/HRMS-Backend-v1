@@ -5,6 +5,7 @@ using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.Auth.Login;
 
@@ -83,7 +84,7 @@ public sealed class EfLoginWorkspaceSelectionChallengeRepository : ILoginWorkspa
 
         var challenge = new LoginWorkspaceSelectionChallenge
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             ChallengeHash = _tokens.HashToken(rawChallenge),
             NormalizedEmail = normalizedEmail,
             CandidateWorkspacesJson = payloadJson,
