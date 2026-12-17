@@ -44,6 +44,8 @@ public sealed class MonitoringRetentionPurgeRunner : IMonitoringRetentionPurgeRu
         _logger = logger;
     }
 
+    public const int RawBufferBatchSize = 2000;
+
     public async Task<MonitoringRetentionPurgeResult> RunOnceAsync(CancellationToken ct = default)
     {
         _tenantContext.SetAdminMode();
@@ -51,9 +53,19 @@ public sealed class MonitoringRetentionPurgeRunner : IMonitoringRetentionPurgeRu
         var now = _clock.UtcNow;
 
         var rawBufferCutoff = now.AddDays(-_options.RawBufferRetentionDays);
-        var rawBuffersDeleted = await _db.ActivityRawBuffers
-            .Where(b => b.ReceivedAt <= rawBufferCutoff)
-            .ExecuteDeleteAsync(ct);
+        // Task 30: in batches, so a large backlog never becomes one long-locking DELETE.
+        var rawBuffersDeleted = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            var batch = await _db.ActivityRawBuffers
+                .Where(b => b.ReceivedAt <= rawBufferCutoff)
+                .OrderBy(b => b.ReceivedAt)
+                .Take(RawBufferBatchSize)
+                .ExecuteDeleteAsync(ct);
+            rawBuffersDeleted += batch;
+            if (batch < RawBufferBatchSize)
+                break;
+        }
 
         var screenshotCutoff = now.AddDays(-_options.ScreenshotRetentionDays);
         var expiredScreenshots = await _db.MonitoringEvidenceAssets

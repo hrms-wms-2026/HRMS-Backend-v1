@@ -36,8 +36,8 @@ public class BackgroundJobsRegistrationTests
     {
         var jobs = HostedServices(null).Where(IsRecurringJob).ToList();
 
-        jobs.Should().HaveCount(24);
-        jobs.Select(t => t.Name).Should().Contain(["OutboxProcessor", "OutboxRetentionPurgeJob", "LeaveCreditJob", "BulkOnboardingBatchProcessor"]);
+        jobs.Should().HaveCount(25);
+        jobs.Select(t => t.Name).Should().Contain(["OutboxProcessor", "OutboxRetentionPurgeJob", "DataRetentionPurgeJob", "LeaveCreditJob", "BulkOnboardingBatchProcessor"]);
     }
 
     [Fact]
@@ -48,6 +48,6 @@ public class BackgroundJobsRegistrationTests
         hosted.Where(IsRecurringJob).Should().BeEmpty();
         hosted.Select(t => t.Name).Should().Contain(
             ["ConfigurationStartupValidator", "MeetingsStartupCheck", "OutboxHandlerStartupCheck", "PermissionSeeder", "LookupDataSeeder"]);
-        hosted.Should().HaveCount(HostedServices(true).Count - 24);
+        hosted.Should().HaveCount(HostedServices(true).Count - 25);
     }
 }
