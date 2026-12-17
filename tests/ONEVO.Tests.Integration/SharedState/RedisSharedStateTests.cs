@@ -198,6 +198,22 @@ public sealed class RedisSharedStateTests(RedisFixture redis) : IClassFixture<Re
     }
 
     [Fact]
+    public async Task WebAppTabOnA_IsPresentOnB_AndIsNotATray()
+    {
+        var tabsA = new WebAppConnectionTracker(await PresenceAsync());
+        var tabsB = new WebAppConnectionTracker(await PresenceAsync());
+        var traysB = new TrayConnectionTracker(await PresenceAsync());
+        var (tenant, user) = (Guid.NewGuid(), Guid.NewGuid());
+
+        tabsA.Connected(tenant, user, "tab-a");
+        await Eventually(() => tabsB.IsConnected(tenant, user), "a tab connected to A was not present on B");
+        Assert.False(traysB.IsConnected(tenant, user));
+
+        tabsA.Disconnected(tenant, user, "tab-a");
+        await Eventually(() => !tabsB.IsConnected(tenant, user), "a tab that disconnected from A stayed present on B");
+    }
+
+    [Fact]
     public async Task TrayOfADeadInstance_DropsOutAfterItsLifetime_ButARefreshedOneStays()
     {
         var lifetime = TimeSpan.FromSeconds(2);
@@ -207,14 +223,14 @@ public sealed class RedisSharedStateTests(RedisFixture redis) : IClassFixture<Re
         var tenant = Guid.NewGuid();
         var (deadUser, liveUser) = (Guid.NewGuid(), Guid.NewGuid());
 
-        dead.TrayConnected(tenant, deadUser, "dead-conn"); // never disconnects, never refreshes
-        alive.TrayConnected(tenant, liveUser, "live-conn");
+        dead.Connected(PresenceHub.Tray, tenant, deadUser, "dead-conn"); // never disconnects, never refreshes
+        alive.Connected(PresenceHub.Tray, tenant, liveUser, "live-conn");
         await Eventually(() => observer.IsConnected(tenant, deadUser), "the connection was never visible");
 
         for (var i = 0; i < 6; i++)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(500));
-            alive.RefreshTrayConnections([(tenant, liveUser, "live-conn")]);
+            alive.RefreshConnections(PresenceHub.Tray, [(tenant, liveUser, "live-conn")]);
         }
 
         Assert.False(observer.IsConnected(tenant, deadUser));

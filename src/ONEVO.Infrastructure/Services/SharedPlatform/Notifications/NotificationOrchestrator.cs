@@ -7,6 +7,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.Helpers;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Rendering;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
@@ -17,6 +18,9 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
     /// <summary>A tray alert not collected within this window is marked Expired rather than shown late.</summary>
     public static readonly TimeSpan TrayExpiry = TimeSpan.FromHours(24);
 
+    /// <summary>Status reason of a tray alert that was not sent because an open web app tab alerts instead (DEC-251).</summary>
+    public const string WebAppOpenReason = "web_app_open";
+
     private readonly ITenantNotificationRuleRepository _rules;
     private readonly INotificationTemplateStore _templates;
     private readonly INotificationDeliveryRepository _deliveries;
@@ -25,13 +29,15 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
     private readonly IDateTimeProvider _clock;
     private readonly ILogger<NotificationOrchestrator> _logger;
     private readonly INotificationRepository _inbox;
+    private readonly IWebAppConnectionPresence? _webApp;
 
     public NotificationOrchestrator(
         ITenantNotificationRuleRepository rules, INotificationTemplateStore templates,
         INotificationDeliveryRepository deliveries, INotificationTemplateRenderer renderer,
         IOutboxWriter outbox, IDateTimeProvider clock, ILogger<NotificationOrchestrator> logger,
-        INotificationRepository inbox)
+        INotificationRepository inbox, IWebAppConnectionPresence? webApp = null)
     {
+        _webApp = webApp;
         _inbox = inbox;
         _rules = rules;
         _templates = templates;
@@ -68,6 +74,8 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
         }
 
         var now = _clock.UtcNow;
+        // Whether an open tab will alert about this event. InApp comes before Tray in NotificationChannelNames.Each.
+        var webAppAlerts = definition.WebAppAlertsItself;
         foreach (var channel in NotificationChannelNames.Each(rule.Channels))
         {
             if (await _deliveries.ExistsAsync(request.TenantId, request.EventId, request.RecipientUserId, channel, ct))
@@ -127,7 +135,20 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                     delivery.Status = NotificationDeliveryStatus.AvailableInInbox;
                     delivery.AttemptCount = 1;
                     delivery.CompletedAt = now;
+                    webAppAlerts = true;
                 }
+                await _deliveries.AddAsync(delivery, ct);
+                continue;
+            }
+
+            // One place alerts, never two (DEC-251). Decided here rather than when the tray is woken, because the tray
+            // collects pending deliveries on its own as well.
+            if (channel == NotificationChannels.Tray && webAppAlerts
+                && _webApp?.IsConnected(request.TenantId, request.RecipientUserId) == true)
+            {
+                delivery.Status = NotificationDeliveryStatus.Skipped;
+                delivery.StatusReason = WebAppOpenReason;
+                delivery.CompletedAt = now;
                 await _deliveries.AddAsync(delivery, ct);
                 continue;
             }

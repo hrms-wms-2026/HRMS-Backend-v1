@@ -5,7 +5,9 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.OutboxHandlers;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
+using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
 using ONEVO.Domain.Features.Conversations.Entities;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
@@ -24,6 +26,7 @@ public class ConversationMessageNotificationOutboxHandlerTests
     private readonly NotificationTestFakes.FakeDeliveryRepository _deliveries = new();
     private readonly Mock<INotificationOrchestrator> _orchestrator = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
+    private readonly Mock<IWebAppConnectionPresence> _webApp = new();
     private readonly List<NotificationDispatchRequest> _sent = [];
     private readonly Guid _tenant = Guid.NewGuid();
     private readonly Guid _conversation = Guid.NewGuid();
@@ -48,7 +51,8 @@ public class ConversationMessageNotificationOutboxHandlerTests
                 _deliveries.Deliveries.Add(new NotificationDelivery
                 {
                     Id = Guid.NewGuid(), TenantId = r.TenantId, EventId = r.EventId, EventKey = r.EventKey, RecipientUserId = r.RecipientUserId,
-                    Channel = NotificationChannels.Tray, RelatedEntityId = r.RelatedEntityId, CreatedAt = _now
+                    Channel = NotificationChannels.Tray, RelatedEntityId = r.RelatedEntityId, CreatedAt = _now,
+                    Status = _webApp.Object.IsConnected(r.TenantId, r.RecipientUserId) ? NotificationDeliveryStatus.Skipped : NotificationDeliveryStatus.Pending
                 });
             })
             .Returns(Task.CompletedTask);
@@ -65,7 +69,7 @@ public class ConversationMessageNotificationOutboxHandlerTests
         var payload = new ConversationMessageNotificationPayload(
             _tenant, _conversation, message.Id, subject ?? Design, "Design", "Bala", [_reader, _other]);
         await new ConversationMessageNotificationOutboxHandler(
-                _conversations, _employees.Object, _deliveries, _orchestrator.Object, _clock.Object)
+                _conversations, _employees.Object, _deliveries, _orchestrator.Object, _clock.Object, _webApp.Object)
             .HandleAsync(JsonSerializer.Serialize(payload), default);
         return message;
     }
@@ -102,6 +106,25 @@ public class ConversationMessageNotificationOutboxHandlerTests
         await PostAsync();
         _sent.Should().HaveCount(4);
     }
+
+    [Fact]
+    public async Task An_open_tab_adds_one_skipped_row_per_minute_and_closing_it_hands_over_to_the_tray_at_once()
+    {
+        _webApp.Setup(w => w.IsConnected(_tenant, It.IsAny<Guid>())).Returns(true);
+        await PostAsync();
+        await PostAsync();
+        _sent.Should().HaveCount(2, "one skipped row per person, not per message");
+
+        _webApp.Setup(w => w.IsConnected(_tenant, It.IsAny<Guid>())).Returns(false);
+        await PostAsync();
+        await PostAsync();
+
+        _sent.Should().HaveCount(4, "the tab alerted before; the tray now alerts once");
+    }
+
+    [Fact]
+    public void The_open_web_app_alerts_about_chat_messages_itself()
+        => NotificationEventCatalog.Get(NotificationEventCatalog.ConversationMessageReceivedEventKey).WebAppAlertsItself.Should().BeTrue();
 
     [Fact]
     public async Task Another_chat_alerts_at_once()
