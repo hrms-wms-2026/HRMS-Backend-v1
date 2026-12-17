@@ -88,6 +88,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "leave_blackout_periods",
         // 20261209074241_AddEmployeeWorkSchedules
         "employee_work_schedules",
+        // 20261215093328_AddUserNotificationPreferences (DEC-194)
+        "user_notification_preferences",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
