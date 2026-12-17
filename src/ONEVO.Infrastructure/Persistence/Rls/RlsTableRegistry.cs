@@ -32,6 +32,8 @@ public static class RlsTableRegistry
             ["employee_work_schedules"] = RlsPredicate.Tenant,
             // 20261215093328_AddUserNotificationPreferences (DEC-194)
             ["user_notification_preferences"] = RlsPredicate.Tenant,
+            // 20261215121550_AddWebPushSubscriptions (DEC-251)
+            ["web_push_subscriptions"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>

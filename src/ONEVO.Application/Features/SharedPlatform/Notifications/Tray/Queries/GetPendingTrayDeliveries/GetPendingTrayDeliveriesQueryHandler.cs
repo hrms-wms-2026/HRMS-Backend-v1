@@ -43,10 +43,13 @@ public sealed class GetPendingTrayDeliveriesQueryHandler
         if (pending.Count == 0)
             return Result<IReadOnlyList<TrayDeliveryDto>>.Success([]);
 
-        var sound = await _preferences.GetAsync(_device.TenantId, _device.UserId, ct) ?? new UserNotificationPreference();
+        var preference = await _preferences.GetAsync(_device.TenantId, _device.UserId, ct) ?? new UserNotificationPreference();
+        if (!preference.DesktopEnabled)
+            return Result<IReadOnlyList<TrayDeliveryDto>>.Success([]); // turned off while these were waiting
+
         IReadOnlyList<TrayDeliveryDto> items = pending
             .Select(d => new TrayDeliveryDto(d.Id, d.EventKey, d.Title, d.Body, d.ActionKey, d.RelatedEntityType, d.RelatedEntityId, d.ExpiresAt,
-                sound.SoundKey, sound.SoundEnabled))
+                preference.SoundKey, preference.SoundEnabled))
             .ToList();
         return Result<IReadOnlyList<TrayDeliveryDto>>.Success(items);
     }

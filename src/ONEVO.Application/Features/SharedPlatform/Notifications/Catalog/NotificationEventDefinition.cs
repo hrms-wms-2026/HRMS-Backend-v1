@@ -18,7 +18,7 @@ public sealed record NotificationVariableDefinition(string Key, string Type = "s
 /// and events nothing sends.</param>
 /// <param name="SendsOwnEmail">The producer always emails the recipient itself (leave decisions, calendar invites), so
 /// email is on for this event whatever the settings say; the orchestrator never sends a second one.</param>
-/// <param name="TrayLifetime">How long a tray alert waits for the tray to collect it; null = the 24-hour default.</param>
+/// <param name="PopupLifetime">How long a tray or Web Push alert may wait to be shown; null = the 24-hour default.</param>
 /// <param name="WebAppAlertsItself">An open web app alerts about this event from its own live data, without an in-app
 /// notification.</param>
 public sealed record NotificationEventDefinition(
@@ -36,7 +36,7 @@ public sealed record NotificationEventDefinition(
     string GroupLabel = "",
     bool Hidden = false,
     bool SendsOwnEmail = false,
-    TimeSpan? TrayLifetime = null,
+    TimeSpan? PopupLifetime = null,
     bool WebAppAlertsItself = false)
 {
     public bool Supports(NotificationChannels channels) => (channels & ~SupportedChannels) == NotificationChannels.None;

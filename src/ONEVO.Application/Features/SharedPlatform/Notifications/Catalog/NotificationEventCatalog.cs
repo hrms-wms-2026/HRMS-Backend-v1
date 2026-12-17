@@ -36,7 +36,7 @@ public static class NotificationEventCatalog
         ("work_invitation_accepted", "Invitation accepted", ["work_project_member_accepted"]),
         ("conversation_added", "Added to a conversation", ["conversation_member_added"]),
         ("conversation_mentions", "Mentions", ["conversation_mentioned"]),
-        ("conversation_messages", "Chat messages on the tray app", [ConversationMessageReceivedEventKey]),
+        ("conversation_messages", "Chat message popups", [ConversationMessageReceivedEventKey]),
         ("leave_to_approve", "Leave requests to approve", [LeaveRequestSubmittedEventKey, "leave_request_next_approval_required"]),
         ("leave_decisions", "Leave approved or rejected", ["leave_request_approved", "leave_request_rejected"]),
         ("leave_decision_undone", "Leave decision undone", ["leave_request_decision_undone"]),
@@ -143,11 +143,11 @@ public static class NotificationEventCatalog
     };
 
     /// <summary>
-    /// Events that also pop up on the tray unless the tenant chose otherwise: something waits for the person, or they
-    /// were invited or added. A mention is not listed: the chat message that carries it already alerts the tray
-    /// (<see cref="ConversationMessageReceivedEventKey"/>), so it would pop up twice.
+    /// Events that also pop up outside the open web app (tray or Web Push, DEC-251) unless the tenant chose otherwise:
+    /// something waits for the person, or they were invited or added. A mention is not listed: the chat message that
+    /// carries it already pops up (<see cref="ConversationMessageReceivedEventKey"/>), so it would pop up twice.
     /// </summary>
-    private static readonly HashSet<string> TrayByDefaultEvents = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> PopupByDefaultEvents = new(StringComparer.Ordinal)
     {
         // Approvals and requests to decide
         FirstSliceEventKey, LeaveRequestSubmittedEventKey, "leave_request_next_approval_required",
@@ -159,10 +159,11 @@ public static class NotificationEventCatalog
         "calendar_event_participant_removed", "calendar_event_meeting_link_removed",
     };
 
-    /// <summary>An old chat alert says nothing the unread badge does not: no pile of popups when the tray starts.</summary>
-    private static readonly TimeSpan ChatMessageTrayLifetime = TimeSpan.FromMinutes(5);
+    /// <summary>An old chat alert says nothing the unread badge does not: no pile of popups when the tray or the browser starts.</summary>
+    private static readonly TimeSpan ChatMessagePopupLifetime = TimeSpan.FromMinutes(5);
 
-    private const NotificationChannels OrchestratorChannels = NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray;
+    private const NotificationChannels PopupChannels = NotificationChannels.Tray | NotificationChannels.WebPush;
+    private const NotificationChannels OrchestratorChannels = NotificationChannels.InApp | NotificationChannels.Email | PopupChannels;
 
     public static readonly IReadOnlyList<NotificationEventDefinition> All =
     [
@@ -184,10 +185,10 @@ public static class NotificationEventCatalog
         Shared("work_monitor_alert", "work_management", "Work monitor alert", [V("actionLabel"), V("targetTitle")]),
         Shared("conversation_member_added", "conversations", "Conversation member added", [V("actorName"), V("itemTitle")]),
         Shared("conversation_mentioned", "conversations", "Conversation mentioned", [V("actorName"), V("itemTitle")]),
-        // Tray only: the open web app alerts from its own live message, and a bell entry per message would flood the bell.
+        // Popup only: the open web app alerts from its own live message, and a bell entry per message would flood the bell.
         new(ConversationMessageReceivedEventKey, "conversations", "Chat message received",
-            SupportedChannels: NotificationChannels.Tray,
-            DefaultChannels: NotificationChannels.Tray,
+            SupportedChannels: PopupChannels,
+            DefaultChannels: PopupChannels,
             RequiredChannels: NotificationChannels.None,
             AllowedVariables: [V("actorName"), V("itemTitle"), V("preview")],
             AllowedRecipientRules: [NotificationRecipientRules.Default],
@@ -195,7 +196,7 @@ public static class NotificationEventCatalog
             OrchestratorOwned: true,
             Group: Groups[ConversationMessageReceivedEventKey].Group,
             GroupLabel: Groups[ConversationMessageReceivedEventKey].Label,
-            TrayLifetime: ChatMessageTrayLifetime,
+            PopupLifetime: ChatMessagePopupLifetime,
             WebAppAlertsItself: true),
         Shared("leave_request_approved", "leave", "Leave request approved", [V("leaveTypeName"), V("startDate"), V("endDate")]),
         Shared("leave_request_rejected", "leave", "Leave request rejected", [V("leaveTypeName"), V("startDate"), V("endDate"), V("reason")]),
@@ -271,16 +272,16 @@ public static class NotificationEventCatalog
 
     /// <summary>An event the shared dispatcher sends in-app. While the legacy dispatcher owns it, in-app is the only
     /// channel anything delivers, so it is the only one advertised. Once cut over to the orchestrator, email becomes
-    /// and tray (generic tray transport) become available; email is OFF by default, tray ON only for
-    /// <see cref="TrayByDefaultEvents"/>.</summary>
+    /// and popups (tray, Web Push) become available; email is OFF by default, popups ON only for
+    /// <see cref="PopupByDefaultEvents"/>.</summary>
     private static NotificationEventDefinition Shared(
         string key, string module, string displayName, IReadOnlyList<NotificationVariableDefinition> variables)
         => new(key, module, displayName,
             SupportedChannels: !OrchestratorOwnedEvents.Contains(key)
                 ? NotificationChannels.InApp
                 : ProducerSendsOwnEmail.Contains(key) ? OrchestratorChannels & ~NotificationChannels.Email : OrchestratorChannels,
-            DefaultChannels: TrayByDefaultEvents.Contains(key)
-                ? NotificationChannels.InApp | NotificationChannels.Tray
+            DefaultChannels: PopupByDefaultEvents.Contains(key)
+                ? NotificationChannels.InApp | PopupChannels
                 : NotificationChannels.InApp,
             RequiredChannels: EmailRequiredEvents.Contains(key) ? NotificationChannels.Email : NotificationChannels.None,
             AllowedVariables: variables,

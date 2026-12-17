@@ -38,6 +38,14 @@ internal static class MessagingRegistration
         services.AddScoped<ONEVO.Application.Features.SharedPlatform.Notifications.Delivery.INotificationOrchestrator, Services.SharedPlatform.Notifications.NotificationOrchestrator>();
         services.AddScoped<ONEVO.Application.Features.SharedPlatform.Notifications.Delivery.INotificationChannelDeliveryHandler, Services.SharedPlatform.Notifications.NotificationInAppDeliveryHandler>();
         services.AddScoped<ONEVO.Application.Features.SharedPlatform.Notifications.Delivery.INotificationChannelDeliveryHandler, Services.SharedPlatform.Notifications.NotificationEmailDeliveryHandler>();
+        services.AddScoped<ONEVO.Application.Features.SharedPlatform.Notifications.Delivery.INotificationChannelDeliveryHandler, Services.SharedPlatform.Notifications.NotificationWebPushDeliveryHandler>();
+        services.AddScoped<ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces.IWebPushSubscriptionRepository, EfWebPushSubscriptionRepository>();
+        services.AddScoped<ONEVO.Application.Features.SharedPlatform.Notifications.WebPush.IWebPushReach, ONEVO.Application.Features.SharedPlatform.Notifications.WebPush.WebPushReach>();
+        services.AddSingleton<ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces.IWebPushSender, Services.SharedPlatform.Notifications.WebPushSender>();
+        services.Configure<WebPushOptions>(configuration.GetSection(WebPushOptions.SectionName));
+        // No redirects: the address was checked, the one a redirect names was not.
+        services.AddHttpClient(Services.SharedPlatform.Notifications.WebPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<ONEVO.Application.Common.ServiceInterfaces.IOutboxMessageHandler, ONEVO.Application.Features.SharedPlatform.Notifications.Delivery.NotificationDeliveryOutboxHandler>();
         services.AddScoped<ONEVO.Application.Common.ServiceInterfaces.IOutboxMessageHandler, ONEVO.Application.Features.SharedPlatform.Notifications.Tray.NotificationTrayPushOutboxHandler>();
         services.AddScoped<IIdempotencyStore, Persistence.Repositories.SharedPlatform.Idempotency.EfIdempotencyStore>();

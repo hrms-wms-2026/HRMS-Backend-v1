@@ -76,7 +76,7 @@ public class NotificationEventCatalogTests
         var definition = NotificationEventCatalog.Get(key);
 
         definition.OrchestratorOwned.Should().BeTrue();
-        definition.DefaultChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray);
+        definition.DefaultChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray | NotificationChannels.WebPush);
         definition.Hidden.Should().BeFalse();
     }
 
@@ -146,14 +146,14 @@ public class NotificationEventCatalogTests
     }
 
     [Fact]
-    public void FirstSliceEvent_SupportsAllThreeChannels_InAppAndTrayByDefault()
+    public void FirstSliceEvent_SupportsEveryChannel_AllButEmailByDefault()
     {
         var e = NotificationEventCatalog.Get(NotificationEventCatalog.FirstSliceEventKey);
 
         e.Module.Should().Be("work_management");
         e.OrchestratorOwned.Should().BeTrue();
-        e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray);
-        e.DefaultChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray);
+        e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray | NotificationChannels.WebPush);
+        e.DefaultChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray | NotificationChannels.WebPush);
     }
 
     [Theory]
@@ -168,18 +168,19 @@ public class NotificationEventCatalogTests
     public void RequestsAndInvitations_PopUpOnTheTrayByDefault_TheRestDoNot(string key, bool tray)
     {
         NotificationEventCatalog.Get(key).DefaultChannels.HasFlag(NotificationChannels.Tray).Should().Be(tray);
+        NotificationEventCatalog.Get(key).DefaultChannels.HasFlag(NotificationChannels.WebPush).Should().Be(tray);
     }
 
     [Fact]
-    public void ChatMessages_GoToTheTrayOnly_AndExpireSoon()
+    public void ChatMessages_ArePopupsOnly_AndExpireSoon()
     {
         var e = NotificationEventCatalog.Get(NotificationEventCatalog.ConversationMessageReceivedEventKey);
 
-        e.SupportedChannels.Should().Be(NotificationChannels.Tray);
-        e.DefaultChannels.Should().Be(NotificationChannels.Tray);
+        e.SupportedChannels.Should().Be(NotificationChannels.Tray | NotificationChannels.WebPush);
+        e.DefaultChannels.Should().Be(NotificationChannels.Tray | NotificationChannels.WebPush);
         e.OrchestratorOwned.Should().BeTrue();
         e.Hidden.Should().BeFalse();
-        e.TrayLifetime.Should().BeLessThan(TimeSpan.FromHours(1));
+        e.PopupLifetime.Should().BeLessThan(TimeSpan.FromHours(1));
     }
 
     [Fact]
