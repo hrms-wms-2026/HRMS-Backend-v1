@@ -9,7 +9,12 @@ public class FaceVerificationAttemptConfiguration : IEntityTypeConfiguration<Fac
     public void Configure(EntityTypeBuilder<FaceVerificationAttempt> builder)
     {
         builder.ToTable("face_verification_attempts");
-        builder.HasKey(a => a.Id);
+        // Task 40a: clustered on (tenant_id, created_at, id) instead of the random GUID id, so new attempts append at
+        // the end of the table. The primary key on id stays, nonclustered.
+        builder.HasKey(a => a.Id).IsClustered(false);
+        builder.HasIndex(a => new { a.TenantId, a.CreatedAt, a.Id })
+            .IsClustered()
+            .HasDatabaseName("cx_face_verification_attempts_tenant_created");
 
         builder.Property(a => a.Purpose).HasMaxLength(20).IsRequired();
         builder.Property(a => a.Outcome).HasMaxLength(20).IsRequired();

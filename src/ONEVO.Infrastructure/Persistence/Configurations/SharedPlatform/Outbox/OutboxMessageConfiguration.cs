@@ -10,7 +10,13 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
     {
         builder.ToTable("outbox_messages");
 
-        builder.HasKey(m => m.Id);
+        // Task 40a: clustered on (tenant_id, created_at, id) instead of the random GUID id, so new messages append at
+        // the end of each tenant's range. tenant_id is null for platform messages; a nonunique clustered index allows
+        // that. The primary key on id stays, nonclustered.
+        builder.HasKey(m => m.Id).IsClustered(false);
+        builder.HasIndex(m => new { m.TenantId, m.CreatedAt, m.Id })
+            .IsClustered()
+            .HasDatabaseName("cx_outbox_messages_tenant_created");
 
         builder.Property(m => m.Type).HasMaxLength(150).IsRequired();
         builder.Property(m => m.EncryptedPayload).IsRequired();

@@ -43,11 +43,9 @@ public class PositionConfiguration : IEntityTypeConfiguration<DomainPosition>
             .OnDelete(DeleteBehavior.Restrict);
 
         // Indexes
-        builder.HasIndex(p => p.TenantId).HasDatabaseName("ix_positions_tenant_id");
         builder.HasIndex(p => p.LegalEntityId).HasDatabaseName("ix_positions_legal_entity_id");
         builder.HasIndex(p => p.DepartmentId).HasDatabaseName("ix_positions_department_id");
         builder.HasIndex(p => p.ReportsToPositionId).HasDatabaseName("ix_positions_reports_to_position_id");
-        builder.HasIndex(p => new { p.TenantId, p.LegalEntityId }).HasDatabaseName("ix_positions_tenant_id_legal_entity_id");
         builder.HasIndex(p => new { p.TenantId, p.LegalEntityId, p.DepartmentId }).HasDatabaseName("ix_positions_tenant_id_legal_entity_id_department_id");
 
         builder.HasIndex(p => new { p.TenantId, p.LegalEntityId, p.Name })
