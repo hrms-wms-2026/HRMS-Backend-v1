@@ -79,7 +79,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                 RecipientUserId = request.RecipientUserId, Channel = channel, TemplateVersionId = version?.Id,
                 RelatedEntityType = request.RelatedEntityType, RelatedEntityId = request.RelatedEntityId,
                 ActionKey = content?.ActionKey ?? NotificationActionKeys.None, CreatedAt = now,
-                ExpiresAt = channel == NotificationChannels.Tray ? now.Add(TrayExpiry) : null
+                ExpiresAt = channel == NotificationChannels.Tray ? now.Add(definition.TrayLifetime ?? TrayExpiry) : null
             };
 
             if (content is null)

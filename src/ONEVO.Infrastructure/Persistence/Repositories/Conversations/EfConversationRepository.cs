@@ -457,6 +457,13 @@ public class EfConversationRepository : IConversationRepository
                 .ToListAsync(ct))
             .ToHashSet();
 
+    public async Task<IReadOnlySet<Guid>> ListMutedEmployeeIdsAsync(Guid tenantId, Guid conversationId, CancellationToken ct = default)
+        => (await _db.ConversationMutes.AsNoTracking()
+                .Where(m => m.TenantId == tenantId && m.ConversationId == conversationId)
+                .Select(m => m.EmployeeId)
+                .ToListAsync(ct))
+            .ToHashSet();
+
     public async Task SetMutedAsync(Guid tenantId, Guid employeeId, Guid conversationId, bool muted, CancellationToken ct = default)
     {
         if (!muted)

@@ -41,6 +41,8 @@ public static class OutboxMessageTypes
     public const string LeaveRequestRejected = "leave_request_rejected";
     public const string LeaveRequestCancelled = "leave_request_cancelled";
     public const string WorkNotification = "work_notification";
+    /// <summary>Alert the other people in a chat about a new message (ConversationMessageNotificationOutboxHandler).</summary>
+    public const string ConversationMessageNotification = "conversation_message_notification";
     /// <summary>One channel delivery reserved by INotificationOrchestrator (NotificationDeliveryOutboxHandler).</summary>
     public const string NotificationDelivery = "notification_delivery";
     /// <summary>Wake one user's tray after a tray delivery commits (NotificationTrayPushOutboxHandler).</summary>

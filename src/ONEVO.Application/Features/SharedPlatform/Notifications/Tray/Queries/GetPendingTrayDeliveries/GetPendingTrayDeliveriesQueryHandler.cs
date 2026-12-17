@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
+using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
 namespace ONEVO.Application.Features.SharedPlatform.Notifications.Tray.Queries.GetPendingTrayDeliveries;
 
@@ -17,16 +18,19 @@ public sealed class GetPendingTrayDeliveriesQueryHandler
     private readonly ITenantRepository _tenants;
     private readonly ITenantContextSwitcher _switcher;
     private readonly IDateTimeProvider _clock;
+    private readonly IUserNotificationPreferenceRepository _preferences;
 
     public GetPendingTrayDeliveriesQueryHandler(
         INotificationDeliveryRepository deliveries, ITrayCurrentDevice device,
-        ITenantRepository tenants, ITenantContextSwitcher switcher, IDateTimeProvider clock)
+        ITenantRepository tenants, ITenantContextSwitcher switcher, IDateTimeProvider clock,
+        IUserNotificationPreferenceRepository preferences)
     {
         _deliveries = deliveries;
         _device = device;
         _tenants = tenants;
         _switcher = switcher;
         _clock = clock;
+        _preferences = preferences;
     }
 
     public async Task<Result<IReadOnlyList<TrayDeliveryDto>>> Handle(GetPendingTrayDeliveriesQuery request, CancellationToken ct)
@@ -36,8 +40,13 @@ public sealed class GetPendingTrayDeliveriesQueryHandler
 
         // Recipients are users, and the device token is bound to one user in one tenant - no client-supplied ids.
         var pending = await _deliveries.ListPendingTrayAsync(_device.TenantId, _device.UserId, _clock.UtcNow, MaxPerPoll, ct);
+        if (pending.Count == 0)
+            return Result<IReadOnlyList<TrayDeliveryDto>>.Success([]);
+
+        var sound = await _preferences.GetAsync(_device.TenantId, _device.UserId, ct) ?? new UserNotificationPreference();
         IReadOnlyList<TrayDeliveryDto> items = pending
-            .Select(d => new TrayDeliveryDto(d.Id, d.EventKey, d.Title, d.Body, d.ActionKey, d.RelatedEntityType, d.RelatedEntityId, d.ExpiresAt))
+            .Select(d => new TrayDeliveryDto(d.Id, d.EventKey, d.Title, d.Body, d.ActionKey, d.RelatedEntityType, d.RelatedEntityId, d.ExpiresAt,
+                sound.SoundKey, sound.SoundEnabled))
             .ToList();
         return Result<IReadOnlyList<TrayDeliveryDto>>.Success(items);
     }

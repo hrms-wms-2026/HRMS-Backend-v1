@@ -88,8 +88,8 @@ public class NotificationOrchestratorTests
         row.RelatedEntityType.Should().Be(request.RelatedEntityType);
         row.RelatedEntityId.Should().Be(request.RelatedEntityId);
         row.Body.Should().Be("Bala asked about \"Q4 plan\"");
-        var delivery = _deliveries.Deliveries.Should().ContainSingle().Subject;
-        delivery.Channel.Should().Be(NotificationChannels.InApp);
+        _deliveries.Deliveries.Select(d => d.Channel).Should().BeEquivalentTo([NotificationChannels.InApp, NotificationChannels.Tray]);
+        var delivery = _deliveries.Deliveries.Single(d => d.Channel == NotificationChannels.InApp);
         delivery.Status.Should().Be(NotificationDeliveryStatus.AvailableInInbox);
         delivery.NotificationId.Should().Be(row.Id);
         _enqueued.Should().BeEmpty();
@@ -174,10 +174,12 @@ public class NotificationOrchestratorTests
 
         Publish(_template, "Changed wording", "Totally different");
 
-        var delivery = _deliveries.Deliveries.Single();
-        delivery.Title.Should().Be("Approval needed");
-        delivery.Body.Should().Be("Bala asked about \"Q4 plan\"");
-        delivery.TemplateVersionId.Should().Be(versionAtEnqueue);
+        _deliveries.Deliveries.Should().NotBeEmpty().And.AllSatisfy(delivery =>
+        {
+            delivery.Title.Should().Be("Approval needed");
+            delivery.Body.Should().Be("Bala asked about \"Q4 plan\"");
+            delivery.TemplateVersionId.Should().Be(versionAtEnqueue);
+        });
     }
 
     [Fact]
