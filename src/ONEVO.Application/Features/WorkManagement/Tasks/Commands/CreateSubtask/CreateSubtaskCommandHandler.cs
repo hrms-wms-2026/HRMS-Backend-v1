@@ -108,7 +108,7 @@ public sealed class CreateSubtaskCommandHandler : IRequestHandler<CreateSubtaskC
             {
                 await _assignments.AddAsync(new TaskAssignment
                 {
-                    Id = Guid.NewGuid(), TaskId = subtask.Id, UserId = assignee.UserId, EmployeeId = assignee.Id,
+                    Id = Guid.NewGuid(), TenantId = subtask.TenantId, TaskId = subtask.Id, UserId = assignee.UserId, EmployeeId = assignee.Id,
                     AssignedById = callerEmployeeId.Value, AssignedAt = now
                 }, innerCt);
                 await _unitOfWork.SaveChangesAsync(innerCt);

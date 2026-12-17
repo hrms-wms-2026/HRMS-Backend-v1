@@ -173,7 +173,7 @@ public class DuplicateTaskCommandHandler : IRequestHandler<DuplicateTaskCommand,
 
                     await _assignments.AddAsync(new TaskAssignment
                     {
-                        Id = Guid.NewGuid(), TaskId = copy.Id, UserId = assignee.UserId,
+                        Id = Guid.NewGuid(), TenantId = copy.TenantId, TaskId = copy.Id, UserId = assignee.UserId,
                         EmployeeId = assignee.Id, AssignedById = callerEmployeeId.Value, AssignedAt = now
                     }, innerCt);
                 }

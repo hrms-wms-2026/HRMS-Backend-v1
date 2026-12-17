@@ -15627,11 +15627,18 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("objective_id");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_calendar_event_objectives");
 
                     b.HasIndex("ObjectiveId")
                         .HasDatabaseName("ix_calendar_event_objectives_objective_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_calendar_event_objectives_tenant_id");
 
                     b.HasIndex("CalendarEventId", "ObjectiveId")
                         .HasDatabaseName("ix_calendar_event_objectives_event_objective");
@@ -15658,11 +15665,18 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("task_id");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_calendar_event_tasks");
 
                     b.HasIndex("TaskId")
                         .HasDatabaseName("ix_calendar_event_tasks_task_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_calendar_event_tasks_tenant_id");
 
                     b.HasIndex("CalendarEventId", "TaskId")
                         .IsUnique()
@@ -17542,6 +17556,10 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("task_id");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("user_id");
@@ -17558,6 +17576,9 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("TaskId")
                         .IsUnique()
                         .HasDatabaseName("ix_task_assignments_one_per_task");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_task_assignments_tenant_id");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_task_assignments_user_id");
@@ -23076,6 +23097,13 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_calendar_event_objectives_objectives_objective_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_calendar_event_objectives_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.WorkManagement.CalendarEvents.Entities.CalendarEventTask", b =>
@@ -23093,6 +23121,13 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_calendar_event_tasks_work_tasks_task_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_calendar_event_tasks_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.WorkManagement.Labels.Entities.Label", b =>
@@ -23776,6 +23811,13 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_task_assignments_work_tasks_task_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_assignments_tenants_tenant_id");
 
                     b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
                         .WithMany()

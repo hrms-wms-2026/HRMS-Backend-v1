@@ -11,6 +11,8 @@ public sealed class CalendarEventTaskConfiguration : IEntityTypeConfiguration<Ca
     {
         builder.ToTable("calendar_event_tasks");
         builder.HasKey(e => e.Id);
+        // SEC-00 finding 2: tenant_id copied from the parent row, under RLS like every tenant table.
+        builder.HasIndex(e => e.TenantId).HasDatabaseName("ix_calendar_event_tasks_tenant_id");
 
         builder.HasIndex(e => new { e.CalendarEventId, e.TaskId })
             .IsUnique()

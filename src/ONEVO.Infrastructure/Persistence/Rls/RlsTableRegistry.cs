@@ -30,7 +30,33 @@ public static class RlsTableRegistry
             ["leave_blackout_periods"] = RlsPredicate.Tenant,
             // 20261209074241_AddEmployeeWorkSchedules
             ["employee_work_schedules"] = RlsPredicate.Tenant,
+            // AddTenantIdToTaskAndEventLinks (SEC-00 finding 2): link tables that had no tenant_id
+            ["task_assignments"] = RlsPredicate.Tenant,
+            ["calendar_event_tasks"] = RlsPredicate.Tenant,
+            ["calendar_event_objectives"] = RlsPredicate.Tenant,
         };
+
+    /// <summary>
+    /// SEC-00 finding 3 (DEC-269): platform tables with no tenant_id, readable and writable in admin and system mode
+    /// only (RlsSql.CreatePlatformPolicy, migration AddPlatformTablePolicies). Not listed: tables a tenant request
+    /// reads on purpose (platform_oauth_apps and their credentials, platform_service_keys, platform_announcements).
+    /// </summary>
+    public static IReadOnlyList<string> PlatformTables { get; } =
+    [
+        "platform_users",
+        "platform_user_credentials",
+        "platform_user_sessions",
+        "platform_user_invites",
+        "platform_user_roles",
+        "platform_roles",
+        "platform_role_permissions",
+        "platform_permissions",
+        "platform_auth_events",
+        "platform_audit_logs",
+        "payment_gateway_configs",
+        "payment_gateway_country_routes",
+        "payment_gateway_credentials",
+    ];
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>
     public static IReadOnlyDictionary<string, RlsPredicate> Tables => AllTables;

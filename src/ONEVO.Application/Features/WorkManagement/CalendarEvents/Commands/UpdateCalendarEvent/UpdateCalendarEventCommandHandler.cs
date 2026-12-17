@@ -122,6 +122,7 @@ public sealed class UpdateCalendarEventCommandHandler : IRequestHandler<UpdateCa
             .Select(id => new CalendarEventObjective
             {
                 Id = Guid.NewGuid(),
+                TenantId = calendarEvent.TenantId,
                 CalendarEventId = calendarEvent.Id,
                 ObjectiveId = id,
                 AddedAt = now
@@ -136,6 +137,7 @@ public sealed class UpdateCalendarEventCommandHandler : IRequestHandler<UpdateCa
             .Select(id => new CalendarEventTask
             {
                 Id = Guid.NewGuid(),
+                TenantId = calendarEvent.TenantId,
                 CalendarEventId = calendarEvent.Id,
                 TaskId = id,
                 AddedAt = now
