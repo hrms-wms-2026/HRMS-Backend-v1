@@ -2,8 +2,10 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Features.WorkManagement.Monitoring.Commands.RefreshProjectMonitor;
 using ONEVO.Application.Features.WorkManagement.Monitoring.Queries.CheckModuleCapacity;
+using ONEVO.Application.Features.WorkManagement.Monitoring.Queries.CheckProjectCapacity;
 using ONEVO.Application.Features.WorkManagement.Monitoring.Queries.CheckTaskLoad;
 using ONEVO.Application.Features.WorkManagement.Monitoring.Queries.ListProjectMonitorAlerts;
 
@@ -11,6 +13,8 @@ namespace ONEVO.Api.Controllers.Tenant.WorkManagement;
 
 public sealed record ModuleCapacityCheckRequest(
     Guid? ModuleId, DateOnly StartDate, DateOnly EndDate, decimal AllocatedHours, List<Guid>? MemberEmployeeIds);
+
+public sealed record ProjectCapacityCheckRequest(DateOnly StartDate, DateOnly EndDate, List<Guid>? MemberEmployeeIds);
 
 public sealed record TaskLoadCheckRequest(
     Guid? TaskId, List<Guid>? AssigneeEmployeeIds, DateOnly? DueDate, decimal? EstimatedHours);
@@ -26,6 +30,12 @@ public class ProjectMonitorController : ControllerBase
     private readonly IMediator _mediator;
 
     public ProjectMonitorController(IMediator mediator) => _mediator = mediator;
+
+    /// <summary>The Create Project form's max allocated hours for the picked members and dates (no project yet).</summary>
+    [HttpPost("projects/capacity-check")]
+    [RequirePermission(PermissionCatalog.Projects.Create)]
+    public async Task<IActionResult> CheckProjectCapacity([FromBody] ProjectCapacityCheckRequest body, CancellationToken ct)
+        => ToResult(await _mediator.Send(new CheckProjectCapacityQuery(body.StartDate, body.EndDate, body.MemberEmployeeIds), ct));
 
     [HttpPost("projects/{projectId:guid}/monitor/module-check")]
     public async Task<IActionResult> CheckModule(Guid projectId, [FromBody] ModuleCapacityCheckRequest body, CancellationToken ct)
