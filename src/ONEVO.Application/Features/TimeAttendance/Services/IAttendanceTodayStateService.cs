@@ -3,6 +3,7 @@ using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
 
@@ -36,7 +37,10 @@ public sealed record AttendanceTodayContext(
     ClockInPolicy? EffectivePolicy,
     string PolicyStatus,
     AllowedClockInMethods AllowedClockInMethods,
-    AttendanceLocalDayWindow LocalDayWindow);
+    AttendanceLocalDayWindow LocalDayWindow,
+    // The employee's effective schedule for WorkDate (their own version, or the legal entity's hours).
+    // Break allowance and working days come from here, never from LegalEntity directly.
+    EffectiveWorkSchedule WorkSchedule);
 
 public sealed record AttendanceSchedule(
     string Status,

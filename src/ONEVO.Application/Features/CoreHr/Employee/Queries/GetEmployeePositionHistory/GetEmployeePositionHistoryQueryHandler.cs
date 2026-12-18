@@ -1,4 +1,5 @@
 using MediatR;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
@@ -50,7 +51,7 @@ public class GetEmployeePositionHistoryQueryHandler
         if (existing is null)
             return Result<IReadOnlyList<PositionHistoryEntryResponse>>.NotFound("The employee or selected organization record could not be found.");
 
-        var scope = _currentUser.HasPermission("org:manage")
+        var scope = _currentUser.HasPermission(PermissionCatalog.Org.Manage)
             ? EmployeeVisibilityScope.Unrestricted()
             : await _visibilityScopeResolver.ResolveAsync(tenantId, _currentUser.UserId, ct);
 
@@ -63,7 +64,7 @@ public class GetEmployeePositionHistoryQueryHandler
         var positions = await _positionRepository.GetByIdsAsync(tenantId, positionIds, ct);
         var positionsById = positions.ToDictionary(p => p.Id);
 
-        var userIds = history.Select(h => h.CreatedById).Distinct().ToList();
+        var userIds = history.Where(h => h.CreatedById.HasValue).Select(h => h.CreatedById!.Value).Distinct().ToList();
         var approvedByUserIds = await _accessGrantRequestRepository.GetApprovedByUserIdsForAssignmentsAsync(
             tenantId, history.Select(h => h.Id).ToList(), ct);
         userIds.AddRange(approvedByUserIds.Values);
@@ -78,7 +79,7 @@ public class GetEmployeePositionHistoryQueryHandler
                 position?.Name ?? "Unknown position",
                 null,
                 h.EffectiveFrom, h.EffectiveTo, h.ChangeReason,
-                FormatUserName(usersById.GetValueOrDefault(h.CreatedById)),
+                FormatUserName(h.CreatedById is { } createdBy ? usersById.GetValueOrDefault(createdBy) : null),
                 approvedByUserId != Guid.Empty ? FormatApprovedByName(usersById.GetValueOrDefault(approvedByUserId)) : null);
         }).ToList();
 

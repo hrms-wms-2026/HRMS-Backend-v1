@@ -99,6 +99,86 @@ public sealed class EmployeeAuthorityResolverTests
         Assert.Contains(engineer.Id, scope.EmployeeIds);
     }
 
+    // The Unicom shape: Project coordinator covers Team lead; Team lead has two holders and
+    // covers Developer; developers name no manager, so the employee closure cannot tell which
+    // lead they belong to. Visibility must still follow the position tree down to them.
+    private static (EmployeeAuthorityTestGraph Graph, Guid LegalEntityId, Guid ActorUserId,
+        Guid[] Leads, Guid[] Developers, Guid Peer, Guid CoordinatorPositionId, Guid LeadPositionId)
+        SeedMultiHolderTree()
+    {
+        var graph = new EmployeeAuthorityTestGraph();
+        var legalEntityId = Guid.NewGuid();
+
+        var gmPosition = graph.AddPosition(legalEntityId);
+        var coordinatorPosition = graph.AddPosition(legalEntityId, gmPosition.Id);
+        var peerPosition = graph.AddPosition(legalEntityId, gmPosition.Id);
+        var leadPosition = graph.AddPosition(legalEntityId, coordinatorPosition.Id);
+        var developerPosition = graph.AddPosition(legalEntityId, leadPosition.Id);
+
+        var actor = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(actor.Id, coordinatorPosition.Id);
+
+        var leads = new[] { graph.AddEmployee(legalEntityId).Id, graph.AddEmployee(legalEntityId).Id };
+        foreach (var lead in leads)
+            graph.AddPrimaryAssignment(lead, leadPosition.Id);
+
+        var developers = new[] { graph.AddEmployee(legalEntityId).Id, graph.AddEmployee(legalEntityId).Id };
+        foreach (var developer in developers)
+            graph.AddPrimaryAssignment(developer, developerPosition.Id);
+
+        var peer = graph.AddEmployee(legalEntityId).Id;
+        graph.AddPrimaryAssignment(peer, peerPosition.Id);
+
+        graph.AddCoverage(legalEntityId, gmPosition.Id, "Position", coordinatorPosition.Id, null, ownerOrder: 1);
+        graph.AddCoverage(legalEntityId, gmPosition.Id, "Position", peerPosition.Id, null, ownerOrder: 1);
+        graph.AddCoverage(legalEntityId, coordinatorPosition.Id, "Position", leadPosition.Id, null, ownerOrder: 1);
+        graph.AddCoverage(legalEntityId, leadPosition.Id, "Position", developerPosition.Id, null, ownerOrder: 1);
+        graph.GrantPermission(actor.UserId, EmployeesRead);
+
+        return (graph, legalEntityId, actor.UserId, leads, developers, peer, coordinatorPosition.Id, leadPosition.Id);
+    }
+
+    [Fact]
+    public async Task Visibility_FollowsReportingStructureCoverage_PastAMultiHolderPosition()
+    {
+        var (graph, legalEntityId, actorUserId, leads, developers, peer, _, _) = SeedMultiHolderTree();
+
+        var scope = await graph.BuildResolver().ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            actorUserId, legalEntityId, EmployeesRead, IncludeSelf: false, EmployeeAuthorityPurpose.EmployeeListRead));
+
+        Assert.Equal(leads.Concat(developers).OrderBy(x => x), scope.EmployeeIds.OrderBy(x => x));
+        Assert.DoesNotContain(peer, scope.EmployeeIds);
+    }
+
+    [Fact]
+    public async Task Visibility_DoesNotInheritASubordinatePositionsManualCoverage()
+    {
+        var (graph, legalEntityId, actorUserId, _, _, _, _, leadPositionId) = SeedMultiHolderTree();
+        var elsewherePosition = graph.AddPosition(legalEntityId);
+        var elsewhere = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(elsewhere.Id, elsewherePosition.Id);
+        graph.AddCoverage(legalEntityId, leadPositionId, "Position", elsewherePosition.Id, null, ownerOrder: 2,
+            source: ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual);
+
+        var scope = await graph.BuildResolver().ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            actorUserId, legalEntityId, EmployeesRead, IncludeSelf: false, EmployeeAuthorityPurpose.EmployeeListRead));
+
+        Assert.DoesNotContain(elsewhere.Id, scope.EmployeeIds);
+    }
+
+    [Fact]
+    public async Task Visibility_PositionTreeWalk_StopsOnACoverageCycle()
+    {
+        var (graph, legalEntityId, actorUserId, leads, developers, _, coordinatorPositionId, leadPositionId) = SeedMultiHolderTree();
+        // Lead covers Coordinator back: the walk must terminate and never add the actor.
+        graph.AddCoverage(legalEntityId, leadPositionId, "Position", coordinatorPositionId, null, ownerOrder: 3);
+
+        var scope = await graph.BuildResolver().ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            actorUserId, legalEntityId, EmployeesRead, IncludeSelf: false, EmployeeAuthorityPurpose.EmployeeListRead));
+
+        Assert.Equal(leads.Concat(developers).OrderBy(x => x), scope.EmployeeIds.OrderBy(x => x));
+    }
+
     [Fact] // 5. Actor without required permission does not see covered employees.
     public async Task Visibility_DoesNotSeeCoveredEmployees_WithoutPermission()
     {
@@ -447,6 +527,98 @@ public sealed class EmployeeAuthorityResolverTests
         Assert.True(result.IsSuccess);
         Assert.Equal(positionOwner.Id, result.Value!.ApproverEmployeeId);
         Assert.Equal(EmployeeApprovalRouteSource.PositionCoverage, result.Value.Source);
+    }
+
+    // A subject whose position is covered by its reporting-structure parent (automatic row) and
+    // whose department is covered by hand by another position. Returns the two owners.
+    private static (EmployeeAuthorityTestGraph Graph, Guid LegalEntityId, ONEVO.Domain.Features.CoreHr.Entities.Employee Subject,
+        ONEVO.Domain.Features.CoreHr.Entities.Employee StructureOwner, ONEVO.Domain.Features.CoreHr.Entities.Employee ManualOwner)
+        BuildManualDepartmentVsStructurePosition(string manualDepartmentSource, bool manualOwnerCanApprove = true)
+    {
+        var graph = new EmployeeAuthorityTestGraph();
+        var legalEntityId = Guid.NewGuid();
+        var department = graph.AddDepartment();
+
+        var subject = graph.AddEmployee(legalEntityId, departmentId: department);
+        var subjectPosition = graph.AddPosition(legalEntityId);
+        graph.AddPrimaryAssignment(subject.Id, subjectPosition.Id);
+
+        var structureOwnerPosition = graph.AddPosition(legalEntityId);
+        var structureOwner = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(structureOwner.Id, structureOwnerPosition.Id);
+        graph.SetManager(subject.Id, structureOwner.Id);
+
+        var manualOwnerPosition = graph.AddPosition(legalEntityId);
+        var manualOwner = graph.AddEmployee(legalEntityId);
+        graph.AddPrimaryAssignment(manualOwner.Id, manualOwnerPosition.Id);
+
+        graph.AddCoverage(legalEntityId, structureOwnerPosition.Id, "Position", subjectPosition.Id, null, ownerOrder: 1,
+            source: ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceReportingStructure);
+        graph.AddCoverage(legalEntityId, manualOwnerPosition.Id, "Department", null, department, ownerOrder: 1,
+            source: manualDepartmentSource);
+        graph.GrantPermission(structureOwner.UserId, AttendanceApprove);
+        if (manualOwnerCanApprove)
+            graph.GrantPermission(manualOwner.UserId, AttendanceApprove);
+
+        return (graph, legalEntityId, subject, structureOwner, manualOwner);
+    }
+
+    [Fact] // Manual department coverage outranks the automatic reporting-structure position row.
+    public async Task Approval_ManualDepartmentCoverage_TakesPriorityOverReportingStructurePositionCoverage()
+    {
+        var (graph, legalEntityId, subject, _, manualOwner) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual);
+
+        var result = await graph.BuildResolver().ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+            subject.Id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(manualOwner.Id, result.Value!.ApproverEmployeeId);
+        Assert.Equal(EmployeeApprovalRouteSource.DepartmentCoverage, result.Value.Source);
+    }
+
+    [Fact] // With no manual rows, the reporting-structure position row still wins over department rows.
+    public async Task Approval_ReportingStructurePositionCoverage_StillBeatsReportingStructureDepartmentCoverage()
+    {
+        var (graph, legalEntityId, subject, structureOwner, _) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceReportingStructure);
+
+        var result = await graph.BuildResolver().ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+            subject.Id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(structureOwner.Id, result.Value!.ApproverEmployeeId);
+        Assert.Equal(EmployeeApprovalRouteSource.PositionCoverage, result.Value.Source);
+    }
+
+    [Fact] // Manual department owner falls through to the structure owner when they cannot approve.
+    public async Task Approval_FallsBackToReportingStructureCoverage_WhenManualOwnerLacksPermission()
+    {
+        var (graph, legalEntityId, subject, structureOwner, _) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual, manualOwnerCanApprove: false);
+
+        var result = await graph.BuildResolver().ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+            subject.Id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(structureOwner.Id, result.Value!.ApproverEmployeeId);
+    }
+
+    [Fact] // Inbox scope walks the same order: the manual owner sees the request, the structure owner does not.
+    public async Task InboxScope_ManualDepartmentCoverage_TakesPriorityOverReportingStructurePositionCoverage()
+    {
+        var (graph, legalEntityId, subject, structureOwner, manualOwner) = BuildManualDepartmentVsStructurePosition(
+            ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord.SourceManual);
+        var request = new EmployeeApprovalInboxScopeRequest(legalEntityId, AttendanceApprove,
+            EmployeeAuthorityPurpose.TimeOffApproval, new[] { subject.Id });
+
+        var manualScope = await graph.BuildResolver(currentUserId: manualOwner.UserId)
+            .ResolveApprovalInboxScopeAsync(request, CancellationToken.None);
+        var structureScope = await graph.BuildResolver(currentUserId: structureOwner.UserId)
+            .ResolveApprovalInboxScopeAsync(request, CancellationToken.None);
+
+        Assert.Equal(new[] { subject.Id }, manualScope);
+        Assert.Empty(structureScope);
     }
 
     [Fact] // 17. Department coverage is checked before reporting-line fallback.

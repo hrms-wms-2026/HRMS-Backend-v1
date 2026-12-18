@@ -15,6 +15,7 @@ using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.Monitoring.CheckIn.Commands;
 
@@ -142,7 +143,8 @@ public class TrayClockOutCommandHandlerTests
         new ClockInPolicy { Id = Guid.NewGuid() },
         "configured",
         new AllowedClockInMethods(false, true, false, false, false, null),
-        new AttendanceLocalDayWindow(UtcNow.AddHours(-8), UtcNow.AddHours(16)));
+        new AttendanceLocalDayWindow(UtcNow.AddHours(-8), UtcNow.AddHours(16)),
+        EffectiveWorkSchedule.FromLegalEntity(null));
 
     private static AttendanceTodayResponse CreateTodayResponse()
         => new(

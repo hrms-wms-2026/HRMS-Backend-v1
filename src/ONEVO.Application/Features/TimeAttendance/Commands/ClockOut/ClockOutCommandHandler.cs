@@ -19,6 +19,10 @@ public sealed class ClockOutCommandHandler(
     ITrayPushNotifier? trayPush = null)
     : IRequestHandler<ClockOutCommand, Result<AttendanceTodayResponse>>
 {
+    /// <summary>Clock Out was asked for while today has no session but an earlier work day's session is
+    /// still open. The client offers the previous-session resolution (a clock-out correction) instead.</summary>
+    public const string PreviousWorkdaySessionOpen = "previous_workday_session_open";
+
     public async Task<Result<AttendanceTodayResponse>> Handle(
         ClockOutCommand _, CancellationToken ct)
     {
@@ -66,7 +70,15 @@ public sealed class ClockOutCommandHandler(
             ct);
 
         if (record is null || record.ActualStart is null)
-            return Result<bool>.Conflict("not_clocked_in");
+        {
+            // A session left open on an earlier work day is never closed here: stamping "now" on it
+            // would count the whole gap as worked time. It is resolved through a clock-out correction.
+            var previousOpen = await attendance.GetOldestOpenRecordBeforeAsync(
+                context.Employee.TenantId, context.Employee.Id, context.WorkDate, ct);
+            return Result<bool>.Conflict(previousOpen is not null
+                ? PreviousWorkdaySessionOpen
+                : "not_clocked_in");
+        }
 
         if (record.ActualEnd is not null)
             return Result<bool>.Conflict("already_clocked_out");
@@ -79,6 +91,15 @@ public sealed class ClockOutCommandHandler(
             ct);
         if (hasOpenBreak)
             return Result<bool>.Conflict("open_break_must_be_ended_before_clock_out");
+
+        // A break left open on an earlier day (app closed mid-break) is not today's break and the
+        // tray does not show it, so close it at that day's end instead of blocking the clock-out.
+        var historicalOpenBreak = await attendance.GetAnyOpenBreakTrackedAsync(
+            context.Employee.TenantId,
+            context.Employee.Id,
+            ct);
+        if (historicalOpenBreak is not null && historicalOpenBreak.BreakStart < context.LocalDayWindow.Start)
+            AttendanceTodayStateService.CloseStaleBreak(historicalOpenBreak, context.TimeZone, context.UtcNow);
 
         var openTaskSessions = await taskSessions.GetOpenSessionsForEmployeeAsync(
             context.Employee.TenantId, context.Employee.Id, ct);

@@ -16,12 +16,14 @@ public static class WeeklyWorkProgressCalculator
     public static WeekProgressDto Compute(WeeklyWorkProgressInput input)
     {
         var weekEnd = input.WeekStart.AddDays(6);
-        var configured = input.WorkStart is { } ws && input.WorkEnd is { } we && ws < we;
-        var requiredMinutes = configured ? (int)(input.WorkEnd!.Value - input.WorkStart!.Value).TotalMinutes : 0;
-        // Passing the week's last day as "today" keeps the whole week (the calendar clips to today otherwise).
+        WeeklyDaySchedule ScheduleOn(DateOnly date) => input.ScheduleFor?.Invoke(date)
+            ?? new WeeklyDaySchedule(input.WorkingWeekdays, input.WorkStart, input.WorkEnd, input.BreakMinutes);
+        int RequiredMinutes(WeeklyDaySchedule s) => DailyMinutes(s.WorkStart, s.WorkEnd, s.BreakMinutes);
+        // A date counts only when its own schedule has a target and lists its weekday. Passing the week's last day as
+        // "today" keeps the whole week (the calendar clips to today otherwise).
         var workdays = ExpectedWorkdayCalendar.Build(
-            configured ? input.WorkingWeekdays : new HashSet<int>(), input.Holidays,
-            input.WeekStart, weekEnd, input.HireDate, input.TerminationDate, weekEnd);
+            d => ScheduleOn(d) is var s && RequiredMinutes(s) > 0 && s.WorkingWeekdays.Contains(ExpectedWorkdayCalendar.IsoWeekday(d)),
+            input.Holidays, input.WeekStart, weekEnd, input.HireDate, input.TerminationDate, weekEnd);
         var localNow = TimeZoneInfo.ConvertTime(input.Now, input.Zone);
         var today = DateOnly.FromDateTime(localNow.DateTime);
 
@@ -31,6 +33,8 @@ public static class WeeklyWorkProgressCalculator
         for (var date = input.WeekStart; date <= weekEnd; date = date.AddDays(1))
         {
             var (start, end) = PlannerActuals.DayBounds(date, input.Zone);
+            var schedule = ScheduleOn(date);
+            var requiredMinutes = RequiredMinutes(schedule);
             var isExpected = workdays.ExpectedDates.Contains(date);
             var leave = isExpected ? LeaveWorkWindow.Minutes(input.LeaveHoursByDate, date, requiredMinutes) : 0;
             var expected = isExpected ? Math.Max(0, requiredMinutes - leave) : 0;
@@ -53,7 +57,7 @@ public static class WeeklyWorkProgressCalculator
             if (date < today)
                 expectedToDate += expected;
             else if (date == today)
-                expectedToDate += (int)Math.Round(expected * ElapsedShareOfWorkWindow(input, localNow));
+                expectedToDate += (int)Math.Round(expected * ElapsedShareOfWorkWindow(schedule, localNow));
 
             if (date <= today && dayScheduled > 0)
             {
@@ -80,6 +84,15 @@ public static class WeeklyWorkProgressCalculator
             Status(expectedTotal, expectedToDate, worked), days);
     }
 
+    /// <summary>A working day's full minutes: the work window less the daily break. 0 = no target (times not set,
+    /// the end not after the start, or a break that fills the whole window).</summary>
+    public static int DailyMinutes(TimeOnly? workStart, TimeOnly? workEnd, int? breakMinutes)
+    {
+        if (workStart is not { } start || workEnd is not { } end || start >= end)
+            return 0;
+        return Math.Max(0, (int)(end - start).TotalMinutes - Math.Max(0, breakMinutes ?? 0));
+    }
+
     private static int OverlapMinutes(DateTimeOffset from, DateTimeOffset to, DateTimeOffset dayStart, DateTimeOffset dayEnd)
     {
         var a = from > dayStart ? from : dayStart;
@@ -88,9 +101,9 @@ public static class WeeklyWorkProgressCalculator
     }
 
     /// <summary>0 before the work window starts, 1 after it ends, linear in between.</summary>
-    private static double ElapsedShareOfWorkWindow(WeeklyWorkProgressInput input, DateTimeOffset localNow)
+    private static double ElapsedShareOfWorkWindow(WeeklyDaySchedule schedule, DateTimeOffset localNow)
     {
-        if (input.WorkStart is not { } start || input.WorkEnd is not { } end || start >= end)
+        if (schedule.WorkStart is not { } start || schedule.WorkEnd is not { } end || start >= end)
             return 0;
         var nowTime = TimeOnly.FromDateTime(localNow.DateTime);
         if (nowTime <= start) return 0;

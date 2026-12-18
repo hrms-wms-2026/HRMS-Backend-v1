@@ -106,7 +106,7 @@ public class LeaveApprovalQueryHandlerTests
         repo.Setup(x => x.GetStateAsync(tenantId, request.Id, It.IsAny<CancellationToken>())).ReturnsAsync(state);
         var conflicts = new Mock<ILeaveRequestConflictProvider>();
 
-        var handler = new GetLeaveApprovalDetailQueryHandler(currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock());
+        var handler = new GetLeaveApprovalDetailQueryHandler(currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(), NoBlackouts());
         var result = await handler.Handle(new GetLeaveApprovalDetailQuery(request.Id), CancellationToken.None);
 
         result.StatusCode.Should().Be(403);
@@ -145,12 +145,52 @@ public class LeaveApprovalQueryHandlerTests
         conflicts.Setup(x => x.ListConflictsAsync(tenantId, request.EmployeeId, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
-        var handler = new GetLeaveApprovalDetailQueryHandler(currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock());
+        var handler = new GetLeaveApprovalDetailQueryHandler(currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(), NoBlackouts());
         var result = await handler.Handle(new GetLeaveApprovalDetailQuery(request.Id, OrgWideRead: true), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         result.Value!.CanDecide.Should().BeFalse();
         result.Value.Approvers.Should().ContainSingle(a => a.ApproverEmployeeId == approverId);
+    }
+
+    [Fact]
+    public async Task GetDetail_ShowsCompanyBlackoutWarning_ForABlackoutCreatedAfterSubmit()
+    {
+        var tenantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var current = Employee(tenantId, userId, "Hr");
+        var request = Request(tenantId, LeaveRequestStatuses.Pending);
+        var requester = Employee(tenantId, Guid.NewGuid(), "Priya");
+        requester.LegalEntityId = Guid.NewGuid();
+        requester.DepartmentId = Guid.NewGuid();
+        var state = new LeaveApprovalState(request, null, requester, "Annual Leave", "AL", LeaveApprovalModes.AnyOne, []);
+
+        var (currentUser, employees, repo) = Mocks(tenantId, userId, current);
+        currentUser.Setup(x => x.HasPermission(It.IsAny<string>())).Returns(true);
+        employees.Setup(x => x.ListByIdsAsync(tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Employee>());
+        repo.Setup(x => x.GetStateAsync(tenantId, request.Id, It.IsAny<CancellationToken>())).ReturnsAsync(state);
+        var conflicts = new Mock<ILeaveRequestConflictProvider>();
+        conflicts.Setup(x => x.ListConflictsAsync(tenantId, request.EmployeeId, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        // The request carries no blackout in its snapshot; the blackout exists now, so it is found on open.
+        var blackouts = new Mock<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService>();
+        blackouts.Setup(x => x.FindMatchingAsync(
+                tenantId, requester.LegalEntityId, requester.DepartmentId, request.LeaveTypeId,
+                DateOnly.FromDateTime(request.StartAt.UtcDateTime), DateOnly.FromDateTime(request.EndAt.UtcDateTime),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ONEVO.Domain.Features.Leave.Blackout.Entities.LeaveBlackoutPeriod
+            {
+                Id = Guid.NewGuid(), TenantId = tenantId, Name = "Year-end closing", IsActive = true,
+                StartDate = DateOnly.FromDateTime(request.StartAt.UtcDateTime), EndDate = DateOnly.FromDateTime(request.EndAt.UtcDateTime)
+            }]);
+
+        var handler = new GetLeaveApprovalDetailQueryHandler(currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(), blackouts.Object);
+        var result = await handler.Handle(new GetLeaveApprovalDetailQuery(request.Id, OrgWideRead: true), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.CurrentWarnings.Should().ContainSingle(w => w.Code == "company_blackout")
+            .Which.Message.Should().Contain("Year-end closing");
     }
 
     [Fact]
@@ -175,12 +215,20 @@ public class LeaveApprovalQueryHandlerTests
             .ReturnsAsync([]);
 
         var before = new GetLeaveApprovalDetailQueryHandler(
-            currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(request.StartAt.AddDays(-1)));
+            currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(request.StartAt.AddDays(-1)), NoBlackouts());
         (await before.Handle(new GetLeaveApprovalDetailQuery(request.Id), CancellationToken.None)).Value!.CanChangeDecision.Should().BeTrue();
 
         var after = new GetLeaveApprovalDetailQueryHandler(
-            currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(request.StartAt.AddHours(1)));
+            currentUser.Object, employees.Object, repo.Object, conflicts.Object, Clock(request.StartAt.AddHours(1)), NoBlackouts());
         (await after.Handle(new GetLeaveApprovalDetailQuery(request.Id), CancellationToken.None)).Value!.CanChangeDecision.Should().BeFalse();
+    }
+
+    private static ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService NoBlackouts()
+    {
+        var blackouts = new Mock<ONEVO.Application.Features.Leave.Blackout.Services.ILeaveBlackoutWarningService>();
+        blackouts.Setup(x => x.FindMatchingAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        return blackouts.Object;
     }
 
     private static IDateTimeProvider Clock(DateTimeOffset? now = null)

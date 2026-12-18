@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
@@ -17,6 +18,7 @@ using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.AttendanceCorrections;
 
@@ -32,11 +34,12 @@ public sealed class AttendanceCorrectionWorkflow(
     IPositionRepository positions,
     INotificationDispatcher notifications,
     IUnitOfWork unitOfWork,
+    IEmployeeWorkScheduleProvider workSchedules,
     ILeaveRequestReadRepository? leaveRequests = null,
     IInboxChangeNotifier? inbox = null,
     IAttendanceAlertRepository? alerts = null)
 {
-    private const string ApprovalPermission = "attendance:approve";
+    private const string ApprovalPermission = PermissionCatalog.Attendance.Approve;
     // The bell opens the Inbox item (inbox plan S4.2).
     private static readonly string RelatedType = ONEVO.Application.Features.Inbox.Contracts.InboxNotificationNavigation.RelatedEntityType("attendance", "correction");
     private const string CreatedTemplate = "attendance_correction_request_created";
@@ -81,7 +84,7 @@ public sealed class AttendanceCorrectionWorkflow(
                 {
                     await notifications.SendTemplatedAsync(
                         currentUser.TenantId,
-                        value.Approver!.UserId,
+                        value.Route!.ApproverUserId,
                         CreatedTemplate,
                         new Dictionary<string, string>
                         {
@@ -92,13 +95,13 @@ public sealed class AttendanceCorrectionWorkflow(
                         transactionCt);
                     // Approver and requester inboxes refresh after commit (outbox row in this transaction).
                     if (inbox is not null)
-                        await inbox.EnqueueAsync(currentUser.TenantId, [value.Approver.EmployeeId, value.Employee.Id],
+                        await inbox.EnqueueAsync(currentUser.TenantId, [value.Route.ApproverEmployeeId, value.Employee.Id],
                             InboxRefs.AttendanceCorrection(correction.Id), transactionCt);
                 }
                 else
                 {
                     await ApplyCorrectionAsync(correction, value.Record!, value.Schedule, value.TimeZone,
-                        value.LegalEntity.BreakDurationMinutes, value.PolicyStatus, transactionCt);
+                        value.BreakAllowanceMinutes, value.PolicyStatus, transactionCt);
                     await ResolveMissingClockOutAlertAsync(correction, null, transactionCt);
                     correction.Status = AttendanceCorrection.StatusApproved;
                     correction.ReviewedById = currentUser.UserId;
@@ -177,7 +180,7 @@ public sealed class AttendanceCorrectionWorkflow(
                 var legalEntity = await legalEntities.GetByIdForTenantAsync(
                     currentUser.TenantId, correction.LegalEntityId, transactionCt);
                 return Result<AttendanceCorrectionResponse>.Success(
-                    ToResponse(correction, employee, ResolveTimezone(legalEntity, correction.WorkDate)));
+                    ToResponse(correction, employee, ResolveTimezone(legalEntity)));
             }, ct);
         }
         catch (ConcurrencyConflictException)
@@ -200,7 +203,7 @@ public sealed class AttendanceCorrectionWorkflow(
         var (rows, totalCount) = await corrections.ListMyAsync(currentUser.TenantId, value.Employee.Id,
             request.From, request.To, request.Status, skip, request.Paging.PageSize, ct);
         var items = rows.Select(row => ToResponse(row, value.Employee,
-            ResolveTimezone(value.LegalEntity, row.WorkDate))).ToArray();
+            ResolveTimezone(value.LegalEntity))).ToArray();
         return Result<PagedResult<AttendanceCorrectionResponse>>.Success(
             new PagedResult<AttendanceCorrectionResponse>(items, pageNumber, request.Paging.PageSize, totalCount));
     }
@@ -227,8 +230,8 @@ public sealed class AttendanceCorrectionWorkflow(
             value.Employee.LegalEntityId.Value, rows.Select(x => x.EmployeeId).Distinct().ToArray(), ct);
         return Result<IReadOnlyList<AttendanceCorrectionResponse>>.Success(
             rows.Select(row => identities.TryGetValue(row.EmployeeId, out var identity)
-                ? ToResponse(row, null, ResolveTimezone(value.LegalEntity, row.WorkDate), null, identity.DisplayName)
-                : ToResponse(row, null, ResolveTimezone(value.LegalEntity, row.WorkDate))).ToArray());
+                ? ToResponse(row, null, ResolveTimezone(value.LegalEntity), null, identity.DisplayName)
+                : ToResponse(row, null, ResolveTimezone(value.LegalEntity))).ToArray());
     }
 
     private async Task<Result<AttendanceCorrectionResponse>> DecideAsync(
@@ -265,8 +268,8 @@ public sealed class AttendanceCorrectionWorkflow(
                     currentUser.TenantId, correction.LegalEntityId, transactionCt);
                 if (legalEntity is null)
                     return Result<AttendanceCorrectionResponse>.NotFound("The correction company was not found.");
-                var scheduleResolution = AttendanceScheduleResolver.ResolveForDate(
-                    legalEntity, correction.WorkDate, dateTime.UtcNow);
+                var (scheduleResolution, workSchedule) = await ResolveScheduleAsync(
+                    legalEntity, correction.EmployeeId, correction.WorkDate, transactionCt);
                 var record = correction.AttendanceRecordId is Guid
                     ? await attendance.GetTrackedRecordAsync(currentUser.TenantId, correction.EmployeeId,
                         correction.WorkDate, transactionCt)
@@ -287,7 +290,7 @@ public sealed class AttendanceCorrectionWorkflow(
                     if (record is null)
                         return Result<AttendanceCorrectionResponse>.Conflict("The attendance day no longer exists.");
                     await ApplyCorrectionAsync(correction, record, scheduleResolution.Schedule,
-                        scheduleResolution.TimeZone, legalEntity.BreakDurationMinutes, "configured", transactionCt);
+                        scheduleResolution.TimeZone, workSchedule.BreakMinutes, "configured", transactionCt);
                     await ResolveMissingClockOutAlertAsync(correction, route.Value.ApproverEmployeeId, transactionCt);
                 }
 
@@ -326,7 +329,7 @@ public sealed class AttendanceCorrectionWorkflow(
             return Result<PreparedCorrection>.Failure(context.Error!, context.StatusCode ?? 400);
         var employee = context.Value!.Employee;
         var legalEntity = context.Value.LegalEntity;
-        var scheduleResolution = AttendanceScheduleResolver.ResolveForDate(legalEntity, workDate, dateTime.UtcNow);
+        var (scheduleResolution, workSchedule) = await ResolveScheduleAsync(legalEntity, employee.Id, workDate, ct);
         var normalizedType = correctionType?.Trim().ToLowerInvariant();
         if (workDate > DateOnly.FromDateTime(scheduleResolution.LocalNow.DateTime))
             return Result<PreparedCorrection>.Failure("Attendance corrections can only be requested for today or a previous work date.");
@@ -378,14 +381,24 @@ public sealed class AttendanceCorrectionWorkflow(
                 route.ApproverEmployeeId, ct);
             var position = await positions.GetByIdAsync(currentUser.TenantId, route.ApproverPositionId, ct);
             approver = new AttendanceCorrectionApproverResponse(
-                route.ApproverEmployeeId, route.ApproverUserId,
+                route.ApproverEmployeeId,
                 approverEmployee is null ? "Approver" : DisplayName(approverEmployee),
                 position?.Name);
         }
 
         return Result<PreparedCorrection>.Success(new PreparedCorrection(
             employee, legalEntity, scheduleResolution.Schedule, scheduleResolution.TimeZone,
-            policy, "configured", record, breaks, route, approver, workDate));
+            workSchedule.BreakMinutes, policy, "configured", record, breaks, route, approver, workDate));
+    }
+
+    /// <summary>The subject employee's schedule on <paramref name="workDate"/> (their own version, or the
+    /// legal entity's hours), resolved in the legal entity's timezone.</summary>
+    private async Task<(AttendanceScheduleResolution Resolution, EffectiveWorkSchedule Schedule)> ResolveScheduleAsync(
+        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, Guid employeeId, DateOnly workDate, CancellationToken ct)
+    {
+        var schedules = await workSchedules.LoadAsync(currentUser.TenantId, [employeeId], workDate, ct);
+        var schedule = schedules.For(employeeId, legalEntity, workDate);
+        return (AttendanceScheduleResolver.ResolveForDate(legalEntity, _ => schedule, workDate, dateTime.UtcNow), schedule);
     }
 
     private async Task<Result<EmployeeContext>> ResolveEmployeeContextAsync(CancellationToken ct)
@@ -586,13 +599,10 @@ public sealed class AttendanceCorrectionWorkflow(
             requesterDisplayName ?? (employee is null ? null : DisplayName(employee)));
     }
 
-    private string ResolveTimezone(
-        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity? legalEntity,
-        DateOnly workDate)
+    private string ResolveTimezone(ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity? legalEntity)
         => legalEntity is null
             ? TimeZoneInfo.Utc.Id
-            : AttendanceScheduleResolver.ResolveForDate(
-                legalEntity, workDate, dateTime.UtcNow).TimeZone.Id;
+            : AttendanceScheduleResolver.LocalClock(legalEntity, dateTime.UtcNow).TimeZone.Id;
 
     private sealed record EmployeeContext(
         ONEVO.Domain.Features.CoreHr.Entities.Employee Employee,
@@ -603,6 +613,7 @@ public sealed class AttendanceCorrectionWorkflow(
         ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity LegalEntity,
         AttendanceSchedule Schedule,
         TimeZoneInfo TimeZone,
+        int? BreakAllowanceMinutes,
         ClockInPolicy Policy,
         string PolicyStatus,
         AttendanceRecord Record,

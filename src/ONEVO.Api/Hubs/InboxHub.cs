@@ -21,6 +21,7 @@ public sealed class InboxHub : Hub
     public const string ParticipantRead = "participantRead";
     public const string MessageHidden = "messageHidden";
     public const string ParticipantRemoved = "participantRemoved";
+    public const string NotificationsChanged = "notificationsChanged";
 
     public static string UserGroup(Guid tenantId, Guid userId) => $"inbox:{tenantId:D}:{userId:D}";
 

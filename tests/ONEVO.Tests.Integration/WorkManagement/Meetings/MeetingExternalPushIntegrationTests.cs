@@ -79,10 +79,13 @@ public sealed class MeetingExternalPushIntegrationTests
     private static async Task SyncAsync(World w, Guid connectionId, GraphStub graph)
     {
         await using var db = w.H.NewContext();
-        var s = new MeetingTestServices(db, new MeetingTestClock(Now));
+        var clock = new MeetingTestClock(Now);
+        var s = new MeetingTestServices(db, clock);
+        // The sync window follows the same pinned clock as the seeded occurrences, so the test doesn't age out with the calendar.
         var sync = new CalendarSyncService(new EfExternalCalendarConnectionRepository(db), new EfExternalCalendarEventLinkRepository(db),
             new EfCalendarEventRepository(db), new Tokens(), new NoGoogle(), graph, CalendarNotificationDb.Encryption, s.UnitOfWork,
-            NullLogger<CalendarSyncService>.Instance, null, new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), s.Meetings);
+            NullLogger<CalendarSyncService>.Instance, null, new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), s.Meetings,
+            clock);
         await sync.SyncConnectionAsync(w.H.TenantId, connectionId, CancellationToken.None);
     }
 

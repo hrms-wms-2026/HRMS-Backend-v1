@@ -5,6 +5,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.WorkManagement.Forecast.DTOs;
 using ONEVO.Application.Features.WorkManagement.Hierarchy;
@@ -25,7 +26,11 @@ namespace ONEVO.Application.Features.WorkManagement.Forecast.Queries.GetModuleFo
 /// only Modules that are active, not achieved and end today or later. Plain membership does not qualify: the widget
 /// shows every member's individual task rate, which is a lead's view, not a peer's. Each Module's figures come from
 /// <see cref="OvertimeForecast"/> with the pooled 4-week rate of its manpower (ModuleManpower), exactly like the monitor's
-/// ModuleCapacityShortfall rule, so the widget and the Tree dots agree.
+/// ModuleCapacityShortfall rule. Capacity is each member's own hours over the window: the work schedule in force on each date
+/// (their own version or the legal entity's hours), so a schedule change inside the window counts from its date. A module with
+/// no manpower counts one person on the viewer's legal entity calendar. Without employee schedules the figures equal the
+/// monitor's (people x working days x legal entity hours); with them the widget can differ from the Tree dots, which still
+/// use the legal entity calendar.
 /// </summary>
 public sealed class GetModuleForecastQueryHandler(
     ICurrentUser currentUser,
@@ -37,7 +42,8 @@ public sealed class GetModuleForecastQueryHandler(
     IConversionRateReader rates,
     IAttendanceReadRepository attendance,
     IDateTimeProvider clock,
-    ITaskRateSettingRepository rateSettings)
+    ITaskRateSettingRepository rateSettings,
+    IEmployeeWorkScheduleProvider workSchedules)
     : IRequestHandler<GetModuleForecastQuery, Result<ModuleForecastResponse>>
 {
     public static readonly IReadOnlyList<string> Sorts = ["overtime", "requiredRate", "endDate", "name"];
@@ -66,7 +72,7 @@ public sealed class GetModuleForecastQueryHandler(
         if (legalEntity is null)
             return Result<ModuleForecastResponse>.NotFound(NotFoundMessage);
 
-        var today = AttendanceScheduleResolver.Resolve(legalEntity, clock.UtcNow).WorkDate;
+        var today = AttendanceScheduleResolver.LocalClock(legalEntity, clock.UtcNow).WorkDate;
         var calendar = WorkCapacityCalculator.FromLegalEntity(legalEntity);
         // totals.maxTaskRate = the viewer's Legal Entity limit (the chart line); each module uses its project's own.
         var maxTaskRate = await rateSettings.MaxTaskRateAsync(tenantId, legalEntityId, ct);
@@ -104,15 +110,21 @@ public sealed class GetModuleForecastQueryHandler(
             if (!limitByLegalEntity.ContainsKey(owningLegalEntityId))
                 limitByLegalEntity[owningLegalEntityId] = await rateSettings.MaxTaskRateAsync(tenantId, owningLegalEntityId, ct);
 
-        var rateSet = await rates.ReadAsync(tenantId, legalEntity, candidates.SelectMany(c => c.People).ToHashSet(), ct);
+        var everyone = candidates.SelectMany(c => c.People).ToHashSet();
+        var rateSet = await rates.ReadAsync(tenantId, legalEntity, everyone, ct);
+        // One read of every member's work schedule up to the last module end date.
+        var lastEnd = candidates.Select(c => c.Module.EndDate).DefaultIfEmpty(today).Max();
+        var schedules = await workSchedules.LoadAsync(tenantId, everyone, lastEnd, ct);
+        decimal Capacity(IReadOnlySet<Guid> people, DateOnly from, DateOnly to) => people.Count == 0
+            ? calendar.Capacity(1, from, to)
+            : people.Sum(id => WorkCapacityCalculator.Capacity(schedules, id, legalEntity, from, to));
         var listedIds = candidates.Select(c => c.Module.Id).ToHashSet();
         var rows = candidates.Select(c =>
         {
             var from = today > c.Module.StartDate ? today : c.Module.StartDate;
-            var people = Math.Max(1, c.People.Count);
             var pooled = rateSet.Pool(c.People);
             var figures = OvertimeForecast.Compute(
-                c.Module.AllocatedHours - c.Module.CompletedHours, calendar.Capacity(people, from, c.Module.EndDate), pooled.Rate,
+                c.Module.AllocatedHours - c.Module.CompletedHours, Capacity(c.People, from, c.Module.EndDate), pooled.Rate,
                 limitByLegalEntity[c.Project.OwningLegalEntityId]);
             var topMost = !c.Tree.AncestorChain(c.Module.Id).Skip(1).Any(a => listedIds.Contains(a.Id));
             return new Row(c.Module, c.Project, c.Path, c.People, pooled, figures,

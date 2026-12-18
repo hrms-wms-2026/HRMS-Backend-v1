@@ -6,6 +6,7 @@ using ONEVO.Api.Contracts.Storage;
 using ONEVO.Api.Contracts.WorkManagement.Objectives;
 using ONEVO.Api.Contracts.WorkManagement.Projects;
 using ONEVO.Api.Filters;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Features.WorkManagement.Projects.Commands.AchieveProject;
 using ONEVO.Application.Features.WorkManagement.Projects.Commands.AddProjectMember;
@@ -20,6 +21,7 @@ using ONEVO.Application.Features.WorkManagement.Projects.Queries.GetProjectBanne
 using ONEVO.Application.Features.WorkManagement.Projects.Queries.GetProjectById;
 using ONEVO.Application.Features.WorkManagement.Projects.Queries.GetProjectLogo;
 using ONEVO.Application.Features.WorkManagement.Projects.Queries.ListProjects;
+using ONEVO.Application.Features.WorkManagement.Projects.Queries.SearchProjectMemberCandidates;
 using ONEVO.Application.Features.WorkManagement.ProjectWorkGraph.Queries.GetProjectWorkGraph;
 using ONEVO.Application.Features.WorkManagement.Approvals.Queries.GetWorkApprovalHistory;
 
@@ -51,8 +53,9 @@ public class ProjectsController : ControllerBase
 
     /// <summary>Creates a Project with its Default Objective, creator membership, Default Version, release reminder, optional labels, and optional logo — all in one atomic transaction.</summary>
     [HttpPost]
-    [RequirePermission("projects:create")]
+    [RequirePermission(PermissionCatalog.Projects.Create)]
     [Idempotent]
+    [RequestSizeLimit(ONEVO.Api.Configuration.RequestBodyLimits.ProjectCreateWithImages)]
     public async Task<IActionResult> Create([FromForm] CreateProjectFormRequest request, CancellationToken ct)
     {
         var labels = string.IsNullOrWhiteSpace(request.LabelsJson)
@@ -219,6 +222,17 @@ public class ProjectsController : ControllerBase
         return result.Value!.AlreadyMember
             ? StatusCode(204, result.Value.ToViewModel())
             : StatusCode(202, result.Value.ToViewModel());
+    }
+
+    /// <summary>People who can be added to a project (every active employee in the tenant), by name; name and avatar only. Feeds the "Add members" picker when creating or managing a project.</summary>
+    [HttpGet("member-candidates")]
+    public async Task<IActionResult> MemberCandidates([FromQuery] string? search, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new SearchProjectMemberCandidatesQuery(search), ct);
+
+        return result.IsSuccess
+            ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
     /// <summary>Lists the caller's own projects from active project relationships.</summary>

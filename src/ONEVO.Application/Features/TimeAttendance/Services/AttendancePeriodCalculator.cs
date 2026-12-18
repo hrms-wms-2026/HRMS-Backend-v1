@@ -244,12 +244,11 @@ public static class AttendancePeriodCalculator
     /// The single over-break rule: the discipline counts and the drill-down list both use it.</summary>
     public static IReadOnlyList<OverBreakDay> OverBreakDays(AttendancePeriodData data)
     {
-        if (data.BreakAllowanceMinutes is not int allowance)
-            return Array.Empty<OverBreakDay>();
-
+        // Each day against the allowance that applied on that day (an employee's schedule can change mid-period).
         return data.Records
-            .Where(r => data.BreakMinutesByDate.TryGetValue(r.Date, out var used) && used > allowance)
-            .Select(r => new OverBreakDay(r.Date, data.BreakMinutesByDate[r.Date] - allowance))
+            .Where(r => data.BreakAllowanceOn(r.Date) is int allowance
+                && data.BreakMinutesByDate.TryGetValue(r.Date, out var used) && used > allowance)
+            .Select(r => new OverBreakDay(r.Date, data.BreakMinutesByDate[r.Date] - data.BreakAllowanceOn(r.Date)!.Value))
             .OrderBy(o => o.Date)
             .ToList();
     }

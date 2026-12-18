@@ -8,6 +8,7 @@ using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
+using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.Commands.ChangeEmployeePosition;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Offboarding.ServiceInterfaces;
@@ -44,6 +45,7 @@ public class ChangeEmployeePositionCommandHandlerTests
     private readonly Mock<ITenantRepository> _tenantRepository = new();
     private readonly Mock<IEmployeeOffboardingLockGuard> _offboardingLockGuard = new();
     private readonly Mock<IEmployeeManageScopeGuard> _manageScopeGuard = new();
+    private readonly Mock<IPositionRoleSync> _positionRoleSync = new();
 
     private ChangeEmployeePositionCommandHandler CreateHandler() =>
         new(
@@ -59,7 +61,8 @@ public class ChangeEmployeePositionCommandHandlerTests
             _userRepository.Object,
             _tenantRepository.Object,
             _offboardingLockGuard.Object,
-            _manageScopeGuard.Object);
+            _manageScopeGuard.Object,
+            _positionRoleSync.Object);
 
     private void SetupNonSelfCaller(Guid tenantId, Guid employeeId)
     {
@@ -196,7 +199,10 @@ public class ChangeEmployeePositionCommandHandlerTests
         _assignments.Verify(a => a.EndActiveAsync(tenantId, oldAssignmentId, It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);
         _assignments.Verify(
             a => a.TryCreateActiveAssignmentAsync(tenantId, employeeId, newPositionId, It.IsAny<DateOnly>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Once);        _positionRoleSync.Verify(s => s.ReconcileUsersAsync(
+            tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<PositionRoleSyncOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+        // The role rows are tracked entities: they need a save inside the transaction.
+        Assert.Equal(1, ((FakeUnitOfWork)_unitOfWork).SaveCallCount);
     }
 
     [Fact]
@@ -375,6 +381,9 @@ public class ChangeEmployeePositionCommandHandlerTests
             It.IsAny<CancellationToken>()), Times.Once);
         _assignments.Verify(a => a.EndActiveAsync(
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Never);
+        // Pending approval: the employee is not in the new position yet, so their roles stay.
+        _positionRoleSync.Verify(s => s.ReconcileUsersAsync(
+            It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<PositionRoleSyncOptions>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -578,6 +587,8 @@ public class ChangeEmployeePositionCommandHandlerTests
         Assert.NotNull(addedRequest.DecidedByUserId);
         Assert.NotNull(addedRequest.DecidedAt);
         Assert.Equal("Self-authorized: requester holds roles:manage.", addedRequest.DecisionNote);
+        _positionRoleSync.Verify(s => s.ReconcileUsersAsync(
+            tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<PositionRoleSyncOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         _outboxWriter.Verify(w => w.EnqueueAsync(
             OutboxMessageTypes.PositionChangeApprovalRequestEmail,
             It.IsAny<PositionChangeApprovalRequestEmailPayload>(),

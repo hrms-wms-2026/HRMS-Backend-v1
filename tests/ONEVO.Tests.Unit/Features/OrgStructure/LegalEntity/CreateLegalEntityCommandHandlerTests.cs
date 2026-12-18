@@ -13,11 +13,14 @@ public class CreateLegalEntityCommandHandlerTests
     private readonly Mock<ILegalEntityRepository> _legalEntities = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Mock<IWorkModeSeeder> _workModeSeeder = new();
+    private readonly Mock<ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces.IClockInPolicyRepository> _clockInPolicies = new();
 
     private static readonly Guid TenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     private CreateLegalEntityCommandHandler BuildSut()
     {
+        _clockInPolicies.Setup(r => r.ListByLegalEntityAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy>());
         _currentUser.SetupGet(c => c.IsAuthenticated).Returns(true);
         _currentUser.SetupGet(c => c.TenantId).Returns(TenantId);
         _legalEntities.Setup(r => r.NameExistsForTenantAsync(TenantId, It.IsAny<string>(), null, It.IsAny<CancellationToken>()))
@@ -26,7 +29,7 @@ public class CreateLegalEntityCommandHandlerTests
             .ReturnsAsync(false);
         _legalEntities.Setup(r => r.RegistrationNumberExistsForTenantAsync(TenantId, It.IsAny<string>(), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
-        return new CreateLegalEntityCommandHandler(_legalEntities.Object, _currentUser.Object, _workModeSeeder.Object);
+        return new CreateLegalEntityCommandHandler(_legalEntities.Object, _currentUser.Object, _workModeSeeder.Object, new ONEVO.Application.Features.OrgStructure.Services.LegalEntityDefaultsSeeder(_clockInPolicies.Object, new ONEVO.Tests.Unit.Fakes.FakeDateTimeProvider()));
     }
 
     private static CreateLegalEntityCommand ValidCommand(Guid? parentId = null) => new(
@@ -48,7 +51,11 @@ public class CreateLegalEntityCommandHandlerTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.Name.Should().Be("Acme Lanka");
         result.Value.CompanyCode.Should().Be("ACME");
-        result.Value.Timezone.Should().Be("UTC");
+        // MTG-03: the old fixed "UTC" placeholder is replaced by the country's single zone (LKA).
+        result.Value.Timezone.Should().Be("Asia/Colombo");
+        result.Value.WorkStartTime.Should().Be(new TimeOnly(9, 0));
+        result.Value.WorkEndTime.Should().Be(new TimeOnly(18, 0));
+        result.Value.BreakDurationMinutes.Should().Be(60);
         result.Value.FinancialYearStartMonth.Should().Be(1);
         result.Value.FirstDayOfWeek.Should().Be(1);
         result.Value.StandardWorkingDays.Should().BeEquivalentTo(new[] { 1, 2, 3, 4, 5 }, o => o.WithStrictOrdering());
@@ -63,6 +70,26 @@ public class CreateLegalEntityCommandHandlerTests
         _legalEntities.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         _workModeSeeder.Verify(
             s => s.SeedDefaultsAsync(TenantId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Once);
+        _clockInPolicies.Verify(r => r.AddAsync(
+            It.Is<ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy>(p =>
+                p.TenantId == TenantId
+                && p.ScopeType == ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy.ScopeFullCompany
+                && p.CorrectionRequiresApproval
+                && p.IsActive
+                && p.LateDeductionRules.Count == 0),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_MultiZoneCountry_LeavesTimezoneEmptyForTheAdminToPick()
+    {
+        var sut = BuildSut();
+
+        var result = await sut.Handle(ValidCommand() with { CountryCode = "USA" }, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Timezone.Should().BeNull();
+        result.Value.WorkStartTime.Should().Be(new TimeOnly(9, 0));
     }
 
     [Fact]
@@ -165,7 +192,7 @@ public class CreateLegalEntityCommandHandlerTests
     public async Task Handle_NotAuthenticated_ReturnsForbidden()
     {
         _currentUser.SetupGet(c => c.IsAuthenticated).Returns(false);
-        var sut = new CreateLegalEntityCommandHandler(_legalEntities.Object, _currentUser.Object, _workModeSeeder.Object);
+        var sut = new CreateLegalEntityCommandHandler(_legalEntities.Object, _currentUser.Object, _workModeSeeder.Object, new ONEVO.Application.Features.OrgStructure.Services.LegalEntityDefaultsSeeder(_clockInPolicies.Object, new ONEVO.Tests.Unit.Fakes.FakeDateTimeProvider()));
 
         var result = await sut.Handle(ValidCommand(), CancellationToken.None);
 

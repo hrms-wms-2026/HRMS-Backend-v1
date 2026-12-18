@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.Monitoring.CheckIn.Queries;
 
@@ -62,6 +63,67 @@ public class GetTrayAttendanceStatusQueryHandlerTests
         Assert.True(result.IsSuccess);
         Assert.True(result.Value!.IsClockedIn);
         Assert.Equal(startedAt, result.Value!.ClockedInAtUtc);
+    }
+
+    [Fact]
+    public async Task Handle_OnlyStaleOpenBreakFromEarlierDay_ReturnsNotOnBreak()
+    {
+        var device = new Mock<ITrayCurrentDevice>();
+        device.Setup(d => d.IsAuthenticated).Returns(true);
+        device.Setup(d => d.TenantId).Returns(TenantId);
+        device.Setup(d => d.UserId).Returns(UserId);
+
+        var context = BuildContext();
+        var todayState = new Mock<IAttendanceTodayStateService>();
+        todayState.Setup(t => t.ResolveContextAsync(TenantId, UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AttendanceTodayContext>.Success(context));
+
+        var attendance = new Mock<IAttendanceReadRepository>();
+        attendance.Setup(a => a.GetRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AttendanceRecord { ActualStart = DateTimeOffset.UtcNow.AddHours(-1), ActualEnd = null });
+        attendance.Setup(a => a.GetAnyOpenBreakTrackedAsync(TenantId, EmployeeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BreakRecord { BreakStart = context.LocalDayWindow.Start.AddDays(-4) });
+
+        var (tenants, switcher) = CreateTenantMocks();
+        var sut = new GetTrayAttendanceStatusQueryHandler(device.Object, todayState.Object, attendance.Object, tenants.Object, switcher.Object);
+
+        var result = await sut.Handle(new GetTrayAttendanceStatusQuery(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.IsClockedIn);
+        Assert.False(result.Value.IsOnBreak);
+        Assert.Null(result.Value.BreakStartedAtUtc);
+    }
+
+    [Fact]
+    public async Task Handle_OpenBreakToday_ReturnsOnBreak()
+    {
+        var device = new Mock<ITrayCurrentDevice>();
+        device.Setup(d => d.IsAuthenticated).Returns(true);
+        device.Setup(d => d.TenantId).Returns(TenantId);
+        device.Setup(d => d.UserId).Returns(UserId);
+
+        var context = BuildContext();
+        var todayState = new Mock<IAttendanceTodayStateService>();
+        todayState.Setup(t => t.ResolveContextAsync(TenantId, UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AttendanceTodayContext>.Success(context));
+
+        var breakStart = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var attendance = new Mock<IAttendanceReadRepository>();
+        attendance.Setup(a => a.GetRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AttendanceRecord { ActualStart = DateTimeOffset.UtcNow.AddHours(-1), ActualEnd = null });
+        attendance.Setup(a => a.GetOpenBreakTrackedAsync(
+                TenantId, EmployeeId, context.LocalDayWindow.Start, context.LocalDayWindow.End, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BreakRecord { BreakStart = breakStart });
+
+        var (tenants, switcher) = CreateTenantMocks();
+        var sut = new GetTrayAttendanceStatusQueryHandler(device.Object, todayState.Object, attendance.Object, tenants.Object, switcher.Object);
+
+        var result = await sut.Handle(new GetTrayAttendanceStatusQuery(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.IsOnBreak);
+        Assert.Equal(breakStart, result.Value.BreakStartedAtUtc);
     }
 
     [Fact]
@@ -138,7 +200,9 @@ public class GetTrayAttendanceStatusQueryHandlerTests
                 TenantId = TenantId,
                 Timezone = "Asia/Colombo",
                 BreakDurationMinutes = 60
-            }
+            },
+            // The tray reads the allowance from the employee's effective schedule (here: the legal entity's).
+            WorkSchedule = context.WorkSchedule with { BreakMinutes = 60 }
         };
         var todayState = new Mock<IAttendanceTodayStateService>();
         todayState.Setup(t => t.ResolveContextAsync(TenantId, UserId, It.IsAny<CancellationToken>()))
@@ -212,5 +276,6 @@ public class GetTrayAttendanceStatusQueryHandlerTests
         new ClockInPolicy { Id = Guid.NewGuid() },
         "configured",
         new AllowedClockInMethods(false, true, false, false, false, null),
-        new AttendanceLocalDayWindow(DateTimeOffset.UtcNow.AddHours(-8), DateTimeOffset.UtcNow.AddHours(16)));
+        new AttendanceLocalDayWindow(DateTimeOffset.UtcNow.AddHours(-8), DateTimeOffset.UtcNow.AddHours(16)),
+        EffectiveWorkSchedule.FromLegalEntity(null));
 }

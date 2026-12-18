@@ -53,7 +53,20 @@ public sealed record AttendanceTodayResponse(
     int BreakOverageMinutes = 0,
     bool IsOverBreakAllowance = false,
     string? ExpectedWorkAreaSource = null,
-    DateOnly? AttentionWorkDate = null);
+    DateOnly? AttentionWorkDate = null,
+    // The effective working week (ISO 1 = Monday ... 7 = Sunday) for the work date: the employee's own
+    // schedule when one applies, otherwise the legal entity's. Always set by AttendanceTodayStateService.
+    IReadOnlyList<int>? WorkingDays = null,
+    // A session from an earlier work day that was never clocked out (and is no longer carried over as
+    // today's session). Clock Out cannot close it - it is resolved through a clock-out correction.
+    AttendancePreviousOpenSession? PreviousOpenSession = null);
+
+/// <summary>An earlier work day's session left open. <see cref="CorrectionPending"/> is true once a
+/// clock-out correction for it has been submitted and is waiting for approval.</summary>
+public sealed record AttendancePreviousOpenSession(
+    DateOnly WorkDate,
+    DateTimeOffset ClockInAt,
+    bool CorrectionPending);
 
 public sealed record AttendanceHistoryEmployee(
     Guid EmployeeId,

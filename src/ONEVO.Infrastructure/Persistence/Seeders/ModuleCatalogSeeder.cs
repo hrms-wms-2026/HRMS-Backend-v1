@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Helpers;
 using System.Text.Json;
@@ -61,12 +62,12 @@ public class ModuleCatalogSeeder : IHostedService
             
             // HR Core
             new { Key = "core_hr", Name = "Core HR", Pillar = "hr_management", Phase = "phase_1", Unit = "per_employee" },
-            new { Key = "time_off", Name = "Time Off", Pillar = "hr_management", Phase = "phase_1", Unit = "per_employee" },
+            new { Key = "leave", Name = "Time Off", Pillar = "hr_management", Phase = "phase_1", Unit = "per_employee" },
             new { Key = "calendar", Name = "Calendar", Pillar = "hr_management", Phase = "phase_1", Unit = "per_employee" },
             new { Key = "time_attendance", Name = "Time & Attendance", Pillar = "hr_management", Phase = "phase_1", Unit = "per_employee" },
 
             // Intelligence
-            new { Key = "monitoring", Name = "Activity Monitoring", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
+            new { Key = "activity_monitoring", Name = "Activity Monitoring", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
             new { Key = "verification", Name = "Identity Verification", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
             new { Key = "analytics", Name = "Analytics & Reports", Pillar = "workforce_intelligence", Phase = "phase_1", Unit = "per_employee" },
 
@@ -129,12 +130,12 @@ public class ModuleCatalogSeeder : IHostedService
             new { Key = "core_hr.compensation", Module = "core_hr", Name = "Compensation", Included = true },
 
             // Time Off
-            new { Key = "time_off.requests", Module = "time_off", Name = "Requests", Included = true },
-            new { Key = "time_off.approvals", Module = "time_off", Name = "Approvals", Included = true },
-            new { Key = "time_off.balances", Module = "time_off", Name = "Balances", Included = true },
-            new { Key = "time_off.accrual_rules", Module = "time_off", Name = "Accrual Rules", Included = true },
-            new { Key = "time_off.types", Module = "time_off", Name = "Types", Included = true },
-            new { Key = "time_off.calendar_integration", Module = "time_off", Name = "Calendar Integration", Included = true },
+            new { Key = "time_off.requests", Module = "leave", Name = "Requests", Included = true },
+            new { Key = "time_off.approvals", Module = "leave", Name = "Approvals", Included = true },
+            new { Key = "time_off.balances", Module = "leave", Name = "Balances", Included = true },
+            new { Key = "time_off.accrual_rules", Module = "leave", Name = "Accrual Rules", Included = true },
+            new { Key = "time_off.types", Module = "leave", Name = "Types", Included = true },
+            new { Key = "time_off.calendar_integration", Module = "leave", Name = "Calendar Integration", Included = true },
 
             // Calendar
             new { Key = "calendar.company_calendar", Module = "calendar", Name = "Company Calendar", Included = true },
@@ -146,19 +147,19 @@ public class ModuleCatalogSeeder : IHostedService
             new { Key = "time_attendance.work_schedules", Module = "time_attendance", Name = "Work Schedules", Included = true },
 
             // Activity Monitoring
-            new { Key = "monitoring.activity_tracking", Module = "monitoring", Name = "Activity Tracking", Included = true },
-            new { Key = "monitoring.app_usage", Module = "monitoring", Name = "App Usage", Included = true },
-            new { Key = "monitoring.website_usage", Module = "monitoring", Name = "Website Usage", Included = true },
-            new { Key = "monitoring.idle_detection", Module = "monitoring", Name = "Idle Detection", Included = true },
-            new { Key = "monitoring.screenshot_on_demand", Module = "monitoring", Name = "Screenshot On Demand", Included = true },
-            new { Key = "monitoring.app_allowlist", Module = "monitoring", Name = "App Allowlist", Included = true },
-            new { Key = "monitoring.productivity_classification", Module = "monitoring", Name = "Productivity Classification", Included = true },
-            new { Key = "monitoring.raw_data_processing", Module = "monitoring", Name = "Raw Data Processing", Included = true },
-            new { Key = "monitoring.presence_sessions", Module = "monitoring", Name = "Presence Sessions", Included = true },
-            new { Key = "monitoring.break_tracking", Module = "monitoring", Name = "Break Tracking", Included = true },
-            new { Key = "monitoring.attendance_corrections", Module = "monitoring", Name = "Attendance Corrections", Included = true },
-            new { Key = "monitoring.device_sessions", Module = "monitoring", Name = "Device Sessions", Included = true },
-            new { Key = "monitoring.biometric_devices", Module = "monitoring", Name = "Biometric Devices", Included = true },
+            new { Key = "monitoring.activity_tracking", Module = "activity_monitoring", Name = "Activity Tracking", Included = true },
+            new { Key = "monitoring.app_usage", Module = "activity_monitoring", Name = "App Usage", Included = true },
+            new { Key = "monitoring.website_usage", Module = "activity_monitoring", Name = "Website Usage", Included = true },
+            new { Key = "monitoring.idle_detection", Module = "activity_monitoring", Name = "Idle Detection", Included = true },
+            new { Key = "monitoring.screenshot_on_demand", Module = "activity_monitoring", Name = "Screenshot On Demand", Included = true },
+            new { Key = "monitoring.app_allowlist", Module = "activity_monitoring", Name = "App Allowlist", Included = true },
+            new { Key = "monitoring.productivity_classification", Module = "activity_monitoring", Name = "Productivity Classification", Included = true },
+            new { Key = "monitoring.raw_data_processing", Module = "activity_monitoring", Name = "Raw Data Processing", Included = true },
+            new { Key = "monitoring.presence_sessions", Module = "activity_monitoring", Name = "Presence Sessions", Included = true },
+            new { Key = "monitoring.break_tracking", Module = "activity_monitoring", Name = "Break Tracking", Included = true },
+            new { Key = "monitoring.attendance_corrections", Module = "activity_monitoring", Name = "Attendance Corrections", Included = true },
+            new { Key = "monitoring.device_sessions", Module = "activity_monitoring", Name = "Device Sessions", Included = true },
+            new { Key = "monitoring.biometric_devices", Module = "activity_monitoring", Name = "Biometric Devices", Included = true },
 
             // Identity Verification
             new { Key = "verification.identity_checks", Module = "verification", Name = "Identity Checks", Included = true },
@@ -225,71 +226,74 @@ public class ModuleCatalogSeeder : IHostedService
         var ownershipToSeed = new[]
         {
             // auth
-            new { Module = "auth", Perm = "users:read" },
-            new { Module = "auth", Perm = "users:manage" },
+            new { Module = "auth", Perm = PermissionCatalog.Users.Read },
+            new { Module = "auth", Perm = PermissionCatalog.Users.Manage },
 
             // configuration
-            new { Module = "configuration", Perm = "billing:read" },
-            new { Module = "configuration", Perm = "billing:manage" },
-            new { Module = "configuration", Perm = "support:manage" },
+            new { Module = "configuration", Perm = PermissionCatalog.Billing.Read },
+            new { Module = "configuration", Perm = PermissionCatalog.Billing.Manage },
+            new { Module = "configuration", Perm = PermissionCatalog.Support.Manage },
 
             // roles
-            new { Module = "roles", Perm = "roles:manage" },
+            new { Module = "roles", Perm = PermissionCatalog.Roles.Manage },
 
             // notifications
-            new { Module = "notifications", Perm = "notifications:manage" },
+            new { Module = "notifications", Perm = PermissionCatalog.Notifications.Manage },
 
             // org_structure
-            new { Module = "org_structure", Perm = "org:read" },
-            new { Module = "org_structure", Perm = "org:manage" },
-            new { Module = "org_structure", Perm = "legal_entity:create" },
-            new { Module = "org_structure", Perm = "legal_entity:read" },
-            new { Module = "org_structure", Perm = "legal_entity:update" },
-            new { Module = "org_structure", Perm = "legal_entity:delete" },
+            new { Module = "org_structure", Perm = PermissionCatalog.Org.Read },
+            new { Module = "org_structure", Perm = PermissionCatalog.Org.Manage },
+            new { Module = "org_structure", Perm = PermissionCatalog.LegalEntity.Create },
+            new { Module = "org_structure", Perm = PermissionCatalog.LegalEntity.Read },
+            new { Module = "org_structure", Perm = PermissionCatalog.LegalEntity.Update },
+            new { Module = "org_structure", Perm = PermissionCatalog.LegalEntity.Delete },
 
             // core_hr
-            new { Module = "core_hr", Perm = "employees:write" },
-            new { Module = "core_hr", Perm = "employees:offboard" },
-            new { Module = "core_hr", Perm = "checklists:manage" },
-            new { Module = "core_hr", Perm = "employees:delete" },
+            new { Module = "core_hr", Perm = PermissionCatalog.Employees.Write },
+            new { Module = "core_hr", Perm = PermissionCatalog.Employees.Offboard },
+            new { Module = "core_hr", Perm = PermissionCatalog.Checklists.Manage },
+            new { Module = "core_hr", Perm = PermissionCatalog.Employees.Delete },
 
-            // time_off
-            new { Module = "time_off", Perm = "time_off:read" },
-            new { Module = "time_off", Perm = "time_off:create" },
-            new { Module = "time_off", Perm = "time_off:approve" },
-            new { Module = "time_off", Perm = "time_off:manage" },
+            // leave (shown as "Time Off"). The module key is "leave" because tenant subscriptions, the
+            // leave:* permissions every Time Off endpoint checks, and the web app's nav all use it.
+            // leave:read-own is a module auto-grant (ModuleAutoGrants), so it is not owned here.
+            new { Module = "leave", Perm = PermissionCatalog.Leave.Read },
+            new { Module = "leave", Perm = PermissionCatalog.Leave.ReadTeam },
+            new { Module = "leave", Perm = PermissionCatalog.Leave.Create },
+            new { Module = "leave", Perm = PermissionCatalog.Leave.Approve },
+            new { Module = "leave", Perm = PermissionCatalog.Leave.Manage },
 
             // calendar
-            new { Module = "calendar", Perm = "calendar:read" },
-            new { Module = "calendar", Perm = "calendar:write" },
-            new { Module = "calendar", Perm = "calendar:admin" },
+            new { Module = "calendar", Perm = PermissionCatalog.Calendar.Read },
+            new { Module = "calendar", Perm = PermissionCatalog.Calendar.Write },
+            new { Module = "calendar", Perm = PermissionCatalog.Calendar.Admin },
 
             // time_attendance
-            new { Module = "time_attendance", Perm = "attendance:read" },
-            new { Module = "time_attendance", Perm = "attendance:write" },
-            new { Module = "time_attendance", Perm = "attendance:approve" },
+            new { Module = "time_attendance", Perm = PermissionCatalog.Attendance.Read },
+            new { Module = "time_attendance", Perm = PermissionCatalog.Attendance.Write },
+            new { Module = "time_attendance", Perm = PermissionCatalog.Attendance.Approve },
 
             // monitoring
-            new { Module = "monitoring", Perm = "monitoring:read" },
-            new { Module = "monitoring", Perm = "monitoring:configure" },
-            new { Module = "monitoring", Perm = "monitoring:screenshots:request" },
+            new { Module = "activity_monitoring", Perm = PermissionCatalog.Monitoring.Read },
+            new { Module = "activity_monitoring", Perm = PermissionCatalog.Monitoring.Configure },
+            new { Module = "activity_monitoring", Perm = PermissionCatalog.Monitoring.ScreenshotsRequest },
 
             // verification
-            new { Module = "verification", Perm = "verification:view" },
-            new { Module = "verification", Perm = "verification:review" },
-            new { Module = "verification", Perm = "verification:configure" },
+            new { Module = "verification", Perm = PermissionCatalog.Verification.View },
+            new { Module = "verification", Perm = PermissionCatalog.Verification.Review },
+            new { Module = "verification", Perm = PermissionCatalog.Verification.Configure },
 
             // analytics
-            new { Module = "analytics", Perm = "analytics:view" },
-            new { Module = "analytics", Perm = "analytics:export" },
-            new { Module = "analytics", Perm = "analytics:write" },
-            new { Module = "analytics", Perm = "reports:create" },
+            new { Module = "analytics", Perm = PermissionCatalog.Analytics.View },
+            new { Module = "analytics", Perm = PermissionCatalog.Analytics.Export },
+            new { Module = "analytics", Perm = PermissionCatalog.Analytics.Write },
+            new { Module = "analytics", Perm = PermissionCatalog.Reports.Create },
 
             // work_management - ordinary access is relationship based
-            new { Module = "projects", Perm = "projects:create" },
+            new { Module = "projects", Perm = PermissionCatalog.Projects.Create },
 
             // integrations
-            new { Module = "integrations", Perm = "integrations:manage" }
+            new { Module = "integrations", Perm = PermissionCatalog.Integrations.Manage }
         };
 
         var existingPermissions = await db.Permissions.Select(p => p.Code).ToListAsync(ct);
@@ -310,7 +314,7 @@ public class ModuleCatalogSeeder : IHostedService
         {
             if (!permSet.Contains(def.Perm))
             {
-                // Note: The missing permissions (e.g. time_off:* vs leave:*) are expected until the tenant catalog maps them accurately. 
+                // A permission listed here but not yet in the permissions table is skipped.
                 // We do not throw to allow partial seeding. The missing permissions gap report is generated by the implementer offline, not at runtime.
                 continue;
             }

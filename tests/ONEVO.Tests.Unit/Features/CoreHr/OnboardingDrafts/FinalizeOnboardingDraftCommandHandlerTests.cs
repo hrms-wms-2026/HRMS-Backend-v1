@@ -575,6 +575,42 @@ public sealed class FinalizeOnboardingDraftCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_AccessTemplateRequiringApproval_SendsEachApproverABellNotificationForTheInboxItem()
+    {
+        var positionId = Guid.NewGuid();
+        var draft = ValidDraft(positionId: positionId);
+        SetupDraft(draft);
+        SetupPosition(positionId, departmentId: Guid.NewGuid());
+        _positionRepository
+            .Setup(r => r.GetAccessTemplateByPositionAsync(_tenantId, positionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PositionAccessTemplate { Id = Guid.NewGuid(), TenantId = _tenantId, PositionId = positionId, RoleId = Guid.NewGuid(), RequiresApproval = true, IsActive = true });
+        var approverId = Guid.NewGuid();
+        _permissionRepository
+            .Setup(r => r.ListUserIdsWithPermissionCodeAsync(_tenantId, "roles:manage", It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([approverId]);
+        _userRepository.Setup(r => r.GetByIdAsync(approverId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new User { Id = approverId, Email = "approver@example.test", FirstName = "Ana", LastName = "Approver" });
+        AccessGrantRequest? addedRequest = null;
+        _accessGrantRequestRepository.Setup(r => r.AddAsync(It.IsAny<AccessGrantRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<AccessGrantRequest, CancellationToken>((r, _) => addedRequest = r).Returns(Task.CompletedTask);
+
+        var result = await CreateHandler().Handle(new FinalizeOnboardingDraftCommand(draft.Id), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.PositionApprovalPending);
+        _outboxWriter.Verify(w => w.EnqueueAsync(
+            OutboxMessageTypes.WorkNotification,
+            It.Is<ONEVO.Application.Features.WorkManagement.Common.OutboxHandlers.WorkNotificationPayload>(p =>
+                p.RecipientUserId == approverId
+                && p.TemplateCode == "onboarding_position_approval_requested"
+                && p.RelatedEntityType == "inbox:onboarding:position_approval"
+                && p.RelatedEntityId == addedRequest!.Id
+                && p.EventId != null),
+            _tenantId,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Handle_AccessTemplateRequiringApproval_ActorHasRolesManage_FinalizesImmediatelyWithApprovedAuditRow()
     {
         var positionId = Guid.NewGuid();

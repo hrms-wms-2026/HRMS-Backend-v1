@@ -1,10 +1,12 @@
 using MediatR;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
+using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Onboarding.OutboxHandlers;
 using ONEVO.Application.Features.CoreHr.Onboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
@@ -46,6 +48,7 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
     private readonly ITenantRepository _tenantRepository;
     private readonly IEmployeeOffboardingLockGuard _offboardingLockGuard;
     private readonly IEmployeeManageScopeGuard _manageScopeGuard;
+    private readonly IPositionRoleSync _positionRoleSync;
 
     public ChangeEmployeePositionCommandHandler(
         IEmployeeRepository employeeRepository,
@@ -60,7 +63,8 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
         IUserRepository userRepository,
         ITenantRepository tenantRepository,
         IEmployeeOffboardingLockGuard offboardingLockGuard,
-        IEmployeeManageScopeGuard manageScopeGuard)
+        IEmployeeManageScopeGuard manageScopeGuard,
+        IPositionRoleSync positionRoleSync)
     {
         _employeeRepository = employeeRepository;
         _positionRepository = positionRepository;
@@ -75,7 +79,14 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
         _tenantRepository = tenantRepository;
         _offboardingLockGuard = offboardingLockGuard;
         _manageScopeGuard = manageScopeGuard;
+        _positionRoleSync = positionRoleSync;
     }
+
+    /// <summary>Gives the employee the new position's role and takes away the old one's. Runs inside
+    /// the transaction, after the assignment SQL, so it reads the new assignment.</summary>
+    private Task ReconcilePositionRolesAsync(Guid tenantId, ONEVO.Domain.Features.CoreHr.Entities.Employee employee, CancellationToken ct) =>
+        _positionRoleSync.ReconcileUsersAsync(
+            tenantId, [employee.UserId], new PositionRoleSyncOptions(_currentUser.UserId), ct);
 
     public async Task<Result<ChangeEmployeePositionResponse>> Handle(ChangeEmployeePositionCommand request, CancellationToken ct)
     {
@@ -131,14 +142,14 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
                     "A position change for this employee is already awaiting approval.");
 
             var bypassApproval = await _permissionRepository.UserHasPermissionCodeAsync(
-                _currentUser.UserId, "roles:manage", _clock.UtcNow, ct);
+                _currentUser.UserId, PermissionCatalog.Roles.Manage, _clock.UtcNow, ct);
 
             if (bypassApproval)
                 return await CompleteSensitiveChangeBypassingApprovalAsync(
                     tenantId, employee, position, accessTemplate, request, ct);
 
             var approverUserIds = await _permissionRepository.ListUserIdsWithPermissionCodeAsync(
-                tenantId, "roles:manage", _clock.UtcNow, ct);
+                tenantId, PermissionCatalog.Roles.Manage, _clock.UtcNow, ct);
             if (approverUserIds.Count == 0)
                 return Result<ChangeEmployeePositionResponse>.UnprocessableEntity(
                     "No one currently holds the permission required to approve this request.");
@@ -225,6 +236,9 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
                 if (reservedAssignmentId is null)
                     throw new PositionAtCapacityException();
 
+                await ReconcilePositionRolesAsync(tenantId, employee, txnCt);
+                await _unitOfWork.SaveChangesAsync(txnCt);
+
                 return true;
             }, ct);
         }
@@ -302,6 +316,7 @@ public class ChangeEmployeePositionCommandHandler : IRequestHandler<ChangeEmploy
                     DecisionNote = "Self-authorized: requester holds roles:manage.",
                 };
                 await _accessGrantRequestRepository.AddAsync(grantRequest, txnCt);
+                await ReconcilePositionRolesAsync(tenantId, employee, txnCt);
                 await _accessGrantRequestRepository.SaveChangesAsync(txnCt);
                 return true;
             }, ct);

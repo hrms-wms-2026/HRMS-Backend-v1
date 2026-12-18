@@ -29,7 +29,8 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         "TrayApp__Jwt__SigningKeys__0__Kid", "TrayApp__Jwt__SigningKeys__0__PrivateKeyPem", "TrayApp__Jwt__ActiveKid",
         "DevAdmin__Email", "DevAdmin__Password", "PlatformBootstrap__SuperAdminEmail",
         "PlatformBootstrap__SuperAdminFullName", "Tenancy__RootDomain", "AwsRekognition__Region",
-        "AwsRekognition__LivenessRoleArn",
+        "AwsRekognition__LivenessRoleArn", "Urls__AppBaseUrl", "Urls__AdminConsoleBaseUrl", "Email__FromAddress",
+        "AllowedOrigins__0", "AllowedOrigins__1", "BackgroundJobs__Enabled",
     ];
 
     // Generated on each run, or set from this test's configuration.
@@ -90,7 +91,17 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
             ["DevAdmin__Password"] = "test_password_123",
             ["PlatformBootstrap__SuperAdminEmail"] = "test_admin@onevo.dev",
             ["PlatformBootstrap__SuperAdminFullName"] = "Parity Test Admin",
-            ["Tenancy__RootDomain"] = "localhost",
+            // Production refuses local hosts and empty URLs (DeploymentConfigurationValidator). The
+            // host is never contacted: /health answers on any host.
+            ["Tenancy__RootDomain"] = "crownus-parity-test.com",
+            ["Urls__AppBaseUrl"] = "https://crownus-parity-test.com",
+            ["Urls__AdminConsoleBaseUrl"] = "https://admin.crownus-parity-test.com",
+            ["Email__FromAddress"] = "no-reply@crownus-parity-test.com",
+            // A developer's .env may hold local http origins at these indexes; process values win over it.
+            ["AllowedOrigins__0"] = "https://tools.crownus-parity-test.com",
+            ["AllowedOrigins__1"] = "https://tools2.crownus-parity-test.com",
+            // Compare what the boot seeds, not what recurring jobs write while it runs (job_leases rows, task 13).
+            ["BackgroundJobs__Enabled"] = "false",
             ["AwsRekognition__Region"] = "us-east-1",
             ["AwsRekognition__LivenessRoleArn"] = "arn:aws:iam::000000000000:role/test",
         };
@@ -173,7 +184,8 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
             var actual = (await ReadRowsAsync(connection, table))
                 .Where(row => !IsAddedAfterBaseline(table, row, postBaselineTemplateIds))
                 .ToList();
-            var wanted = expected[table]?["rows"]?.AsArray().Select(row => row!.AsObject()).ToList() ?? [];
+            var wanted = ApplyChangesAfterBaseline(table,
+                expected[table]?["rows"]?.AsArray().Select(row => row!.AsObject()).ToList() ?? []);
             if (actual.Count != wanted.Count)
             {
                 differences.Add($"{table}: {actual.Count} rows, expected {wanted.Count}");
@@ -207,7 +219,83 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
     [
         "support_ticket_replied", // 20261112072239_AddPlatformSupport
         "support_ticket_status_changed", // 20261112072239_AddPlatformSupport
+        "leave_request_submitted", // NotificationTemplateSeeder (bell items for Inbox approvals)
+        "onboarding_position_approval_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
+        "onboarding_seat_increase_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
+        "employee_work_schedule_changed", // NotificationTemplateSeeder (employee work schedule override)
     ];
+
+    // Provider cards (platform_providers.provider_key) seeded for integrations added after the baseline.
+    private static readonly string[] PlatformProviderKeysAddedAfterBaseline =
+    [
+        "brevo", // 20261123122014_AddBrevoEmailProvider
+    ];
+
+    private static readonly string[] ConfigurationTemplateKeysAddedAfterBaseline =
+    [
+        "time_off.lk_standard.v1",             // SystemConfigurationTemplateSeeder (MTG-02)
+        "onboarding.standard_offboarding.v1",  // SystemConfigurationTemplateSeeder (MTG-07)
+    ];
+
+    // Module keys renamed or folded after the baseline (20261203100344_RenameTimeOffModuleKeyToLeave,
+    // 20261203101444_MergeMonitoringModuleIntoActivityMonitoring, with ModuleCatalogSeeder updated to
+    // match). The snapshot rows are rewritten the same way before comparing.
+    private static readonly Dictionary<string, string> ModuleKeysChangedAfterBaseline = new(StringComparer.Ordinal)
+    {
+        ["time_off"] = "leave",
+        ["monitoring"] = "activity_monitoring",
+    };
+
+    // "leave" owns the leave:* codes the Time Off endpoints check, not the old time_off:* codes.
+    private static readonly string[] LeavePermissionCodesOwnedAfterBaseline =
+        ["leave:read", "leave:read-team", "leave:create", "leave:approve", "leave:manage"];
+
+    private static List<JsonObject> ApplyChangesAfterBaseline(string table, List<JsonObject> rows)
+    {
+        switch (table)
+        {
+            case "module_catalog":
+                return rows
+                    // "monitoring" folded into the existing "activity_monitoring" row, which the seeder
+                    // now prices per employee; "time_off" is renamed in place.
+                    .Where(row => (string?)row["module_key"] != "monitoring")
+                    .Select(row => (string?)row["module_key"] switch
+                    {
+                        "time_off" => With(row, "module_key", "leave"),
+                        "activity_monitoring" => With(row, "pricing_unit", "per_employee"),
+                        _ => row,
+                    })
+                    .ToList();
+            case "module_features":
+                return rows.Select(RenameModuleKey).ToList();
+            case "module_permission_ownership":
+                var owned = rows
+                    .Where(row => (string?)row["module_key"] != "time_off")
+                    .Select(RenameModuleKey)
+                    .ToList();
+                owned.AddRange(LeavePermissionCodesOwnedAfterBaseline.Select(code => new JsonObject
+                {
+                    ["module_key"] = "leave",
+                    ["permission_code"] = code,
+                    ["is_default_permission"] = true,
+                }));
+                return owned;
+            default:
+                return rows;
+        }
+
+        static JsonObject RenameModuleKey(JsonObject row) =>
+            ModuleKeysChangedAfterBaseline.TryGetValue((string?)row["module_key"] ?? string.Empty, out var newKey)
+                ? With(row, "module_key", newKey)
+                : row;
+
+        static JsonObject With(JsonObject row, string column, string value)
+        {
+            var copy = row.DeepClone().AsObject();
+            copy[column] = value;
+            return copy;
+        }
+    }
 
     private static bool IsAddedAfterBaseline(string table, JsonObject row, IReadOnlySet<string> postBaselineTemplateIds) =>
         table switch
@@ -216,6 +304,8 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
             "module_permission_ownership" => PermissionCodesAddedAfterBaseline.Contains((string?)row["permission_code"]),
             "notification_templates" => NotificationTemplateCodesAddedAfterBaseline.Contains((string?)row["code"]),
             "notification_template_versions" => postBaselineTemplateIds.Contains(row["template_id"]?.ToString() ?? string.Empty),
+            "platform_providers" => PlatformProviderKeysAddedAfterBaseline.Contains((string?)row["provider_key"]),
+            "configuration_templates" => ConfigurationTemplateKeysAddedAfterBaseline.Contains((string?)row["template_key"]),
             _ => false,
         };
 

@@ -1,3 +1,4 @@
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
@@ -31,7 +32,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
     INotificationDispatcher notifications,
     IUnitOfWork unitOfWork)
 {
-    private const string ApprovalPermission = "attendance:approve";
+    private const string ApprovalPermission = PermissionCatalog.Attendance.Approve;
     // The bell opens the Inbox item (inbox plan S4.2).
     private static readonly string RelatedType = ONEVO.Application.Features.Inbox.Contracts.InboxNotificationNavigation.RelatedEntityType("attendance", "work_mode_change");
     private const string CreatedTemplate = "work_area_change_request_created";
@@ -202,7 +203,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
             currentUser.TenantId, context.Value!.Employee.Id, query.From, query.To,
             query.Status, (pageNumber - 1) * pageSize, pageSize, ct);
         var items = rows.Select(row => ToResponse(row, context.Value.Employee,
-            ResolveTimezone(context.Value.LegalEntity, row.Date))).ToArray();
+            ResolveTimezone(context.Value.LegalEntity))).ToArray();
         return Result<PagedResult<WorkAreaChangeRequestResponse>>.Success(
             new PagedResult<WorkAreaChangeRequestResponse>(items, pageNumber, pageSize, totalCount));
     }
@@ -238,7 +239,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
         var items = rows.Select(row =>
         {
             identities.TryGetValue(row.EmployeeId, out var requester);
-            return ToResponse(row, null, ResolveTimezone(value.LegalEntity, row.Date), null, requester?.DisplayName);
+            return ToResponse(row, null, ResolveTimezone(value.LegalEntity), null, requester?.DisplayName);
         }).ToArray();
         return Result<PagedResult<WorkAreaChangeRequestResponse>>.Success(
             new PagedResult<WorkAreaChangeRequestResponse>(items, pageNumber, pageSize, totalCount));
@@ -343,7 +344,6 @@ public sealed class WorkAreaChangeRequestWorkflow(
                 await requests.SaveChangesAsync(transactionCt);
                 var receiver = new WorkAreaChangeApproverResponse(
                     route.Value.ApproverEmployeeId,
-                    route.Value.ApproverUserId,
                     "Approver",
                     null);
                 return Result<WorkAreaChangeRequestResponse>.Success(
@@ -398,7 +398,6 @@ public sealed class WorkAreaChangeRequestWorkflow(
         var position = await positions.GetByIdAsync(currentUser.TenantId, route.ApproverPositionId, ct);
         var receiver = new WorkAreaChangeApproverResponse(
             route.ApproverEmployeeId,
-            route.ApproverUserId,
             approverEmployee is null ? "Approver" : DisplayName(approverEmployee),
             position?.Name);
         return Result<PreparedRequest>.Success(new(
@@ -491,9 +490,8 @@ public sealed class WorkAreaChangeRequestWorkflow(
             request.ReviewComment,
             receiver);
 
-    private string ResolveTimezone(
-        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, DateOnly date)
-        => AttendanceScheduleResolver.ResolveForDate(legalEntity, date, dateTime.UtcNow).Timezone;
+    private string ResolveTimezone(ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity)
+        => AttendanceScheduleResolver.LocalClock(legalEntity, dateTime.UtcNow).Timezone;
 
     private sealed record EmployeeContext(
         ONEVO.Domain.Features.CoreHr.Entities.Employee Employee,

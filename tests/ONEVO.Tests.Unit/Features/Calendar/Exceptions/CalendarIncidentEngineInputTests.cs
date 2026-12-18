@@ -17,7 +17,9 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Tests.Unit.Fakes;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 using CoreEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
 
@@ -55,8 +57,14 @@ public sealed class CalendarIncidentEngineInputTests
             .ReturnsAsync([new MeetingApplicationComplianceItem(_meeting.Id, _meeting.Title, _meeting.StartDate, _meeting.EndDate, 1800, 0, 0m, false)]);
     }
 
+    private FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
+    private LegalEntity? _legalEntity;
+
     private CalendarIncidentEngine Engine(params IEmployeeMeetingOccurrenceSource[] extra)
     {
+        var legalEntities = new Mock<ILegalEntityRepository>();
+        if (_legalEntity is not null)
+            legalEntities.Setup(l => l.GetByIdForTenantAsync(TenantId, _legalEntity.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_legalEntity);
         var employees = new Mock<CoreEmployeeRepository>();
         employees.Setup(e => e.GetByIdAsync(TenantId, _employee.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_employee);
         var connections = new Mock<IExternalCalendarConnectionRepository>();
@@ -66,9 +74,16 @@ public sealed class CalendarIncidentEngineInputTests
             .ReturnsAsync(Array.Empty<LeaveRequest>());
         var cases = new CalendarCaseService(Mock.Of<ICalendarIncidentRepository>(), Mock.Of<IExceptionRepository>(), Mock.Of<IInboxEscalationPolicyRegistry>(),
             Mock.Of<INotificationDispatcher>(), employees.Object);
+        // An employee with a legal entity has their reporting manager looked up: none here.
+        var authority = new Mock<IEmployeeAuthorityResolver>();
+        authority.Setup(a => a.ResolveApproverAsync(It.IsAny<EmployeeApprovalRouteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<EmployeeApprovalRoute>.NotFound("No approver."));
+        var authorities = new Mock<IEmployeeAuthorityResolverFactory>();
+        authorities.Setup(f => f.CreateForTenant(TenantId)).Returns(authority.Object);
         return new CalendarIncidentEngine(_events.Object, Mock.Of<ICalendarEventMeetingRepository>(), Mock.Of<ICalendarEventMeetingAttendanceRepository>(),
-            Mock.Of<ICalendarRecurrenceExpander>(), leaves.Object, Mock.Of<ILegalEntityRepository>(), employees.Object, connections.Object,
-            _compliance.Object, Mock.Of<IEmployeeAuthorityResolverFactory>(), [], cases, new FakeDateTimeProvider { UtcNow = Now }, _toggles.Object, extra);
+            Mock.Of<ICalendarRecurrenceExpander>(), leaves.Object, legalEntities.Object, employees.Object, connections.Object,
+            _compliance.Object, authorities.Object, [], cases, new FakeDateTimeProvider { UtcNow = Now }, _schedules,
+            _toggles.Object, extra);
     }
 
     [Theory]
@@ -85,6 +100,30 @@ public sealed class CalendarIncidentEngineInputTests
         (view.AgentUsageRatio is not null).Should().Be(hasEstimate);
         if (!monitoring)
             _compliance.Verify(c => c.ListAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Working_hours_follow_the_employees_schedule_for_each_date()
+    {
+        _legalEntity = new LegalEntity
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, Timezone = "UTC", StandardWorkingDays = "[1,2,3,4,5]",
+            WorkStartTime = new TimeOnly(9, 0), WorkEndTime = new TimeOnly(17, 0),
+        };
+        _employee.LegalEntityId = _legalEntity.Id;
+        // From Thu 15 Oct (inside the look-ahead) the employee works 10:00-14:00, Monday to Thursday.
+        _schedules = FakeWorkScheduleProvider.None()
+            .Add(_employee.Id, new DateOnly(2026, 10, 15), new TimeOnly(10, 0), new TimeOnly(14, 0), 0, 1, 2, 3, 4);
+
+        var input = await Engine().BuildInputAsync(TenantId, _employee.Id, default);
+
+        var hours = input!.Hours!;
+        hours.ForDate(new DateOnly(2026, 10, 14)).Should().BeEquivalentTo(
+            new CalendarDayHours(new TimeOnly(9, 0), new TimeOnly(17, 0), new HashSet<int> { 1, 2, 3, 4, 5 }));
+        hours.ForDate(new DateOnly(2026, 10, 15)).Should().BeEquivalentTo(
+            new CalendarDayHours(new TimeOnly(10, 0), new TimeOnly(14, 0), new HashSet<int> { 1, 2, 3, 4 }));
+        _schedules.LoadCalls.Should().Be(1);
+        _schedules.LastUpTo.Should().Be(DateOnly.FromDateTime(Now.AddDays(CalendarIncidentEngine.LookAheadDays).UtcDateTime));
     }
 
     [Fact]

@@ -132,12 +132,27 @@ public sealed class EmployeesControllerTests
             .ReturnsAsync(Result<EmployeeListPageResponse>.Success(new EmployeeListPageResponse([], 0, 1, 25)));
         var positionId = Guid.NewGuid(); var managerId = Guid.NewGuid();
 
-        await _sut.List(positionId: positionId, employmentTypes: new[] { "full_time", "intern" }, managerId: managerId,
+        await _sut.List(positionId: new[] { positionId }, employmentTypes: new[] { "full_time", "intern" }, managerId: new[] { managerId },
             sortBy: "manager", sortDir: "desc", ct: CancellationToken.None);
 
-        _mediator.Verify(m => m.Send(It.Is<ListEmployeesQuery>(q => q.PositionId == positionId
-            && q.EmploymentTypeCodes!.SequenceEqual(new[] { "full_time", "intern" }) && q.ReportingManagerId == managerId
+        _mediator.Verify(m => m.Send(It.Is<ListEmployeesQuery>(q => q.PositionIds!.SequenceEqual(new[] { positionId })
+            && q.EmploymentTypeCodes!.SequenceEqual(new[] { "full_time", "intern" }) && q.ReportingManagerIds!.SequenceEqual(new[] { managerId })
             && q.SortBy == "manager" && q.SortDescending), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task List_PassesRepeatedDepartmentIds_AsAnyOfFilter()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        _mediator
+            .Setup(m => m.Send(It.IsAny<ListEmployeesQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<EmployeeListPageResponse>.Success(new EmployeeListPageResponse([], 0, 1, 25)));
+
+        await _sut.List(departmentId: new[] { first, second }, ct: CancellationToken.None);
+
+        _mediator.Verify(m => m.Send(It.Is<ListEmployeesQuery>(q => q.DepartmentId == null
+            && q.DepartmentIds!.SequenceEqual(new[] { first, second })), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static string? PermissionOf(string actionName) =>

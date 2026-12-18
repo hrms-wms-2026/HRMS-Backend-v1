@@ -17,6 +17,7 @@ using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -37,6 +38,7 @@ public sealed class TeamAttendancePeriodReaderTests
     private readonly Mock<IAttendanceAlertResolutionLookup> _alerts = new();
     private readonly Mock<IEmployeeClockInPolicyResolver> _policies = new();
     private readonly Mock<ILeaveVisibilityScopeProvider> _leaveVisibility = new();
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
 
     private readonly List<AttendanceRecord> _records = [];
     private readonly List<LeaveRequest> _approvedLeaves = [];
@@ -74,7 +76,7 @@ public sealed class TeamAttendancePeriodReaderTests
 
     private TeamAttendancePeriodReader Reader() => new(
         _attendance.Object, _leaves.Object, _legalEntities.Object, _clock.Object, _employees.Object, _calendar.Object,
-        _positions.Object, _alerts.Object, _policies.Object, _leaveVisibility.Object);
+        _positions.Object, _schedules, _alerts.Object, _policies.Object, _leaveVisibility.Object);
 
     private Guid AddEmployee()
     {
@@ -223,6 +225,28 @@ public sealed class TeamAttendancePeriodReaderTests
         var days = (await Reader().LoadAsync(TenantId, [a], From, To)).Single().BucketByDate;
 
         days[Today].Should().Be(TeamAttendanceBuckets.Off);
+    }
+
+    [Fact]
+    public async Task Reader_EmployeeOverride_OnlyChangesThatEmployee_LoadsSchedulesOnce()
+    {
+        var a = AddEmployee();
+        var b = AddEmployee();
+        // From Wednesday 28 Oct, a works Wednesday and Thursday only; b keeps the legal entity's Mon-Fri.
+        _schedules.Add(a, new DateOnly(2026, 10, 28), new TimeOnly(10, 0), new TimeOnly(14, 0), 30, 3, 4);
+
+        var result = await Reader().LoadAsync(TenantId, [a, b], From, To);
+
+        var aDays = result.Single(r => r.EmployeeId == a).BucketByDate;
+        aDays[new DateOnly(2026, 10, 26)].Should().Be(TeamAttendanceBuckets.Absent); // Monday, before the change
+        aDays[new DateOnly(2026, 10, 28)].Should().Be(TeamAttendanceBuckets.Absent);
+        aDays[new DateOnly(2026, 10, 29)].Should().Be(TeamAttendanceBuckets.Absent);
+        aDays[Today].Should().Be(TeamAttendanceBuckets.Off); // Friday dropped by the override
+        var bDays = result.Single(r => r.EmployeeId == b).BucketByDate;
+        bDays[Today].Should().Be(TeamAttendanceBuckets.Pending);
+        _schedules.LoadCalls.Should().Be(1);
+        _schedules.LastEmployeeIds.Should().BeEquivalentTo(new[] { a, b });
+        _schedules.LastUpTo.Should().Be(To);
     }
 
     [Fact]

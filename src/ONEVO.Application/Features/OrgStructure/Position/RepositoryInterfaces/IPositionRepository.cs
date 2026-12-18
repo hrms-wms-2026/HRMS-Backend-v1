@@ -38,6 +38,10 @@ public interface IPositionRepository
     Task<int> CountActiveByDepartmentAsync(
         Guid tenantId, Guid legalEntityId, Guid departmentId, CancellationToken ct = default);
 
+    /// <summary>True when the company has at least one active position inside a department - the minimum
+    /// the Add Employee wizard needs, so "Add yourself as an employee" is offered only then.</summary>
+    Task<bool> AnyActiveWithDepartmentAsync(Guid tenantId, CancellationToken ct = default);
+
     // Batched variant of CountActiveByDepartmentAsync: single grouped query for a page/tree of
     // departments instead of one query per department. Missing keys mean zero active positions.
     Task<IReadOnlyDictionary<Guid, int>> CountActiveByDepartmentIdsAsync(
@@ -76,6 +80,12 @@ public interface IPositionRepository
 
     Task<IReadOnlyList<ManagementCoverageRecord>> ListCoverageByOwnerPositionAsync(
         Guid tenantId, Guid legalEntityId, Guid ownerPositionId, CancellationToken ct = default);
+
+    // Every ACTIVE coverage record in one legal entity, whatever the owner. One query lets the
+    // visibility resolver walk the reporting-structure position tree in memory instead of one
+    // lookup per level.
+    Task<IReadOnlyList<ManagementCoverageRecord>> ListActiveCoverageByLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, CancellationToken ct = default);
 
     Task<ManagementCoverageRecord?> GetCoverageRecordByIdAsync(
         Guid tenantId, Guid id, CancellationToken ct = default);

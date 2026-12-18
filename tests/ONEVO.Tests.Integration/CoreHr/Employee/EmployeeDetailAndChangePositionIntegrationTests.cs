@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.Auth.Permission.Services;
 using ONEVO.Tests.Integration.TestDoubles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -144,6 +145,8 @@ public sealed class EmployeeDetailAndChangePositionIntegrationTests : IAsyncLife
             IsPrimary = true,
         });
 
+        TestUsers.AddForNewEmployees(db);
+        TestUsers.Add(db, _tenantId, _adminUserId); // position_assignments.created_by_id has a key to users (task 39c)
         await db.SaveChangesAsync();
 
         var assignmentRepo = PositionAssignmentRepositoryTestSupport.CreateRepository(db);
@@ -308,7 +311,8 @@ public sealed class EmployeeDetailAndChangePositionIntegrationTests : IAsyncLife
             new EfUserRepository(db),
             new EfTenantRepository(db),
             new EmployeeOffboardingLockGuard(employees),
-            new AllowAllManageScopeGuard());
+            new AllowAllManageScopeGuard(),
+            new PositionRoleSync(new EfPositionRoleSyncRepository(db), _clock));
     }
 
     private Position NewPosition(Guid id, string name) => new()

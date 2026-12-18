@@ -36,5 +36,6 @@ public interface IBulkOnboardingRowValidator
         IReadOnlyDictionary<string, string?> mapping,
         ISet<string> emailsSeenInThisFile,
         CancellationToken ct,
-        Models.BulkOnboardingResolutionState? resolutionState = null);
+        Models.BulkOnboardingResolutionState? resolutionState = null,
+        IReadOnlySet<string>? workEmailsInFile = null);
 }

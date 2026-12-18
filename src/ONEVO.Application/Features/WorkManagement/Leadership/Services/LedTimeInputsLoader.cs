@@ -3,6 +3,7 @@ using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.WorkManagement.Leadership.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Planner;
@@ -29,7 +30,8 @@ public sealed class LedTimeInputsLoader(
     ILegalEntityRepository legalEntities,
     ICalendarEventRepository calendarEvents,
     ILeaveRequestReadRepository leaveRequests,
-    PlannerOptions plannerOptions)
+    PlannerOptions plannerOptions,
+    IEmployeeWorkScheduleProvider workSchedules)
 {
     public async Task<LedTimeInputs> LoadAsync(Guid tenantId, Guid userId, string? periodText, Guid? projectId, Guid? objectiveId,
         bool includeExpected, CancellationToken ct)
@@ -80,8 +82,9 @@ public sealed class LedTimeInputsLoader(
         return empty with { People = inputs, Tasks = tasks };
     }
 
-    /// <summary>Capacity per person for the whole window: their legal entity's working weekdays and hours, holidays, hire
-    /// and termination, less approved leave (the Weekly Work Progress sources). Missing = no working hours.</summary>
+    /// <summary>Capacity per person for the whole window: on each date the working weekdays and hours of the schedule in force
+    /// that day (their own version, or their legal entity's hours), holidays, hire and termination, less approved leave (the
+    /// Weekly Work Progress sources). Missing = no working hours. Every person's schedule is read once.</summary>
     private async Task<Dictionary<Guid, int?>> ExpectedMinutesAsync(Guid tenantId, IReadOnlyCollection<Guid> personIds,
         LedDueWindow window, CancellationToken ct)
     {
@@ -92,21 +95,28 @@ public sealed class LedTimeInputsLoader(
         var holidays = (await calendarEvents.ListHolidayDatesAsync(tenantId, window.From, window.To, ct)).ToHashSet();
         var leaves = (await leaveRequests.ListApprovedCoveringAsync(tenantId, personIds, window.From, window.To, ct))
             .ToLookup(l => l.EmployeeId);
+        var schedules = await workSchedules.LoadAsync(tenantId, rows.Keys.ToList(), window.To, ct);
 
         var result = new Dictionary<Guid, int?>();
         foreach (var (id, employee) in rows)
         {
             var entity = employee.LegalEntityId is Guid entityId ? entities.GetValueOrDefault(entityId) : null;
-            if (entity is null || !AttendanceScheduleResolver.IsScheduleConfigured(entity)
-                || !TimeZoneInfo.TryFindSystemTimeZoneById(entity.Timezone!, out var zone))
+            if (entity is null || !TimeZoneInfo.TryFindSystemTimeZoneById(entity.Timezone ?? string.Empty, out var zone))
             {
                 result[id] = null;
                 continue;
             }
-            var leaveHours = LeaveWorkWindow.HoursByDate(leaves[id], window.From, window.To, zone, entity.WorkStartTime, entity.WorkEndTime);
+            (IReadOnlySet<int> WorkingWeekdays, TimeOnly Start, TimeOnly End)? WindowOn(DateOnly date)
+            {
+                var schedule = schedules.For(id, entity, date);
+                return AttendanceScheduleResolver.IsScheduleConfigured(entity, schedule)
+                    ? (schedule.WorkingDays, schedule.Start!.Value, schedule.End!.Value)
+                    : null;
+            }
+            var leaveHours = LeaveWorkWindow.HoursByDate(leaves[id], window.From, window.To, zone,
+                date => WindowOn(date) is { } w ? (w.Start, w.End) : ((TimeOnly?, TimeOnly?))(null, null));
             result[id] = LedTimeProgressCalculator.ExpectedMinutes(
-                AttendanceScheduleResolver.ParseWorkingDays(entity.StandardWorkingDays), entity.WorkStartTime, entity.WorkEndTime,
-                holidays, window.From, window.To, employee.HireDate, employee.TerminationDate, leaveHours);
+                WindowOn, holidays, window.From, window.To, employee.HireDate, employee.TerminationDate, leaveHours);
         }
         return result;
     }

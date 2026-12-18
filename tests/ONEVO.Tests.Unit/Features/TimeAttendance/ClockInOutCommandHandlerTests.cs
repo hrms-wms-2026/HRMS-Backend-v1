@@ -12,6 +12,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -215,7 +216,8 @@ public sealed class ClockInOutCommandHandlerTests
             new ClockInPolicy { Id = Guid.NewGuid() },
             "configured",
             new AllowedClockInMethods(true, false, false, false, false, null),
-            LocalDayWindow);
+            LocalDayWindow,
+            new EffectiveWorkSchedule(new(9, 0), new(17, 30), null, new HashSet<int> { 1, 2, 3, 4, 5 }, EffectiveWorkSchedule.SourceLegalEntity));
 
         var result = await fixture.ClockIn.HandleForContextAsync(context, "tray", CancellationToken.None);
 
@@ -367,6 +369,56 @@ public sealed class ClockInOutCommandHandlerTests
     }
 
     [Fact]
+    public async Task ClockOut_WhenOnlyAnEarlierWorkDayIsOpen_RejectsWithoutClosingIt()
+    {
+        // Forgot to clock out on an earlier day and calls the API directly: the old session must not
+        // be stamped with "now" (that would count the whole gap as worked time).
+        var fixture = CreateFixture();
+        var previous = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+            Date = WorkDate.AddDays(-3), ActualStart = UtcNow.AddDays(-3)
+        };
+        fixture.Attendance
+            .Setup(x => x.GetTrackedRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AttendanceRecord?)null);
+        fixture.Attendance
+            .Setup(x => x.GetOldestOpenRecordBeforeAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(previous);
+
+        var result = await fixture.ClockOut.Handle(new ClockOutCommand(), CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Equal(ClockOutCommandHandler.PreviousWorkdaySessionOpen, result.Error);
+        Assert.Null(previous.ActualEnd);
+        fixture.Attendance.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClockIn_TodayIsAllowedWhileAnEarlierWorkDayIsStillOpen()
+    {
+        // Resolving the earlier day is a separate correction; it never blocks today's clock-in.
+        var fixture = CreateFixture();
+        fixture.Attendance
+            .Setup(x => x.GetTrackedRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AttendanceRecord?)null);
+        fixture.Attendance
+            .Setup(x => x.GetOldestOpenRecordBeforeAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AttendanceRecord
+            {
+                Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+                Date = WorkDate.AddDays(-1), ActualStart = UtcNow.AddDays(-1)
+            });
+
+        var result = await fixture.ClockIn.Handle(new ClockInCommand("web"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        fixture.Attendance.Verify(x => x.AddRecordAsync(
+            It.Is<AttendanceRecord>(r => r.Date == WorkDate), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ClockOut_RejectsWhenClockInHasNotBeenSet()
     {
         var fixture = CreateFixture();
@@ -437,6 +489,44 @@ public sealed class ClockInOutCommandHandlerTests
         Assert.Equal(409, result.StatusCode);
         Assert.Equal("open_break_must_be_ended_before_clock_out", result.Error);
         fixture.Attendance.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClockOut_ClosesBreakLeftOpenOnEarlierDayAtThatDaysEndAndClocksOut()
+    {
+        // A break left open days ago (app closed mid-break) is not today's break: the tray shows
+        // "not on break", so it must not block today's clock-out.
+        var fixture = CreateFixture();
+        var record = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(),
+            TenantId = TenantId,
+            EmployeeId = EmployeeId,
+            Date = WorkDate,
+            ActualStart = UtcNow.AddHours(-8),
+            RequiredWorkMinutes = 480,
+            Status = AttendanceRecord.StatusActive
+        };
+        // 2026-08-17 14:00 Colombo; that local day ends 2026-08-17 18:30 UTC.
+        var staleBreak = new BreakRecord
+        {
+            TenantId = TenantId,
+            EmployeeId = EmployeeId,
+            BreakStart = new DateTimeOffset(2026, 8, 17, 8, 30, 0, TimeSpan.Zero)
+        };
+        fixture.Attendance
+            .Setup(x => x.GetTrackedRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(record);
+        fixture.Attendance
+            .Setup(x => x.GetAnyOpenBreakTrackedAsync(TenantId, EmployeeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(staleBreak);
+
+        var result = await fixture.ClockOut.Handle(new ClockOutCommand(), CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Equal(new DateTimeOffset(2026, 8, 17, 18, 30, 0, TimeSpan.Zero), staleBreak.BreakEnd);
+        Assert.Equal(UtcNow, record.ActualEnd);
+        Assert.Equal(480, record.WorkedMinutes);
     }
 
     [Fact]
@@ -556,7 +646,8 @@ public sealed class ClockInOutCommandHandlerTests
             new ClockInPolicy { Id = Guid.NewGuid() },
             policyStatus,
             allowedMethods ?? new AllowedClockInMethods(true, false, false, false, false, null),
-            LocalDayWindow);
+            LocalDayWindow,
+            new EffectiveWorkSchedule(new(9, 0), new(17, 30), null, new HashSet<int> { 1, 2, 3, 4, 5 }, EffectiveWorkSchedule.SourceLegalEntity));
 
         var todayState = new Mock<IAttendanceTodayStateService>();
         todayState.Setup(x => x.ResolveContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Result<AttendanceTodayContext>.Success(context));

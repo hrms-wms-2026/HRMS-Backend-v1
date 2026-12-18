@@ -6,11 +6,13 @@ using ONEVO.Application.Features.CoreHr.EmployeeAuthority.Models;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -45,6 +47,55 @@ public sealed class AttendanceTodayMissingClockOutTests
         result.Value.AttentionSeverity.Should().Be("critical");
         result.Value.AttentionLabel.Should().Contain("Aug 19");
         result.Value.AttentionWorkDate.Should().Be(new DateOnly(2026, 8, 19));
+        result.Value.PreviousOpenSession.Should().Be(
+            new AttendancePreviousOpenSession(new DateOnly(2026, 8, 19), openRecord.ActualStart!.Value, false));
+        // Today's own day is untouched: the employee can still clock in today.
+        result.Value.WorkDate.Should().Be(new DateOnly(2026, 8, 21));
+        result.Value.CanClockIn.Should().BeTrue();
+        result.Value.CanClockOut.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Today_StalePriorDayWithPendingClockOutCorrection_MarksCorrectionPending()
+    {
+        var openRecord = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+            Date = new DateOnly(2026, 8, 18), ActualStart = UtcNow.AddHours(-72), ActualEnd = null,
+            Status = AttendanceRecord.StatusActive
+        };
+        var fixture = CreateFixture(todayRecord: null, openRecordFromPriorDay: openRecord, clockOutCorrectionPending: true);
+
+        var result = await fixture.Service.GetTodayAsync();
+
+        result.Value!.PreviousOpenSession!.WorkDate.Should().Be(new DateOnly(2026, 8, 18));
+        result.Value.PreviousOpenSession.CorrectionPending.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Today_ClockedInTodayWhilePriorDayStillOpen_StillSurfacesPriorDay()
+    {
+        // Today's open session is the most recent open row; the forgotten one must not disappear behind it.
+        var openRecord = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+            Date = new DateOnly(2026, 8, 19), ActualStart = UtcNow.AddHours(-48), ActualEnd = null,
+            Status = AttendanceRecord.StatusActive
+        };
+        var todayRecord = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+            Date = new DateOnly(2026, 8, 21), ActualStart = UtcNow.AddHours(-1), ActualEnd = null,
+            Status = AttendanceRecord.StatusOnTime
+        };
+        var fixture = CreateFixture(todayRecord, openRecord);
+
+        var result = await fixture.Service.GetTodayAsync();
+
+        result.Value!.WorkDate.Should().Be(new DateOnly(2026, 8, 21));
+        result.Value.CanClockOut.Should().BeTrue();
+        result.Value.PreviousOpenSession!.WorkDate.Should().Be(new DateOnly(2026, 8, 19));
+        result.Value.AttentionType.Should().Be("missing_clock_out");
     }
 
     [Fact]
@@ -65,6 +116,7 @@ public sealed class AttendanceTodayMissingClockOutTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.AttentionType.Should().NotBe("missing_clock_out");
         result.Value.AttentionWorkDate.Should().BeNull();
+        result.Value.PreviousOpenSession.Should().BeNull();
     }
 
     [Fact]
@@ -127,7 +179,8 @@ public sealed class AttendanceTodayMissingClockOutTests
 
     private static Fixture CreateFixture(
         AttendanceRecord? todayRecord,
-        AttendanceRecord? openRecordFromPriorDay)
+        AttendanceRecord? openRecordFromPriorDay,
+        bool clockOutCorrectionPending = false)
     {
         var currentUser = new Mock<ICurrentUser>();
         currentUser.SetupGet(x => x.IsAuthenticated).Returns(true);
@@ -170,7 +223,15 @@ public sealed class AttendanceTodayMissingClockOutTests
             attendance.Setup(x => x.GetRecordAsync(TenantId, EmployeeId, openRecordFromPriorDay.Date, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(openRecordFromPriorDay);
         attendance.Setup(x => x.GetAnyOpenRecordAsync(TenantId, EmployeeId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(openRecordFromPriorDay);
+            .ReturnsAsync(todayRecord is { ActualStart: not null, ActualEnd: null } ? todayRecord : openRecordFromPriorDay);
+        attendance.Setup(x => x.GetOldestOpenRecordBeforeAsync(TenantId, EmployeeId, It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, Guid _, DateOnly before, CancellationToken _) =>
+                openRecordFromPriorDay is not null && openRecordFromPriorDay.Date < before ? openRecordFromPriorDay : null);
+        var corrections = new Mock<IAttendanceCorrectionRepository>();
+        if (openRecordFromPriorDay is not null)
+            corrections.Setup(x => x.HasPendingForRecordAsync(
+                    TenantId, EmployeeId, openRecordFromPriorDay.Id, AttendanceCorrection.TypeClockOut, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(clockOutCorrectionPending);
         attendance.Setup(x => x.ListBreaksAsync(TenantId, EmployeeId, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
@@ -202,7 +263,8 @@ public sealed class AttendanceTodayMissingClockOutTests
         var service = new AttendanceTodayStateService(
             currentUser.Object, dateTime.Object, employees.Object, legalEntities.Object,
             policies.Object, attendance.Object, authority.Object, expectedWorkAreas,
-            workModes.Object, toggles.Object);
+            workModes.Object, toggles.Object, FakeWorkScheduleProvider.None(),
+            corrections: corrections.Object);
 
         return new Fixture(service);
     }

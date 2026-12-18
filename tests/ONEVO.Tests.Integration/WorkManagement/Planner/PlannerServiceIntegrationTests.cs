@@ -55,7 +55,8 @@ public sealed class PlannerServiceIntegrationTests
         return new PlannerService(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             employees, new UnitOfWork(db),
-            new MeetingTestClock(now ?? Now), Options.Create(new PlannerOptions { Enabled = enabled }));
+            new MeetingTestClock(now ?? Now), Options.Create(new PlannerOptions { Enabled = enabled }),
+            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
     }
 
     private static async Task<Result<PlannerDayResponse>> PlanAsync(World w, Guid taskId, DateTimeOffset start, DateTimeOffset end)
@@ -462,7 +463,7 @@ public sealed class PlannerServiceIntegrationTests
                 db.EmployeeHierarchyClosures.Add(new EmployeeHierarchyClosure
                 {
                     TenantId = w.H.TenantId, AncestorEmployeeId = ancestor, DescendantEmployeeId = w.Employee, Depth = depth,
-                    SourcePositionAssignmentId = Guid.NewGuid(), GeneratedAt = DateTimeOffset.UtcNow,
+                    SourcePositionAssignmentId = w.H.ClosureSourceFor(db, w.Employee), GeneratedAt = DateTimeOffset.UtcNow,
                 });
             var series = w.H.AddSeries(db, w.At, Local(15).ToUniversalTime());
             series.Title = "1:1 with HR";

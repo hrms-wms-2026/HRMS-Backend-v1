@@ -37,7 +37,8 @@ public class NotificationEventMigrationTests
         "leave_request_approved", "leave_request_rejected",
         "leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled",
         "calendar_event_participant_added", "calendar_event_updated", "calendar_event_cancelled",
-        "calendar_event_participant_removed", "calendar_event_meeting_link_removed"
+        "calendar_event_participant_removed", "calendar_event_meeting_link_removed",
+        "onboarding_position_approval_requested"
     ];
 
     public static TheoryData<string> MigratedEvents()
@@ -123,7 +124,7 @@ public class NotificationEventMigrationTests
             new NotificationTestFakes.FakeRuleRepository(), store, new NotificationTestFakes.FakeDeliveryRepository(),
             new NotificationTemplateRenderer(), new Mock<IOutboxWriter>().Object, clock.Object,
             NullLogger<NotificationOrchestrator>.Instance, inbox.Object);
-        var dispatcher = new NotificationDispatcher(inbox.Object, orchestrator);
+        var dispatcher = new NotificationDispatcher(inbox.Object, new Mock<IOutboxWriter>().Object, orchestrator);
 
         var variables = Placeholder.Matches(seeded.InAppTitleTemplate + seeded.InAppBodyTemplate)
             .Select(m => m.Groups[1].Value).Distinct().ToDictionary(v => v, v => $"<{v}>");

@@ -13,6 +13,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.Monitoring.Policy;
 
@@ -87,7 +88,8 @@ public class GetEffectiveTrayPolicyQueryHandlerTests
         null,
         "configured",
         allowedMethods,
-        new AttendanceLocalDayWindow(_clock.UtcNow, _clock.UtcNow.AddDays(1)));
+        new AttendanceLocalDayWindow(_clock.UtcNow, _clock.UtcNow.AddDays(1)),
+        EffectiveWorkSchedule.FromLegalEntity(null));
 
     private void Set(MonitoringCapability capability, bool enabled) =>
         _toggles.Setup(t => t.IsEnabledAsync(

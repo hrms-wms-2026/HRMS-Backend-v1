@@ -53,19 +53,20 @@ public sealed class TeamPlannerServiceIntegrationTests
         => db.EmployeeHierarchyClosures.Add(new EmployeeHierarchyClosure
         {
             TenantId = h.TenantId, AncestorEmployeeId = ancestor, DescendantEmployeeId = descendant, Depth = depth,
-            SourcePositionAssignmentId = Guid.NewGuid(), GeneratedAt = DateTimeOffset.UtcNow,
+            SourcePositionAssignmentId = h.ClosureSourceFor(db, descendant), GeneratedAt = DateTimeOffset.UtcNow,
         });
 
     private static TeamPlannerService Service(ApplicationDbContext db, bool enabled = true)
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             new EfEmployeeRepository(db), new EfLeaveRequestReadRepository(db), new MeetingTestClock(Now),
-            Options.Create(new PlannerOptions { Enabled = enabled }));
+            Options.Create(new PlannerOptions { Enabled = enabled }), new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static PlannerService Planner(ApplicationDbContext db)
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
-            new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(Now), Options.Create(new PlannerOptions { Enabled = true }));
+            new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(Now), Options.Create(new PlannerOptions { Enabled = true }),
+            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static async Task<Result<PlannerPersonRangeResponse>> RangeAsync(World w, Guid caller, DateOnly from, DateOnly to,
         bool callerCanReadLeave = true)

@@ -305,6 +305,9 @@ public sealed class ListEmployeesQueryHandlerAuthorityResolverIntegrationTests
         public Task<EmployeeListItemResponse?> GetVisibleByIdAsync(
             Guid tenantId, EmployeeVisibilityScope scope, Guid employeeId, CancellationToken ct = default)
             => throw new NotImplementedException();
+        public Task<IReadOnlyList<Guid>> ListVisibleIdsAsync(
+            Guid tenantId, EmployeeVisibilityScope scope, CancellationToken ct = default)
+            => throw new NotImplementedException();
         public Task<EmployeeEntity?> GetByIdAsync(Guid tenantId, Guid employeeId, CancellationToken ct = default)
             => throw new NotImplementedException();
         public Task<Guid?> GetLegalEntityIdAsync(Guid tenantId, Guid employeeId, CancellationToken ct = default)
@@ -319,6 +322,8 @@ public sealed class ListEmployeesQueryHandlerAuthorityResolverIntegrationTests
         public Task<bool> EmailExistsAsync(Guid tenantId, string email, Guid? excludeId, CancellationToken ct = default)
             => throw new NotImplementedException();
         public Task<bool> EmployeeExistsInLegalEntityAsync(Guid tenantId, Guid legalEntityId, string email, Guid? excludeId, CancellationToken ct = default)
+            => throw new NotImplementedException();
+        public Task<Guid?> FindIdByEmailInLegalEntityAsync(Guid tenantId, Guid legalEntityId, string email, CancellationToken ct = default)
             => throw new NotImplementedException();
         public Task<bool> EmployeeNumberExistsAsync(Guid tenantId, string employeeNumber, Guid? excludeId, CancellationToken ct = default)
             => throw new NotImplementedException();

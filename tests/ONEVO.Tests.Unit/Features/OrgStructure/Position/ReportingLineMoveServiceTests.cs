@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Moq;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.EmployeeHierarchyClosure.RepositoryInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Infrastructure.Persistence;
 using ONEVO.Infrastructure.Persistence.Interceptors;
@@ -16,6 +17,7 @@ public sealed class ReportingLineMoveServiceTests
 {
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly Guid _legalEntityId = Guid.NewGuid();
+    private readonly Mock<IOutboxWriter> _outbox = new();
 
     [Fact]
     public async Task MoveAsync_SelectedLeadAndTeam_ChangesOnlyLeadManager()
@@ -64,6 +66,13 @@ public sealed class ReportingLineMoveServiceTests
         Assert.Contains(notifications, notification => notification.RecipientUserId == newManager.UserId);
         Assert.DoesNotContain(notifications, notification => notification.RecipientUserId == firstMember.UserId);
         Assert.DoesNotContain(notifications, notification => notification.RecipientUserId == secondMember.UserId);
+
+        // Each bell row gets its live push, committed with the move.
+        foreach (var notification in notifications)
+            _outbox.Verify(outbox => outbox.EnqueueAsync(
+                OutboxMessageTypes.NotificationWebRealtime,
+                new NotificationWebRealtimePayload(_tenantId, notification.RecipientUserId, notification.Id),
+                _tenantId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -220,7 +229,7 @@ public sealed class ReportingLineMoveServiceTests
             .Returns(Task.CompletedTask);
         var clock = new Mock<IDateTimeProvider>();
         clock.SetupGet(provider => provider.UtcNow).Returns(DateTimeOffset.Parse("2026-10-14T08:00:00Z"));
-        return new ReportingLineMoveService(db, new PositionPeopleChartReader(db), hierarchy.Object, clock.Object);
+        return new ReportingLineMoveService(db, new PositionPeopleChartReader(db), hierarchy.Object, clock.Object, _outbox.Object);
     }
 
     private Guid AddPosition(ApplicationDbContext db, string name, Guid? reportsTo)

@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Auth.Login.Commands.BaseGoogleLogin;
 using ONEVO.Application.Features.Auth.Login.Commands.BaseLogin;
 using ONEVO.Application.Features.Auth.Login.Commands.SelectWorkspace;
 using ONEVO.Application.Features.Auth.Login.DTOs.Responses;
+using ONEVO.Application.Features.Auth.Login.Queries.GetAdminGoogleSsoConfig;
 
 namespace ONEVO.Api.Controllers.Tenant.Auth;
 
@@ -29,6 +30,7 @@ public class AuthLoginController : ControllerBase
 
     /// <summary>Base-host credential-first email + password login only. Tenant-host password login is not supported.</summary>
     [HttpPost("login")]
+    // Public by design: base-host only, generic credential failure; AuthRateLimiting per IP and per email.
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
@@ -43,7 +45,10 @@ public class AuthLoginController : ControllerBase
         var baseResult = await _mediator.Send(new BaseLoginCommand(request.Email, request.Password, ip, ua), ct);
 
         if (!baseResult.IsSuccess)
+        {
+            ONEVO.Application.Common.Observability.CrownusMetrics.RecordSignInFailure("tenant", baseResult.StatusCode ?? 400);
             return Problem(baseResult.Error, statusCode: baseResult.StatusCode ?? 400);
+        }
 
         var baseDto = baseResult.Value!;
         if (baseDto.WorkspaceSelection is not null)
@@ -62,6 +67,7 @@ public class AuthLoginController : ControllerBase
 
     /// <summary>Complete base-domain login after multiple candidate workspaces were offered.</summary>
     [HttpPost("login/select-workspace")]
+    // Public by design: needs the short-lived login_challenge from a proven login; AuthRateLimiting per IP and per challenge.
     [AllowAnonymous]
     public async Task<IActionResult> SelectWorkspace([FromBody] SelectWorkspaceRequest request, CancellationToken ct)
     {
@@ -76,6 +82,7 @@ public class AuthLoginController : ControllerBase
 
     /// <summary>Base-domain Google login: verify Google identity first, then resolve eligible workspace(s).</summary>
     [HttpPost("login/google")]
+    // Public by design: Google ID token verified server-side; AuthRateLimiting per IP and per token.
     [AllowAnonymous]
     public async Task<IActionResult> LoginWithGoogle([FromBody] BaseGoogleLoginRequest request, CancellationToken ct)
     {
@@ -88,7 +95,19 @@ public class AuthLoginController : ControllerBase
         var baseResult = await _mediator.Send(new BaseGoogleLoginCommand(request.GoogleIdToken, ip, ua), ct);
 
         if (!baseResult.IsSuccess)
-            return Problem(baseResult.Error, statusCode: baseResult.StatusCode ?? 400);
+        {
+            ONEVO.Application.Common.Observability.CrownusMetrics.RecordSignInFailure("tenant", baseResult.StatusCode ?? 400);
+            // google_auth_failed (401) or no_access (403): the web login page switches on "code".
+            var problem = new ProblemDetails
+            {
+                Status = baseResult.StatusCode ?? StatusCodes.Status400BadRequest,
+                Title = "Google sign-in failed.",
+                Detail = baseResult.Error,
+            };
+            if (!string.IsNullOrWhiteSpace(baseResult.ErrorCode))
+                problem.Extensions["code"] = baseResult.ErrorCode;
+            return new ObjectResult(problem) { StatusCode = problem.Status };
+        }
 
         var baseDto = baseResult.Value!;
         if (baseDto.WorkspaceSelection is not null)
@@ -103,5 +122,32 @@ public class AuthLoginController : ControllerBase
 
         var sessionResult = Result<LoginResponseDto>.Success(baseDto.Session!);
         return await this.HandleSessionResultAsync(sessionResult, _env);
+    }
+
+    /// <summary>
+    /// Public Google SSO config for the root-host web login page: whether Google sign-in is usable
+    /// and its public clientId. Anonymous because the page needs it before anyone signs in.
+    /// Reuses the admin portal's query on purpose (same platform_oauth_apps row, same "never return
+    /// secret material" rule) so there is a single definition of "Google SSO is enabled".
+    /// Root-host only, like <see cref="LoginWithGoogle"/>.
+    /// </summary>
+    [HttpGet("google-config")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GoogleConfig(CancellationToken ct)
+    {
+        if (_tenantContext.ContextMode == TenantContextMode.Tenant)
+            return Problem("Google sign-in is not available on this host.", statusCode: 400);
+
+        var result = await _mediator.Send(new GetAdminGoogleSsoConfigQuery(), ct);
+        var enabled = result.IsSuccess
+            && result.Value is { Enabled: true }
+            && !string.IsNullOrWhiteSpace(result.Value.ClientId);
+
+        // Explicit allowlist projection: only these two fields ever leave this endpoint.
+        return Ok(new AdminGoogleSsoConfigDto
+        {
+            Enabled = enabled,
+            ClientId = enabled ? result.Value!.ClientId : null
+        });
     }
 }

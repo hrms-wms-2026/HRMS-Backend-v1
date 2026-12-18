@@ -94,6 +94,91 @@ public sealed class EfMeetingAttendanceRepository : IMeetingAttendanceRepository
             byOccurrence.TryGetValue(d.TaskId, out var intervals) ? intervals : [])).ToList();
     }
 
+    public async Task<IReadOnlyList<MeetingAttendanceReportItem>> ListReportOccurrencesAsync(Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var ids = employeeIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return [];
+        var (fromUtc, toUtc, nowUtc) = (from.ToUniversalTime(), to.ToUniversalTime(), now.ToUniversalTime());
+
+        // Ended occurrences in the window that at least one of the employees may attend: a series participant, or an
+        // occurrence "add". Titles (and dropping a removed occurrence) are the caller's, through IMeetingRepository.
+        var occurrences = await (
+                from d in _db.MeetingDetails.AsNoTracking()
+                join s in _db.MeetingSeries.AsNoTracking() on d.SeriesId equals s.Id
+                where d.TenantId == tenantId && s.TenantId == tenantId
+                    && d.CancelledAt == null && d.StartAt >= fromUtc && d.StartAt < toUtc && d.EndAt <= nowUtc
+                    && (_db.CalendarEventParticipants.Any(p => p.MeetingSeriesId == d.SeriesId && ids.Contains(p.EmployeeId) && !p.IsDeleted)
+                        || _db.MeetingOccurrenceAttendees.Any(a => a.OccurrenceTaskId == d.TaskId
+                            && a.AttendeeKind == MeetingAttendeeKinds.Employee && a.EmployeeId != null && ids.Contains(a.EmployeeId.Value)
+                            && a.Change == MeetingAttendeeChanges.Add))
+                select new
+                {
+                    d.TaskId, d.SeriesId, d.StartAt, d.EndAt, d.IsAllDay, d.IsPrivate, d.AttendanceStatus,
+                    d.CalendarEventMeetingId, s.OrganizerEmployeeId,
+                })
+            .ToListAsync(ct);
+        if (occurrences.Count == 0)
+            return [];
+
+        var taskIds = occurrences.Select(o => o.TaskId).Distinct().ToList();
+        var seriesIds = occurrences.Select(o => o.SeriesId).Distinct().ToList();
+
+        var participants = (await _db.CalendarEventParticipants.AsNoTracking()
+                .Where(p => p.TenantId == tenantId && p.MeetingSeriesId != null && seriesIds.Contains(p.MeetingSeriesId.Value)
+                    && ids.Contains(p.EmployeeId) && !p.IsDeleted)
+                .Select(p => new { SeriesId = p.MeetingSeriesId!.Value, p.EmployeeId })
+                .ToListAsync(ct))
+            .ToLookup(p => p.SeriesId, p => p.EmployeeId);
+
+        var overrides = (await _db.MeetingOccurrenceAttendees.AsNoTracking()
+                .Where(a => a.TenantId == tenantId && taskIds.Contains(a.OccurrenceTaskId)
+                    && a.AttendeeKind == MeetingAttendeeKinds.Employee && a.EmployeeId != null && ids.Contains(a.EmployeeId.Value))
+                .Select(a => new { a.OccurrenceTaskId, EmployeeId = a.EmployeeId!.Value, a.Change })
+                .ToListAsync(ct))
+            .ToLookup(a => a.OccurrenceTaskId);
+
+        var records = (await _db.CalendarEventMeetingAttendances.AsNoTracking()
+                .Where(a => a.TenantId == tenantId && a.OccurrenceTaskId != null && taskIds.Contains(a.OccurrenceTaskId.Value)
+                    && a.EmployeeId != null && ids.Contains(a.EmployeeId.Value))
+                .Select(a => new { TaskId = a.OccurrenceTaskId!.Value, EmployeeId = a.EmployeeId!.Value, a.JoinedAt, a.LeftAt })
+                .ToListAsync(ct))
+            .ToLookup(a => (a.TaskId, a.EmployeeId));
+
+        var linkIds = occurrences.Where(o => o.CalendarEventMeetingId != null).Select(o => o.CalendarEventMeetingId!.Value)
+            .Distinct().ToList();
+        var providers = linkIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _db.CalendarEventMeetings.AsNoTracking()
+                .Where(m => m.TenantId == tenantId && linkIds.Contains(m.Id))
+                .ToDictionaryAsync(m => m.Id, m => m.Provider, ct);
+
+        var result = new List<MeetingAttendanceReportItem>();
+        foreach (var o in occurrences)
+        {
+            var changes = overrides[o.TaskId].ToList();
+            // The same rule as ListEmployeeOccurrencesAsync: a series participant without a "remove" for this occurrence,
+            // or anyone else with an "add".
+            var attendees = participants[o.SeriesId]
+                .Where(e => !changes.Any(c => c.EmployeeId == e && c.Change == MeetingAttendeeChanges.Remove))
+                .ToHashSet();
+            var seriesMembers = participants[o.SeriesId].ToHashSet();
+            foreach (var added in changes.Where(c => c.Change == MeetingAttendeeChanges.Add && !seriesMembers.Contains(c.EmployeeId)))
+                attendees.Add(added.EmployeeId);
+
+            var provider = o.CalendarEventMeetingId is Guid linkId && providers.TryGetValue(linkId, out var p) ? p : null;
+            foreach (var employeeId in attendees)
+            {
+                var intervals = records[(o.TaskId, employeeId)]
+                    .Select(r => (r.JoinedAt, r.LeftAt)).ToList();
+                result.Add(new MeetingAttendanceReportItem(employeeId, o.TaskId, o.SeriesId, o.StartAt, o.EndAt, o.IsAllDay,
+                    o.IsPrivate, o.AttendanceStatus, provider, o.OrganizerEmployeeId, intervals));
+            }
+        }
+        return result;
+    }
+
     public async Task<IReadOnlyList<MeetingAttendanceSession>> ListUnmatchedSessionsAsync(Guid tenantId, Guid linkId, CancellationToken ct = default)
         => await _db.MeetingAttendanceSessions.AsNoTracking()
             .Where(s => s.TenantId == tenantId && s.CalendarEventMeetingId == linkId && s.OccurrenceTaskId == null)

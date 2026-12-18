@@ -47,7 +47,7 @@ public sealed class PlannerFocusIntegrationTests
         => new(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
             new EfEmployeeRepository(db), new UnitOfWork(db), new MeetingTestClock(now ?? Now),
-            Options.Create(new PlannerOptions { Enabled = enabled }));
+            Options.Create(new PlannerOptions { Enabled = enabled }), new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
 
     private static async Task<Result<PlannerFocusResponse>> FocusAsync(World w, bool enabled = true, DateTimeOffset? now = null)
     {
@@ -128,7 +128,7 @@ public sealed class PlannerFocusIntegrationTests
             var meeting = w.H.AddOccurrence(db, w.H.AddSeries(db, w.At, Local(10).ToUniversalTime()), w.At).Task;
             db.TaskAssignments.Add(new TaskAssignment
             {
-                Id = Guid.NewGuid(), TaskId = meeting.Id, EmployeeId = w.Employee, UserId = Guid.NewGuid(),
+                Id = Guid.NewGuid(), TaskId = meeting.Id, EmployeeId = w.Employee, UserId = MyTeamDb.UserIdOf(db, w.Employee),
                 AssignedById = w.Employee, AssignedAt = Now,
             });
             w.H.AddTask(db, w.At.ProjectId, w.At.ObjectiveId, w.At.StatusId, progress: 0, due: Today, assigneeEmployeeId: w.Employee)

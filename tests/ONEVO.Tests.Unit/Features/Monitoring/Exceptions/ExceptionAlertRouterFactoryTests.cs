@@ -91,6 +91,8 @@ public class ExceptionAlertRouterFactoryTests
         // No management coverage anywhere.
         _positions.Setup(p => p.ListCoverageByOwnerPositionAsync(_tenantId, _legalEntityId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
+        _positions.Setup(p => p.ListActiveCoverageByLegalEntityAsync(_tenantId, _legalEntityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         _positions.Setup(p => p.ListActivePositionCoverageByCoveredPositionIdsAsync(_tenantId, _legalEntityId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, IReadOnlyList<ManagementCoverageRecord>>());
         _positions.Setup(p => p.ListActiveDepartmentCoverageByCoveredDepartmentIdsAsync(_tenantId, _legalEntityId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))

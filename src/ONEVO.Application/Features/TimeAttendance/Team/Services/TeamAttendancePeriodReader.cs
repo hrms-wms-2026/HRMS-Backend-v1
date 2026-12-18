@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
@@ -28,6 +29,7 @@ public sealed class TeamAttendancePeriodReader(
     IEmployeeRepository employees,
     ICalendarEventRepository calendarEvents,
     IPositionAssignmentRepository positionAssignments,
+    IEmployeeWorkScheduleProvider workSchedules,
     IAttendanceAlertResolutionLookup? alertResolutions = null,
     IEmployeeClockInPolicyResolver? policies = null,
     ILeaveVisibilityScopeProvider? leaveVisibility = null) : ITeamAttendancePeriodReader
@@ -65,6 +67,9 @@ public sealed class TeamAttendancePeriodReader(
             ? new Dictionary<Guid, PositionAssignment>()
             : await positionAssignments.GetActivePrimaryByEmployeeIdsAsync(tenantId, ids, ct);
 
+        // One query for every employee's schedule versions; each date then uses the version in effect on it.
+        var schedules = await workSchedules.LoadAsync(tenantId, ids, to, ct);
+
         var now = clock.UtcNow;
         var result = new List<TeamAttendanceEmployeeDays>(ids.Count);
         foreach (var id in ids)
@@ -76,18 +81,21 @@ public sealed class TeamAttendancePeriodReader(
             var employeeRecords = recordsByEmployee.GetValueOrDefault(id) ?? [];
             var timezone = AttendancePeriodCalculator.ResolveTimezone(entity?.Timezone ?? employeeRecords.FirstOrDefault()?.ScheduleTimezone);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timezone).DateTime);
-            // Same rule as EmployeeAttendancePeriodReader: no configured schedule means no expected days.
-            IReadOnlySet<int> weekdays = entity is not null && AttendanceScheduleResolver.IsScheduleConfigured(entity)
-                ? AttendanceScheduleResolver.ParseWorkingDays(entity.StandardWorkingDays)
-                : new HashSet<int>();
-            var workdays = ExpectedWorkdayCalendar.Build(weekdays, holidays, from, to, employee.HireDate, employee.TerminationDate, today);
+            // Same rule as EmployeeAttendancePeriodReader: no configured schedule on a date means it isn't expected.
+            EffectiveWorkSchedule ScheduleOn(DateOnly date) => schedules.For(id, entity, date);
+            var workdays = ExpectedWorkdayCalendar.Build(
+                d => entity is not null && ScheduleOn(d) is var s
+                    && AttendanceScheduleResolver.IsScheduleConfigured(entity, s)
+                    && s.WorkingDays.Contains(ExpectedWorkdayCalendar.IsoWeekday(d)),
+                holidays, from, to, employee.HireDate, employee.TerminationDate, today);
 
             var data = new AttendancePeriodData(
-                employeeRecords, timezone, now, today, entity?.BreakDurationMinutes, new Dictionary<DateOnly, int>(),
+                employeeRecords, timezone, now, today, ScheduleOn(to).BreakMinutes, new Dictionary<DateOnly, int>(),
                 leavesByEmployee.GetValueOrDefault(id) ?? [],
                 AttendanceTodayStateService.GetLocalDayWindow(from, timezone).Start,
                 AttendanceTodayStateService.GetLocalDayWindow(to, timezone).End,
-                workdays, excused.GetValueOrDefault(id), thresholds.GetValueOrDefault(id));
+                workdays, excused.GetValueOrDefault(id), thresholds.GetValueOrDefault(id),
+                BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes);
             var classification = AttendancePeriodCalculator.Classify(data);
 
             var late = classification.Dates.Late.ToHashSet();

@@ -1,4 +1,5 @@
 using MediatR;
+using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Invite.RepositoryInterfaces;
@@ -26,7 +27,7 @@ namespace ONEVO.Application.Features.CoreHr.Employee.Queries.GetEmployeeDetail;
 /// </summary>
 public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQuery, Result<EmployeeDetailResponse>>
 {
-    private const string AttendanceReadPermission = "attendance:read";
+    private const string AttendanceReadPermission = PermissionCatalog.Attendance.Read;
 
     private readonly IEmployeeRepository _employeeRepository;
     private readonly IEmployeeVisibilityScopeResolver _visibilityScopeResolver;
@@ -80,7 +81,7 @@ public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQu
         if (existing is null)
             return Result<EmployeeDetailResponse>.NotFound("The employee or selected organization record could not be found.");
 
-        var scope = _currentUser.HasPermission("org:manage")
+        var scope = _currentUser.HasPermission(PermissionCatalog.Org.Manage)
             ? EmployeeVisibilityScope.Unrestricted()
             : await _visibilityScopeResolver.ResolveAsync(tenantId, _currentUser.UserId, ct);
 
@@ -93,7 +94,7 @@ public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQu
         if (visible is null
             && _invitationAccess is not null
             && invitation is { UsedAt: null, RevokedAt: null }
-            && await _invitationAccess.ResolveInviterUserIdAsync(invitation, existing.CreatedById, ct) == _currentUser.UserId)
+            && await _invitationAccess.ResolveInviterUserIdAsync(invitation, (existing.CreatedById ?? Guid.Empty), ct) == _currentUser.UserId)
         {
             visible = await _employeeRepository.GetVisibleByIdAsync(
                 tenantId, EmployeeVisibilityScope.Unrestricted(), request.EmployeeId, ct);
@@ -105,7 +106,7 @@ public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQu
         var emergencyContacts = await _profile.ListEmergencyContactsAsync(tenantId, request.EmployeeId, ct);
 
         EmployeeDetailPayroll? payroll = null;
-        if (_currentUser.HasPermission("employees:read:sensitive"))
+        if (_currentUser.HasPermission(PermissionCatalog.Employees.ReadSensitive))
         {
             var bankDetail = await _profile.GetPrimaryBankDetailAsync(tenantId, request.EmployeeId, ct);
             var maskedAccountNumber = bankDetail is null
@@ -164,7 +165,9 @@ public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQu
         var personalInformation = new EmployeeDetailPersonalInformation(
             existing.FirstName, existing.LastName, existing.Email, existing.Phone, existing.DateOfBirth,
             existing.Gender, existing.NationalityId,
-            addresses.Select(a => new EmployeeDetailAddress(a.Id, a.AddressType, a.AddressJson, a.IsPrimary)).ToList());
+            addresses.Select(a => new EmployeeDetailAddress(a.Id, a.AddressType, a.AddressJson, a.IsPrimary)).ToList(),
+            existing.DisplayTimezone,
+            (await _employeeRepository.GetVersionTokenAsync(tenantId, request.EmployeeId, ct))?.ToString());
 
         var isOnline = _onlineStatus is not null
             && (await _onlineStatus.GetOnlineEmployeeIdsAsync(_currentUser.TenantId, [request.EmployeeId], ct))
@@ -174,7 +177,7 @@ public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQu
         // person who added the employee or users:manage - the same rule the commands enforce.
         var canManageInvitation = _invitationAccess is not null
             && invitation is { UsedAt: null, RevokedAt: null }
-            && await _invitationAccess.CanManageAsync(invitation, existing.CreatedById, ct);
+            && await _invitationAccess.CanManageAsync(invitation, (existing.CreatedById ?? Guid.Empty), ct);
 
         return Result<EmployeeDetailResponse>.Success(new EmployeeDetailResponse(
             request.EmployeeId, jobInformation, personalInformation,
