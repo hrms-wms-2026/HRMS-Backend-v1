@@ -46,6 +46,21 @@ public sealed class EfAttendanceReadRepository(ApplicationDbContext db) : IAtten
             .OrderByDescending(x => x.ActualStart)
             .FirstOrDefaultAsync(ct);
 
+    public Task<AttendanceRecord?> GetOldestOpenRecordBeforeAsync(
+        Guid tenantId,
+        Guid employeeId,
+        DateOnly beforeDate,
+        CancellationToken ct = default)
+        => db.AttendanceRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.EmployeeId == employeeId
+                && x.Date < beforeDate
+                && x.ActualStart != null
+                && x.ActualEnd == null)
+            .OrderBy(x => x.Date)
+            .FirstOrDefaultAsync(ct);
+
     public async Task<(IReadOnlyList<AttendanceRecord> Items, int TotalCount)> ListRecordsAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,
