@@ -4,14 +4,12 @@ using ONEVO.Application.Common.Validation;
 namespace ONEVO.Application.Features.TimeAttendance.Commands.AttendanceCorrections;
 
 /// <summary>Task 19 bounds for attendance corrections. Column sizes: attendance_corrections.correction_type
-/// nvarchar(30), reason nvarchar(255); notes and review_comment are nvarchar(max), capped at 2000 (the workflow's own
-/// notes limit); a break's type is nvarchar(30) in the attendance read model. The workflow still checks the type
+/// nvarchar(30), reason nvarchar(255); review_comment is nvarchar(max), capped at 2000; a break's type is nvarchar(30) in the attendance read model. The workflow still checks the type
 /// values, that times fall on the local work date, and that breaks do not overlap.</summary>
 public static class AttendanceCorrectionInputLimits
 {
     public const int CorrectionTypeMaxLength = 30;
     public const int ReasonMaxLength = 255;
-    public const int NotesMaxLength = 2000;
     public const int ReviewCommentMaxLength = 2000;
     public const int BreakTypeMaxLength = 30;
     public const int MaxBreaks = 20;
@@ -35,7 +33,6 @@ public sealed class PreviewAttendanceCorrectionCommandValidator : AbstractValida
     {
         RuleFor(x => x.CorrectionType).ValidName(AttendanceCorrectionInputLimits.CorrectionTypeMaxLength);
         RuleFor(x => x.Reason).ValidName(AttendanceCorrectionInputLimits.ReasonMaxLength);
-        RuleFor(x => x.Notes).ValidName(AttendanceCorrectionInputLimits.NotesMaxLength, required: false);
         RuleFor(x => x).ValidDateRange(x => x.RequestedClockInAt, x => x.RequestedClockOutAt, AttendanceCorrectionInputLimits.MaxSpan);
         RuleFor(x => x.RequestedBreaks)
             .Must(b => b is null || b.Count <= AttendanceCorrectionInputLimits.MaxBreaks)
@@ -50,7 +47,6 @@ public sealed class RequestAttendanceCorrectionCommandValidator : AbstractValida
     {
         RuleFor(x => x.CorrectionType).ValidName(AttendanceCorrectionInputLimits.CorrectionTypeMaxLength);
         RuleFor(x => x.Reason).ValidName(AttendanceCorrectionInputLimits.ReasonMaxLength);
-        RuleFor(x => x.Notes).ValidName(AttendanceCorrectionInputLimits.NotesMaxLength, required: false);
         RuleFor(x => x).ValidDateRange(x => x.RequestedClockInAt, x => x.RequestedClockOutAt, AttendanceCorrectionInputLimits.MaxSpan);
         RuleFor(x => x.RequestedBreaks)
             .Must(b => b is null || b.Count <= AttendanceCorrectionInputLimits.MaxBreaks)

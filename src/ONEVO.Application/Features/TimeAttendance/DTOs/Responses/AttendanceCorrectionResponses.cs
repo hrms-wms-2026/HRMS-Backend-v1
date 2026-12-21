@@ -16,7 +16,6 @@ public sealed record AttendanceCorrectionResponse(
     DateTimeOffset? RequestedClockOutAt,
     IReadOnlyList<AttendanceCorrectionBreakResponse>? RequestedBreaks,
     string Reason,
-    string? Notes,
     string Status,
     bool ApprovalRequired,
     Guid RequestedById,
@@ -30,6 +29,12 @@ public sealed record AttendanceCorrectionBreakResponse(
     DateTimeOffset BreakStart,
     DateTimeOffset BreakEnd,
     string BreakType);
+
+/// <summary>Company-local "HH:mm" times, null when there is nothing to suggest.</summary>
+public sealed record AttendanceCorrectionSuggestedTimesResponse(
+    DateOnly WorkDate,
+    string? ClockInTime,
+    string? ClockOutTime);
 
 public sealed record AttendanceCorrectionPreviewResponse(
     bool ApprovalRequired,
