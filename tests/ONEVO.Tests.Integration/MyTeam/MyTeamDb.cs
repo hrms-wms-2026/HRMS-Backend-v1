@@ -367,7 +367,7 @@ public sealed class MyTeamDb
         {
             db.TaskAssignments.Add(new TaskAssignment
             {
-                Id = Guid.NewGuid(), TaskId = task.Id, EmployeeId = assignee, UserId = UserIdOf(db, assignee),
+                Id = Guid.NewGuid(), TenantId = task.TenantId, TaskId = task.Id, EmployeeId = assignee, UserId = UserIdOf(db, assignee),
                 AssignedById = assignee, AssignedAt = DateTimeOffset.UtcNow,
             });
         }

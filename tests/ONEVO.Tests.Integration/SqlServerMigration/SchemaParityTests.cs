@@ -104,6 +104,10 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "mfa_challenges.pending_external_identity_json",
         // 20261119155238_AddPermissionLifecycle
         "permissions.retired_at",
+        // 20261217053023_AddTenantIdToTaskAndEventLinks (SEC-00 finding 2)
+        "task_assignments.tenant_id",
+        "calendar_event_tasks.tenant_id",
+        "calendar_event_objectives.tenant_id",
     ];
 
     [Fact]

@@ -141,6 +141,7 @@ public sealed class EmployeeChecklistWorkTaskProvisioner(
             await assignments.AddAsync(new TaskAssignment
             {
                 Id = Guid.NewGuid(),
+                TenantId = workTask.TenantId,
                 TaskId = workTask.Id,
                 UserId = assignee.UserId,
                 EmployeeId = assignee.Id,

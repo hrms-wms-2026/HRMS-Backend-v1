@@ -225,4 +225,75 @@ public sealed class TenantContextConnectionTests(SqlServerFixture fixture) : IAs
 
         Assert.Contains("db_owner", error.Message, StringComparison.Ordinal);
     }
+
+    // SEC-00 finding 6 (DEC-266): RLS policies on and audit DENYs in place.
+    [Fact]
+    public async Task RlsValidator_AcceptsCorrectDatabase()
+        => await DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+            _database.App, "Production", CancellationToken.None);
+
+    [Fact]
+    public async Task RlsValidator_RefusesDisabledPolicy()
+    {
+        await ExecuteAsAdminAsync("ALTER SECURITY POLICY rls.policy_task_assignments WITH (STATE = OFF)");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+                _database.App, "Development", CancellationToken.None));
+        await ExecuteAsAdminAsync("ALTER SECURITY POLICY rls.policy_task_assignments WITH (STATE = ON)");
+
+        Assert.Contains("task_assignments", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("calendar_event_tasks", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RlsValidator_RefusesDroppedPolicy()
+    {
+        await ExecuteAsAdminAsync("DROP SECURITY POLICY rls.policy_calendar_event_objectives");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+                _database.App, "Production", CancellationToken.None));
+
+        Assert.Contains("calendar_event_objectives", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RlsValidator_RefusesWritableAuditTableOutsideDevelopment()
+    {
+        await ExecuteAsAdminAsync("REVOKE DELETE ON dbo.audit_logs FROM crownus_app");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+                _database.App, "Production", CancellationToken.None));
+        // Development only warns: a local database migrated on start has no grants until setup-local-db.ps1 runs.
+        await DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+            _database.App, "Development", CancellationToken.None);
+        await ExecuteAsAdminAsync("DENY DELETE ON dbo.audit_logs TO crownus_app");
+
+        Assert.Contains("audit_logs", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RlsValidator_RefusesMissingCheckGrantOutsideDevelopment()
+    {
+        await ExecuteAsAdminAsync("REVOKE EXECUTE ON security_internal.rls_uncovered_tables FROM crownus_app");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+                _database.App, "Production", CancellationToken.None));
+        await DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+            _database.App, "Development", CancellationToken.None);
+        await ExecuteAsAdminAsync("GRANT EXECUTE ON security_internal.rls_uncovered_tables TO crownus_app");
+
+        Assert.Contains("post-migration-grants.sql", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RlsValidator_RefusesWhenCheckOwnerCannotSeePolicies()
+    {
+        await ExecuteAsAdminAsync("REVOKE VIEW DEFINITION ON SCHEMA::rls FROM crownus_rls_check_owner");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+                _database.App, "Production", CancellationToken.None));
+        await ExecuteAsAdminAsync("GRANT VIEW DEFINITION ON SCHEMA::rls TO crownus_rls_check_owner");
+
+        Assert.Contains("post-migration-grants.sql", error.Message, StringComparison.Ordinal);
+    }
 }

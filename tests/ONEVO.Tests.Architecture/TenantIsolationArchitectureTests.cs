@@ -323,14 +323,21 @@ public class TenantIsolationArchitectureTests
             .ToList();
 
         // Exactly two pre-tenant login lookups exist: password/forgot-password by email, and Google by
-        // subject + email (DEC-062). Each runs as the lookup user, once.
+        // subject + email (DEC-062). Each runs as the lookup user, once. The third module is the startup RLS policy
+        // check (SEC-00 finding 6, DEC-267): it runs as a no-login user that may only view metadata, and no RLS
+        // predicate names that user (RlsPredicates_AreOnlyLoosenedForTheLookupUser).
         Assert.Equal(
-            new[] { LookupMigration, GoogleLookupMigration },
+            new[] { LookupMigration, GoogleLookupMigration, RlsCheckMigration },
             uses.Select(u => u.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
-        Assert.All(uses, u => Assert.Contains(RlsSql.LookupUser, u.Value, StringComparison.Ordinal));
+        Assert.All(
+            uses.Where(u => u.Name != RlsCheckMigration),
+            u => Assert.Contains(RlsSql.LookupUser, u.Value, StringComparison.Ordinal));
+        Assert.Contains(uses, u => u.Name == RlsCheckMigration
+            && u.Value.Contains("crownus_rls_check_owner", StringComparison.Ordinal));
     }
 
     private const string GoogleLookupMigration = "20261202050512_AddGoogleLoginSubjectLookup.cs";
+    private const string RlsCheckMigration = "20261217054043_AddRlsCoverageCheckProcedure.cs";
 
     [Fact]
     public void RlsPredicates_AreOnlyLoosenedForTheLookupUser()

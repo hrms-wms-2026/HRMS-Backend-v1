@@ -37,11 +37,16 @@ public sealed class AuditTablesAppendOnlyTests(SqlServerFixture fixture) : IAsyn
         return connection;
     }
 
-    // A tenant session, so the tenant-scoped audit_logs and billing_audit_logs rows are its own.
-    private Task<SqlConnection> AppConnectionAsync() => ConnectAsync(_database.App, "tenant", Tenant);
+    private static bool IsTenantTable(string table) => table is "audit_logs" or "billing_audit_logs";
+
+    // The session each table is really written from: tenant-scoped rows in their own tenant's session, platform
+    // rows in an admin session (row-level security hides the platform tables from every tenant session).
+    private Task<SqlConnection> AppConnectionAsync(string table) => IsTenantTable(table)
+        ? ConnectAsync(_database.App, "tenant", Tenant)
+        : ConnectAsync(_database.App, "admin", null);
 
     private static Dictionary<string, object?> Row(string table, Guid id) =>
-        table is "audit_logs" or "billing_audit_logs"
+        IsTenantTable(table)
             ? new() { ["id"] = id, ["tenant_id"] = Tenant }
             : new() { ["id"] = id };
 
@@ -56,7 +61,7 @@ public sealed class AuditTablesAppendOnlyTests(SqlServerFixture fixture) : IAsyn
     [MemberData(nameof(AuditTables))]
     public async Task Runtime_login_can_add_an_audit_row(string table)
     {
-        await using var app = await AppConnectionAsync();
+        await using var app = await AppConnectionAsync(table);
 
         await RowFactory.InsertAsync(app, table, Row(table, Guid.NewGuid()));
     }
@@ -66,7 +71,7 @@ public sealed class AuditTablesAppendOnlyTests(SqlServerFixture fixture) : IAsyn
     public async Task Runtime_login_cannot_change_an_audit_row(string table)
     {
         var id = await InsertRowAsync(table);
-        await using var app = await AppConnectionAsync();
+        await using var app = await AppConnectionAsync(table);
         await using var command = app.CreateCommand();
         command.CommandText = $"UPDATE [{table}] SET id = id WHERE id = '{id}'";
 
@@ -80,7 +85,7 @@ public sealed class AuditTablesAppendOnlyTests(SqlServerFixture fixture) : IAsyn
     public async Task Runtime_login_cannot_remove_an_audit_row(string table)
     {
         var id = await InsertRowAsync(table);
-        await using var app = await AppConnectionAsync();
+        await using var app = await AppConnectionAsync(table);
         await using var command = app.CreateCommand();
         command.CommandText = $"DELETE FROM [{table}] WHERE id = '{id}'";
 

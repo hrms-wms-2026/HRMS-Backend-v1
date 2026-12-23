@@ -50,7 +50,9 @@ WHERE u.name = N'crownus_app'
   AND NOT (p.class = 3 AND SCHEMA_NAME(p.major_id) = N'dbo'
            AND p.permission_name IN (N'SELECT', N'INSERT', N'UPDATE', N'DELETE'))
   AND NOT (p.class = 1 AND p.permission_name = N'EXECUTE'
-           AND p.major_id = OBJECT_ID(N'auth_internal.auth_lookup_base_login_candidates'));
+           AND p.major_id = OBJECT_ID(N'auth_internal.auth_lookup_base_login_candidates'))
+  AND NOT (p.class = 1 AND p.permission_name = N'EXECUTE'
+           AND p.major_id = OBJECT_ID(N'security_internal.rls_uncovered_tables'));
 
 -- 5. Ownership: crownus_app owns no schema and no object (an owner bypasses grants and can alter RLS objects).
 INSERT @findings
@@ -79,6 +81,13 @@ IF NOT EXISTS (
     WHERE u.name = N'crownus_app' AND p.class = 1 AND p.permission_name = N'EXECUTE'
       AND p.major_id = OBJECT_ID(N'auth_internal.auth_lookup_base_login_candidates'))
     INSERT @findings VALUES (N'crownus_app', N'missing EXECUTE on auth_internal.auth_lookup_base_login_candidates (run post-migration-grants.sql)');
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.database_permissions p
+    JOIN sys.database_principals u ON u.principal_id = p.grantee_principal_id
+    WHERE u.name = N'crownus_app' AND p.class = 1 AND p.permission_name = N'EXECUTE'
+      AND p.major_id = OBJECT_ID(N'security_internal.rls_uncovered_tables'))
+    INSERT @findings VALUES (N'crownus_app', N'missing EXECUTE on security_internal.rls_uncovered_tables (run post-migration-grants.sql)');
 
 IF EXISTS (SELECT 1 FROM @findings)
 BEGIN

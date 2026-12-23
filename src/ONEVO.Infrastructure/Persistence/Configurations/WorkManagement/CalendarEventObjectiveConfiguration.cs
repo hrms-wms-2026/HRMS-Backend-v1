@@ -11,6 +11,8 @@ public sealed class CalendarEventObjectiveConfiguration : IEntityTypeConfigurati
     {
         builder.ToTable("calendar_event_objectives");
         builder.HasKey(e => e.Id);
+        // SEC-00 finding 2: tenant_id copied from the parent row, under RLS like every tenant table.
+        builder.HasIndex(e => e.TenantId).HasDatabaseName("ix_calendar_event_objectives_tenant_id");
 
         // Not unique: a module (objective) may be a whole-member of many active events (spec §2, R1).
         builder.HasIndex(e => new { e.CalendarEventId, e.ObjectiveId })
