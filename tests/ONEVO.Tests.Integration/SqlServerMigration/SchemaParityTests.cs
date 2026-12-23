@@ -88,6 +88,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "leave_blackout_periods",
         // 20261209074241_AddEmployeeWorkSchedules
         "employee_work_schedules",
+        // 20261221094227_AddClockInRequired
+        "clock_in_exemptions",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
@@ -98,6 +100,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "mfa_challenges.pending_external_identity_json",
         // 20261119155238_AddPermissionLifecycle
         "permissions.retired_at",
+        // 20261221094227_AddClockInRequired
+        "tenant_work_modes.clock_in_required",
     ];
 
     [Fact]

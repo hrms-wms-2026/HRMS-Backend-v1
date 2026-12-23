@@ -14,6 +14,7 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.Queries.AttendanceCorrections;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
@@ -37,7 +38,8 @@ public sealed class AttendanceCorrectionWorkflow(
     IEmployeeWorkScheduleProvider workSchedules,
     ILeaveRequestReadRepository? leaveRequests = null,
     IInboxChangeNotifier? inbox = null,
-    IAttendanceAlertRepository? alerts = null)
+    IAttendanceAlertRepository? alerts = null,
+    IClockInExemptionRepository? exemptions = null)
 {
     private const string ApprovalPermission = PermissionCatalog.Attendance.Approve;
     // The bell opens the Inbox item (inbox plan S4.2).
@@ -352,6 +354,9 @@ public sealed class AttendanceCorrectionWorkflow(
             return Result<PreparedCorrection>.Failure(times);
 
         var record = await attendance.GetTrackedRecordAsync(currentUser.TenantId, employee.Id, workDate, ct);
+        if (record?.ActualStart is null && exemptions is not null
+            && (await exemptions.LoadAsync(currentUser.TenantId, [employee.Id], workDate, workDate, ct)).IsExempt(employee.Id, workDate))
+            return Result<PreparedCorrection>.Conflict("Clock-in wasn't required on this day, so there is nothing to correct.");
         if (record is null && createRecord)
         {
             record = NewAttendanceRecord(employee.Id, currentUser.TenantId, workDate, scheduleResolution, dateTime.UtcNow);

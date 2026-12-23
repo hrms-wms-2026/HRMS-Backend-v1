@@ -18,6 +18,7 @@ using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 
@@ -65,6 +66,7 @@ public class ApproveAccessGrantRequestCommandHandler
     private readonly IEmployeeChecklistWorkTaskProvisioner? _workTaskProvisioner;
     private readonly IOnboardingWizardLookupService? _wizardLookups;
     private readonly IOfficeProjectReconciler? _officeReconciler;
+    private readonly IClockInExemptionService? _exemptions;
 
     public ApproveAccessGrantRequestCommandHandler(
         IAccessGrantRequestRepository accessGrantRequestRepository,
@@ -91,7 +93,8 @@ public class ApproveAccessGrantRequestCommandHandler
         IPositionRoleSync positionRoleSync,
         IEmployeeChecklistWorkTaskProvisioner? workTaskProvisioner = null,
         IOnboardingWizardLookupService? wizardLookups = null,
-        IOfficeProjectReconciler? officeReconciler = null)
+        IOfficeProjectReconciler? officeReconciler = null,
+        IClockInExemptionService? exemptions = null)
     {
         _accessGrantRequestRepository = accessGrantRequestRepository;
         _draftRepository = draftRepository;
@@ -118,6 +121,7 @@ public class ApproveAccessGrantRequestCommandHandler
         _workTaskProvisioner = workTaskProvisioner;
         _wizardLookups = wizardLookups;
         _officeReconciler = officeReconciler;
+        _exemptions = exemptions;
     }
 
     public async Task<Result<ApproveAccessGrantRequestResponse>> Handle(
@@ -345,6 +349,9 @@ public class ApproveAccessGrantRequestCommandHandler
         var employee = OnboardingFinalizeFactory.NewEmployee(
             draft, employeeId, user.Id, employmentTypeId.Value, draft.StartDate!.Value, _currentUser.UserId);
         await _employeeRepository.AddAsync(employee, ct);
+        if (_exemptions is not null)
+            await _exemptions.StartForNewEmployeeAsync(
+                draft.TenantId, employeeId, draft.WorkModeId, employee.HireDate, _currentUser.UserId, ct);
 
         // Same per-employee clock-in overrides the direct finalize path writes (see
         // OnboardingDraftWriteService) - approval must not silently drop the wizard's choices.

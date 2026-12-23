@@ -116,7 +116,7 @@ public sealed class AttendanceSummaryReportHandler(
     private static AttendanceSummaryReportRow BuildRow(
         TeamAttendanceEmployeeDays days, AttendanceHistoryEmployee? identity, DateOnly from, DateOnly to)
     {
-        int present = 0, late = 0, absent = 0, leave = 0, pending = 0;
+        int present = 0, late = 0, absent = 0, leave = 0, pending = 0, notRequired = 0;
         for (var d = from; d <= to; d = d.AddDays(1))
         {
             switch (days.BucketByDate.GetValueOrDefault(d, TeamAttendanceBuckets.Off))
@@ -126,6 +126,7 @@ public sealed class AttendanceSummaryReportHandler(
                 case TeamAttendanceBuckets.Absent: absent++; break;
                 case TeamAttendanceBuckets.Leave: leave++; break;
                 case TeamAttendanceBuckets.Pending: pending++; break;
+                case TeamAttendanceBuckets.NotRequired: notRequired++; break;
             }
         }
 
@@ -142,6 +143,7 @@ public sealed class AttendanceSummaryReportHandler(
             absent,
             leave,
             pending,
-            TeamAttendanceMath.Rate(attended, attended + absent));
+            TeamAttendanceMath.Rate(attended, attended + absent),
+            notRequired);
     }
 }

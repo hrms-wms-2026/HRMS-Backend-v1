@@ -2,6 +2,7 @@ using Moq;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Commands.UpdateWorkMode;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using Xunit;
@@ -16,6 +17,7 @@ public class UpdateWorkModeCommandHandlerTests
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
     private readonly Mock<ILegalEntityDefaultsSeeder> _defaults = new();
+    private readonly Mock<IClockInExemptionService> _exemptions = new();
     private readonly Guid _tenantId = Guid.NewGuid();
     private readonly Guid _legalEntityId = Guid.NewGuid();
     private readonly Guid _workModeId = Guid.NewGuid();
@@ -39,7 +41,7 @@ public class UpdateWorkModeCommandHandlerTests
         _legalEntities.Setup(x => x.GetByIdForTenantAsync(_tenantId, _legalEntityId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LegalEntity { Id = _legalEntityId, TenantId = _tenantId, IsActive = legalEntityActive });
         return new UpdateWorkModeCommandHandler(
-            _workModes.Object, _currentUser.Object, _clock.Object, _legalEntities.Object, _defaults.Object);
+            _workModes.Object, _currentUser.Object, _clock.Object, _legalEntities.Object, _defaults.Object, _exemptions.Object);
     }
 
     private UpdateWorkModeCommand Command(bool webEnabled = true)
@@ -86,5 +88,21 @@ public class UpdateWorkModeCommandHandlerTests
 
         Assert.Equal(404, result.StatusCode);
         _defaults.Verify(x => x.AddDefaultClockInPolicyAsync(It.IsAny<LegalEntity>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(true, true, 0)]
+    [InlineData(null, true, 0)] // an older client that doesn't send the setting must not change it
+    public async Task Handle_ClockInRequired_AppliesToEmployeesOnlyWhenItChanges(bool? requested, bool expected, int applied)
+    {
+        var handler = CreateHandler();
+
+        var result = await handler.Handle(Command() with { ClockInRequired = requested }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expected, result.Value!.ClockInRequired);
+        _exemptions.Verify(x => x.ApplyToWorkModeEmployeesAsync(
+            It.IsAny<WorkModeEntity>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(applied));
     }
 }
