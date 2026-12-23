@@ -5,6 +5,7 @@ using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.DTOs.Respons
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Mappers;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.ConfigurationTemplates.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Commands.CloneConfigurationTemplate;
 
@@ -36,7 +37,7 @@ public sealed class CloneConfigurationTemplateCommandHandler
 
         var clone = new ConfigurationTemplate
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TemplateKey = newKey,
             TemplateType = source.TemplateType,
             Name = source.Name + " (Copy)",

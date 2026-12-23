@@ -13,6 +13,7 @@ using ONEVO.Domain.Features.WorkManagement.ProjectInvitations.Entities;
 using ONEVO.Domain.Features.WorkManagement.ProjectMembers.Entities;
 using ONEVO.Domain.Lookups;
 using ONEVO.Application.Features.WorkManagement.Notifications.Services;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Objectives.Services;
 
@@ -59,7 +60,7 @@ public class MilestoneMembershipCoordinator : IMilestoneMembershipCoordinator
         {
             await _members.AddAsync(new ProjectMember
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = projectId,
                 ObjectiveId = objectiveId,
@@ -143,7 +144,7 @@ public class MilestoneMembershipCoordinator : IMilestoneMembershipCoordinator
 
         var invitation = new ProjectMemberInvitation
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             ProjectId = module.ProjectId,
             ObjectiveId = module.Id,

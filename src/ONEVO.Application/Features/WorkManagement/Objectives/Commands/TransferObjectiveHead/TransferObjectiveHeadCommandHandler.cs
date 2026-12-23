@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
 using ONEVO.Domain.Features.WorkManagement.Objectives.Entities;
 using ONEVO.Domain.Features.WorkManagement.ProjectInvitations.Entities;
 using ONEVO.Application.Features.WorkManagement.Notifications.Services;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Objectives.Commands.TransferObjectiveHead;
 
@@ -107,7 +108,7 @@ public class TransferObjectiveHeadCommandHandler : IRequestHandler<TransferObjec
 
         var invitation = new ProjectMemberInvitation
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             ProjectId = objective.ProjectId,
             ObjectiveId = objective.Id,

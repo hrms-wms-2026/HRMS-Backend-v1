@@ -1,6 +1,7 @@
 using ONEVO.Application.Features.WorkManagement.Tasks.DTOs;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
 using TaskStatusEntity = ONEVO.Domain.Features.WorkManagement.Tasks.Entities.TaskStatus;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Services;
 
@@ -120,7 +121,7 @@ public static class TaskStatusChangeSetApplier
             {
                 final.Add((new TaskStatusEntity
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = projectId, ObjectiveId = null,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = projectId, ObjectiveId = null,
                     Name = add.Name.Trim(), Category = add.Category, Color = add.Color, Visibility = add.Visibility,
                     MarksTaskComplete = add.Category == TaskStatusCategories.Done,
                     CreatedById = createdByUserId, CreatedAt = now

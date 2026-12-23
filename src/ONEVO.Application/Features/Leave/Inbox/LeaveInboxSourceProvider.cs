@@ -23,6 +23,7 @@ using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Inbox;
 
@@ -438,7 +439,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         var now = _clock.UtcNow;
         await _journal.RecordAsync(new InboxDecisionJournalEntry
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, Source = Source, Kind = LeaveInboxKinds.Request, ItemId = id, Action = action,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, Source = Source, Kind = LeaveInboxKinds.Request, ItemId = id, Action = action,
             ActorEmployeeId = actor, BeforeJson = beforeJson, AfterJson = after is null ? null : LeaveDecisionSnapshot.Of(after).ToJson(),
             Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), DecidedAt = now, CreatedAt = now,
         }, ct);

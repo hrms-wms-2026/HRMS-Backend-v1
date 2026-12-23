@@ -8,6 +8,7 @@ using ONEVO.Application.Features.CoreHr.PositionAssignment.Models;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Lookups;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.CoreHr;
 
@@ -217,7 +218,7 @@ public class EfPositionAssignmentRepository : IPositionAssignmentRepository
         Guid tenantId, Guid employeeId, Guid positionId, DateOnly effectiveFrom, Guid createdById,
         Guid? reportsToEmployeeId, CancellationToken ct = default)
     {
-        var newId = Guid.NewGuid();
+        var newId = SequentialGuid.NewId();
         var now = DateTimeOffset.UtcNow;
 
         // UPDLOCK, HOLDLOCK on the counted range: a second caller for the same position waits until
@@ -283,7 +284,7 @@ public class EfPositionAssignmentRepository : IPositionAssignmentRepository
         Guid tenantId, Guid employeeId, Guid positionId, DateOnly effectiveFrom, Guid createdById,
         Guid? reportsToEmployeeId, CancellationToken ct = default)
     {
-        var newId = Guid.NewGuid();
+        var newId = SequentialGuid.NewId();
         var now = DateTimeOffset.UtcNow;
 
         try

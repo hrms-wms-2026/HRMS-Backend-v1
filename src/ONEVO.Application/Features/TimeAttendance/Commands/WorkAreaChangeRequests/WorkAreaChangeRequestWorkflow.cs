@@ -14,6 +14,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using MediatR;
 using CoreEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.WorkAreaChangeRequests;
 
@@ -75,7 +76,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
                 var value = prepared.Value!;
                 var request = new WorkAreaChangeRequest
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = currentUser.TenantId,
                     EmployeeId = value.Employee.Id,
                     LegalEntityId = value.LegalEntity.Id,

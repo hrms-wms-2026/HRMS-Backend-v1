@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Features.Inbox.Contracts;
 using ONEVO.Domain.Features.Inbox.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.Inbox;
 
@@ -21,7 +22,7 @@ public sealed class EfInboxEntryStore(ApplicationDbContext db) : IInboxEntryStor
         {
             entry = new InboxEntry
             {
-                Id = Guid.NewGuid(), TenantId = state.TenantId, Source = state.Source, Kind = state.Kind, SubjectId = state.SubjectId,
+                Id = SequentialGuid.NewId(), TenantId = state.TenantId, Source = state.Source, Kind = state.Kind, SubjectId = state.SubjectId,
             };
             db.InboxEntries.Add(entry);
         }
@@ -50,7 +51,7 @@ public sealed class EfInboxEntryStore(ApplicationDbContext db) : IInboxEntryStor
             {
                 row = new InboxEntryAssignee
                 {
-                    Id = Guid.NewGuid(), TenantId = state.TenantId, InboxEntryId = entry.Id, EmployeeId = assignee.EmployeeId,
+                    Id = SequentialGuid.NewId(), TenantId = state.TenantId, InboxEntryId = entry.Id, EmployeeId = assignee.EmployeeId,
                 };
                 entry.Assignees.Add(row);
             }

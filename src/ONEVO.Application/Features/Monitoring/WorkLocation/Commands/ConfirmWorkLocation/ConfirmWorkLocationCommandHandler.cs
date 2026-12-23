@@ -6,6 +6,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.WorkLocation.Commands.ConfirmWorkLocation;
 
@@ -73,7 +74,7 @@ public class ConfirmWorkLocationCommandHandler : IRequestHandler<ConfirmWorkLoca
 
         await _confirmations.UpsertAsync(new DailyWorkLocationConfirmation
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             WorkDate = workDate,
@@ -94,7 +95,7 @@ public class ConfirmWorkLocationCommandHandler : IRequestHandler<ConfirmWorkLoca
             {
                 await _workLocations.AddAsync(new EmployeeWorkLocation
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     EmployeeId = employeeId,
                     Latitude = request.Latitude!.Value,

@@ -15,6 +15,7 @@ using ONEVO.Application.Features.DevPlatform.PlatformAccess.Helpers;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Identity.Sessions;
 
@@ -72,7 +73,7 @@ public sealed class AdminDatabaseTicketStore : ITicketStore
 
         var session = new PlatformUserSession
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             AccountId = platformUserId,
             TokenHash = HashKey(rawKey),
             IpAddress = httpContext?.Connection.RemoteIpAddress?.ToString(),
@@ -276,7 +277,7 @@ public sealed class AdminDatabaseTicketStore : ITicketStore
         {
             await authEvents.AddAsync(new PlatformAuthEvent
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 UserId = session.AccountId,
                 EventType = PlatformAuthEvent.SessionRevoked,
                 SourceIp = httpContext?.Connection.RemoteIpAddress?.ToString(),

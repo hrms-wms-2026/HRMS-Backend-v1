@@ -9,6 +9,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfac
 using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.DTOs;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.Mappers;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.SharedPlatform.Notifications.Settings.Commands.ResetNotificationSetting;
 
@@ -49,7 +50,7 @@ public sealed class ResetNotificationSettingCommandHandler
             _rules.Remove(rule);
             await _auditLogs.AddAsync(new AuditLog
             {
-                Id = Guid.NewGuid(), TenantId = _currentUser.TenantId, UserId = _currentUser.UserId,
+                Id = SequentialGuid.NewId(), TenantId = _currentUser.TenantId, UserId = _currentUser.UserId,
                 Action = "notification_settings.reset", ResourceType = "NotificationEvent",
                 OldValuesJson = JsonSerializer.Serialize(new { eventKey = definition.Key, revision = rule.Revision }),
                 CreatedAt = _clock.UtcNow

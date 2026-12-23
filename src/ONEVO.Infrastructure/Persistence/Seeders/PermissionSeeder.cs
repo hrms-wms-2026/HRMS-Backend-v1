@@ -7,6 +7,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Infrastructure.Identity.Time;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Seeders;
 
@@ -76,7 +77,7 @@ public class PermissionSeeder : IHostedService
         PermissionCatalog.Seeded
             .Select(d => new Permission
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Code = d.Code,
                 Description = d.Description,
                 Module = d.Module

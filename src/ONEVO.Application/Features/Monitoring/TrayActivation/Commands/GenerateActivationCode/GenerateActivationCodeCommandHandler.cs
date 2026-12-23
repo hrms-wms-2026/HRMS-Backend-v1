@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.TrayActivation.DTOs.Responses;
 using ONEVO.Application.Features.Monitoring.TrayActivation.RepositoryInterfaces;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.TrayActivation.Commands.GenerateActivationCode;
 
@@ -58,7 +59,7 @@ public class GenerateActivationCodeCommandHandler
 
         var activationCode = new TrayActivationCode
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = userId,
             LegalEntityId = legalEntityId,

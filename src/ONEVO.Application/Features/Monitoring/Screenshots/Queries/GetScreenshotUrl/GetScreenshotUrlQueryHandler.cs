@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Monitoring.Screenshots.RepositoryInterfaces;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Screenshots.Queries.GetScreenshotUrl;
 
@@ -70,7 +71,7 @@ public class GetScreenshotUrlQueryHandler
 
         await _auditLogs.AddAsync(new AuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = _currentUser.UserId,
             Action = "monitoring.screenshot_viewed",

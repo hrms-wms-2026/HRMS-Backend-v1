@@ -5,6 +5,7 @@ using ONEVO.Application.Features.OrgStructure.DTOs.Responses;
 using ONEVO.Application.Features.OrgStructure.Mappers;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.OrgStructure.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.OrgStructure.Commands.CreateLegalEntity;
 
@@ -62,7 +63,7 @@ public class CreateLegalEntityCommandHandler
 
         var entity = new LegalEntity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = name,
             CompanyCode = companyCode,

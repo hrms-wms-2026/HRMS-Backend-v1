@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Policy.Commands.CloneLeavePolicy;
 
@@ -57,7 +58,7 @@ public sealed class CloneLeavePolicyCommandHandler : IRequestHandler<CloneLeaveP
 
         var clone = new LeavePolicy
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LeaveTypeId = source.LeaveTypeId,
             Name = name,

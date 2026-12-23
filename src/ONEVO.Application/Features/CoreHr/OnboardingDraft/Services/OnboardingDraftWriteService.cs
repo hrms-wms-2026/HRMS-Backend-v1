@@ -26,6 +26,7 @@ using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using OnboardingDraftEntity = ONEVO.Domain.Features.CoreHr.Entities.OnboardingDraft;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
 
@@ -211,7 +212,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         {
             draft = new OnboardingDraftEntity
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 StartedById = actingUserId,
                 CreatedById = actingUserId,
@@ -354,7 +355,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
             if (await _seatIncreaseRequests.AnyPendingAsync(draft.TenantId, ct))
                 return;
             var seats = await _seatEntitlementService.EvaluateAsync(draft.TenantId, ct);
-            var seatRequestId = Guid.NewGuid();
+            var seatRequestId = SequentialGuid.NewId();
             await _seatIncreaseRequests.AddAsync(new SeatIncreaseRequest
             {
                 Id = seatRequestId,
@@ -518,7 +519,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         {
             var grantRequest = new AccessGrantRequest
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = draft.TenantId,
                 EmployeeId = null,
                 UserId = null,
@@ -639,7 +640,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
                     OnboardingFinalizeFactory.TemplateNoLongerAppliesMessage);
         }
 
-        var employeeId = Guid.NewGuid();
+        var employeeId = SequentialGuid.NewId();
         var tasksCreated = 0;
         IReadOnlyList<EmployeeChecklistTask> checklistTasks = Array.Empty<EmployeeChecklistTask>();
         if (template is not null)
@@ -726,7 +727,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
                 {
                     var grantRequest = new AccessGrantRequest
                     {
-                        Id = Guid.NewGuid(),
+                        Id = SequentialGuid.NewId(),
                         TenantId = draft.TenantId,
                         EmployeeId = employeeId,
                         UserId = user.Id,

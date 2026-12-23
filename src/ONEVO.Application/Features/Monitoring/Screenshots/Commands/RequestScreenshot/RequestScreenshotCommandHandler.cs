@@ -14,6 +14,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.RepositoryInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Monitoring.ActivityMonitoring.Entities;
 using ONEVO.Domain.Features.Monitoring.Screenshots.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Screenshots.Commands.RequestScreenshot;
 
@@ -108,7 +109,7 @@ public class RequestScreenshotCommandHandler
         var now = _clock.UtcNow;
         var command = new AgentCommand
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             AgentDeviceId = request.AgentDeviceId,
             RequestedById = _currentUser.UserId,

@@ -20,6 +20,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Onboarding.Commands.ApproveAccessGrantRequest;
 
@@ -325,7 +326,7 @@ public class ApproveAccessGrantRequestCommandHandler
                     OnboardingFinalizeFactory.TemplateNoLongerAppliesMessage);
         }
 
-        var employeeId = Guid.NewGuid();
+        var employeeId = SequentialGuid.NewId();
         var tasksCreated = 0;
         IReadOnlyList<EmployeeChecklistTask> checklistTasks = Array.Empty<EmployeeChecklistTask>();
         if (template is not null)

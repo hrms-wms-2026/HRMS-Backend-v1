@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Objectives.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Objectives.Services;
 using ONEVO.Domain.Features.Storage.EntityAssets.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Objectives.Commands.UploadObjectiveAsset;
 
@@ -43,7 +44,7 @@ public sealed class UploadObjectiveAssetCommandHandler : IRequestHandler<UploadO
         var file = upload.Value!;
         var asset = new EntityAsset
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             OwnerType = EntityAssetOwnerTypes.Objective,
             OwnerId = objective.Id,

@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Services;
 
@@ -39,14 +40,14 @@ public sealed class PeopleChatService : IPeopleChatService
         var conversation = await _conversations.GetBySubjectAsync(tenantId, subject, ct)
             ?? await _conversations.GetOrCreateAsync(new Conversation
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, SubjectSource = subject.Source, SubjectKind = subject.Kind, SubjectId = subject.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, SubjectSource = subject.Source, SubjectKind = subject.Kind, SubjectId = subject.Id,
                 CreatedAt = now,
             }, ct);
         foreach (var employeeId in new[] { a, b }.Distinct())
         {
             await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversation.Id, EmployeeId = employeeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversation.Id, EmployeeId = employeeId,
                 JoinReason = ConversationJoinReasons.Base, AddedAt = now, CreatedAt = now,
             }, ct);
         }
@@ -57,7 +58,7 @@ public sealed class PeopleChatService : IPeopleChatService
         Guid tenantId, Guid creatorEmployeeId, string creatorName, string name, IReadOnlyCollection<Guid> memberIds, CancellationToken ct)
     {
         var now = _clock.UtcNow;
-        var id = Guid.NewGuid();
+        var id = SequentialGuid.NewId();
         var group = await _conversations.GetOrCreateAsync(new Conversation
         {
             Id = id, TenantId = tenantId, SubjectSource = ConversationSources.Group, SubjectKind = ConversationSources.Group, SubjectId = id,
@@ -67,7 +68,7 @@ public sealed class PeopleChatService : IPeopleChatService
         {
             await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = group.Id, EmployeeId = employeeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = group.Id, EmployeeId = employeeId,
                 JoinReason = ConversationJoinReasons.Added, AddedByEmployeeId = creatorEmployeeId, AddedAt = now, CreatedAt = now,
             }, ct);
         }
@@ -90,7 +91,7 @@ public sealed class PeopleChatService : IPeopleChatService
         Guid tenantId, Guid conversationId, string type, Guid by, string body, string name, DateTimeOffset at)
         => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversationId, Kind = ConversationMessageKinds.System,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversationId, Kind = ConversationMessageKinds.System,
             BodyHtml = WebUtility.HtmlEncode(body), SystemEventJson = JsonSerializer.Serialize(new { type, by, name }), CreatedAt = at,
         };
 }

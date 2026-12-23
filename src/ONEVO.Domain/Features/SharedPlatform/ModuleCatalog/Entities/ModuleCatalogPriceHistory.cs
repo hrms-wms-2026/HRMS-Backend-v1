@@ -1,8 +1,10 @@
+using ONEVO.Domain.Common;
+
 namespace ONEVO.Domain.Features.SharedPlatform.Entities;
 
 public class ModuleCatalogPriceHistory
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; } = SequentialGuid.NewId();
     public string ModuleKey { get; set; } = string.Empty;
     public string? OldPricingReference { get; set; }
     public string? NewPricingReference { get; set; }

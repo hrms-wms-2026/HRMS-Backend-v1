@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Schedules.Commands.AddEmployeeWorkSchedule;
 
@@ -37,7 +38,7 @@ public sealed class AddEmployeeWorkScheduleCommandHandler(
 
         var row = new EmployeeWorkSchedule
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = request.EmployeeId,
             CreatedByUserId = currentUser.UserId,

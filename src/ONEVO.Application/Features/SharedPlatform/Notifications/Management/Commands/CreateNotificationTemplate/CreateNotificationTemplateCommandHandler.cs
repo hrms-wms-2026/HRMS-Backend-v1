@@ -11,6 +11,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.Management.Helpers
 using ONEVO.Application.Features.SharedPlatform.Notifications.Management.Mappers;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.SharedPlatform.Notifications.Management.Commands.CreateNotificationTemplate;
 
@@ -58,7 +59,7 @@ public sealed class CreateNotificationTemplateCommandHandler
         var now = _clock.UtcNow;
         var template = new NotificationTemplate
         {
-            Id = Guid.NewGuid(), Code = code, EventKey = definition.Key, Name = name, Locale = "en",
+            Id = SequentialGuid.NewId(), Code = code, EventKey = definition.Key, Name = name, Locale = "en",
             InAppTitleTemplate = content.InAppTitle, InAppBodyTemplate = content.InAppBody, CreatedAt = now
         };
         var draft = NotificationTemplateVersion.CreateDraft(template.Id, 1, content, _currentUser.UserId, now);

@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Monitoring.PermissionConsent.DTOs;
 using ONEVO.Application.Features.Monitoring.PermissionConsent.RepositoryInterfaces;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.Monitoring.PermissionConsent.Entities;
+using ONEVO.Domain.Common;
 
 public sealed class RecordPermissionConsentCommandHandler(
     ITrayCurrentDevice device,
@@ -38,7 +39,7 @@ public sealed class RecordPermissionConsentCommandHandler(
         var now = DateTimeOffset.UtcNow;
         var consent = new MonitoringPermissionConsent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = device.TenantId,
             EmployeeId = employeeId,
             DeviceRegistrationId = device.DeviceRegistrationId,

@@ -7,6 +7,7 @@ using ONEVO.Application.Features.OrgStructure.DTOs.Responses;
 using ONEVO.Application.Features.OrgStructure.Mappers;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using CoverageRecordEntity = ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.OrgStructure.Commands.AddManualCoverageRecord;
 
@@ -121,7 +122,7 @@ public class AddManualCoverageRecordCommandHandler
         // handlers) is allowed to write locked ReportingStructure-sourced rows.
         var record = new CoverageRecordEntity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LegalEntityId = request.LegalEntityId,
             OwnerPositionId = owner.Id,

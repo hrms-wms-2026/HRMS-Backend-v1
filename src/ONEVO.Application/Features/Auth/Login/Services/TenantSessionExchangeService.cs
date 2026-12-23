@@ -11,6 +11,7 @@ using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Services;
 
@@ -66,7 +67,7 @@ public sealed class TenantSessionExchangeService : ITenantSessionExchangeService
 
         var challenge = new TenantSessionExchangeChallenge
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             CodeHash = _tokens.HashToken(rawCode),
             TenantId = tenant.Id,
             UserId = user.Id,

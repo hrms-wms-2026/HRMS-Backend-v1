@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Inbox.Contracts;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
 using ONEVO.Domain.Features.Inbox.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Inbox.Escalation;
 
@@ -69,7 +70,7 @@ public sealed class InboxEscalationRecorder : IInboxEscalationRecorder
 
         await _journal.RecordAsync(new InboxDecisionJournalEntry
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, Source = record.Item.Source, Kind = record.Item.Kind, ItemId = record.Item.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, Source = record.Item.Source, Kind = record.Item.Kind, ItemId = record.Item.Id,
             Action = InboxJournalActions.Escalate, ActorEmployeeId = record.ActorEmployeeId ?? Guid.Empty,
             BeforeJson = record.BeforeJson,
             AfterJson = record.AfterJson ?? JsonSerializer.Serialize(new
@@ -94,7 +95,7 @@ public sealed class InboxEscalationRecorder : IInboxEscalationRecorder
             ?? await _conversations.GetBySubjectAsync(tenantId, record.Item, ct)
             ?? await _conversations.GetOrCreateAsync(new Conversation
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, SubjectSource = record.Item.Source, SubjectKind = record.Item.Kind,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, SubjectSource = record.Item.Source, SubjectKind = record.Item.Kind,
                 SubjectId = record.Item.Id, CreatedAt = now,
             }, ct);
 
@@ -102,7 +103,7 @@ public sealed class InboxEscalationRecorder : IInboxEscalationRecorder
         {
             await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversation.Id, EmployeeId = employeeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversation.Id, EmployeeId = employeeId,
                 JoinReason = ConversationJoinReasons.Viewer, AddedByEmployeeId = record.ActorEmployeeId, AddedAt = now, CreatedAt = now,
             }, ct);
         }
@@ -115,7 +116,7 @@ public sealed class InboxEscalationRecorder : IInboxEscalationRecorder
             : "Escalated to " + string.Join(", ", targets.Select(id => names.GetValueOrDefault(id, "a reviewer")));
         await _conversations.AddMessageAsync(new ConversationMessage
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversation.Id, AuthorEmployeeId = null,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversation.Id, AuthorEmployeeId = null,
             Kind = ConversationMessageKinds.System, BodyHtml = WebUtility.HtmlEncode(body),
             SystemEventJson = JsonSerializer.Serialize(new { type = EscalatedEvent, by = record.ActorEmployeeId, to = targets }),
             CreatedAt = now,

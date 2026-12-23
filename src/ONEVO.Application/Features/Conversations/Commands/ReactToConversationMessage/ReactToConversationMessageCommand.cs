@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.ReactToConversationMessage;
 
@@ -78,7 +79,7 @@ public sealed class ReactToConversationMessageCommandHandler
         {
             await _conversations.AddReactionAsync(new ConversationMessageReaction
             {
-                Id = Guid.NewGuid(), TenantId = caller.TenantId, MessageId = message.Id, EmployeeId = caller.EmployeeId,
+                Id = SequentialGuid.NewId(), TenantId = caller.TenantId, MessageId = message.Id, EmployeeId = caller.EmployeeId,
                 Emoji = emoji, CreatedById = caller.UserId, CreatedAt = DateTimeOffset.UtcNow
             }, ct);
         }

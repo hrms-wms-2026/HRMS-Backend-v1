@@ -5,6 +5,7 @@ using ONEVO.Application.Features.CoreHr.Employee.Helpers;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.AddEmergencyContact;
 
@@ -35,7 +36,7 @@ public class AddEmergencyContactCommandHandler : IRequestHandler<AddEmergencyCon
         var tenantId = _currentUser.TenantId;
         var contact = new EmployeeEmergencyContact
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             Name = request.Name.Trim(),

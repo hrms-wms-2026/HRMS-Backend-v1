@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.AcceptPlatformManagerInvite;
 
@@ -62,7 +63,7 @@ public sealed class AcceptPlatformManagerInviteCommandHandler : IRequestHandler<
 
         await _credentials.AddAsync(new PlatformUserCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             PlatformUserId = user.Id,
             CredentialType = PlatformUserCredential.PasswordType,
             PasswordHash = _passwordHasher.Hash(request.Password),
@@ -81,7 +82,7 @@ public sealed class AcceptPlatformManagerInviteCommandHandler : IRequestHandler<
 
         await _authEvents.AddAsync(new PlatformAuthEvent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             UserId = user.Id,
             EventType = PlatformAuthEvent.PlatformManagerInviteAccepted,
             MetadataJson = "{}",

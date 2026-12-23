@@ -5,6 +5,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.Monitoring.Notifications.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Alerts;
 
@@ -109,7 +110,7 @@ public sealed class AttendanceAlertMaterializer : IAttendanceAlertMaterializer
                 continue;
             var newAlert = new AttendanceAlert
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = employeeId,
                 LegalEntityId = legalEntityId,

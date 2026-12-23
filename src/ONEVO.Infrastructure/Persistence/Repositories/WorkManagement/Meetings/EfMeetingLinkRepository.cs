@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Meetings;
 
@@ -32,14 +33,14 @@ public sealed class EfMeetingLinkRepository : IMeetingLinkRepository
             return null;
         var link = new CalendarEventMeeting
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventId = null, OwnerKind = CalendarMeetingOwnerKinds.MeetingSeries,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventId = null, OwnerKind = CalendarMeetingOwnerKinds.MeetingSeries,
             ExternalCalendarConnectionId = connectionId, Provider = provider, Status = CalendarEventMeetingStatuses.Provisioning,
             LinkGeneration = 1, ProvisioningStartedAt = now, InvitesPending = invitesPending, CreatedAt = now,
         };
         _db.CalendarEventMeetings.Add(link);
         _db.MeetingSeriesLinks.Add(new MeetingSeriesLink
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, SeriesId = seriesId, CalendarEventMeetingId = link.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, SeriesId = seriesId, CalendarEventMeetingId = link.Id,
             Origin = MeetingSeriesLinkOrigins.Created, AttachedAt = now,
         });
         return link.Id;
@@ -54,7 +55,7 @@ public sealed class EfMeetingLinkRepository : IMeetingLinkRepository
             return null;
         _db.MeetingSeriesLinks.Add(new MeetingSeriesLink
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, SeriesId = toSeriesId, CalendarEventMeetingId = id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, SeriesId = toSeriesId, CalendarEventMeetingId = id,
             Origin = MeetingSeriesLinkOrigins.InheritedOnSplit, AttachedAt = now,
         });
         return id;

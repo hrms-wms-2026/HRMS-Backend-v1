@@ -12,6 +12,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Serv
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.CompleteCalendarConnection;
 
@@ -143,7 +144,7 @@ public sealed class CompleteCalendarConnectionCommandHandler(
 
                 await connections.AddAsync(new ExternalCalendarConnection
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenant.Id,
                     UserId = state.UserId,
                     Provider = externalSource,

@@ -7,6 +7,7 @@ using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Mappers;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.ConfigurationTemplates.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Commands.CreateConfigurationTemplate;
 
@@ -80,7 +81,7 @@ public sealed class CreateConfigurationTemplateCommandHandler
 
         var template = new ConfigurationTemplate
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TemplateKey = templateKey,
             TemplateType = request.TemplateType,
             Name = name,

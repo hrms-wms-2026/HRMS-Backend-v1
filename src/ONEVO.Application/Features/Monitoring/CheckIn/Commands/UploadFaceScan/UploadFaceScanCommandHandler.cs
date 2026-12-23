@@ -20,6 +20,7 @@ using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.CheckIn.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.CheckIn.Commands.UploadFaceScan;
 
@@ -136,7 +137,7 @@ public class UploadFaceScanCommandHandler
         var now = _clock.UtcNow;
         var faceScan = new MonitoringFaceScan
         {
-            Id              = Guid.NewGuid(),
+            Id              = SequentialGuid.NewId(),
             TenantId        = _device.TenantId,
             CheckInId       = request.CheckInId,
             StorageKey      = fileRecord.StorageKey,
@@ -187,7 +188,7 @@ public class UploadFaceScanCommandHandler
             var score = faceScan.SimilarityScore is float s ? $" (similarity {s:0.#}%)" : string.Empty;
             identityCase = new MonitoringException
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = _device.TenantId,
                 EmployeeId = employeeId,
                 Type = ExceptionType.IdentityAnomaly,

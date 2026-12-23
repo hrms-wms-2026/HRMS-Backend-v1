@@ -4,6 +4,7 @@ using ONEVO.Application.Features.Auth.Legal.Commands.SubmitLegalAcceptance;
 using ONEVO.Application.Features.Auth.Legal.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Compliance.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Legal.Services;
 
@@ -99,7 +100,7 @@ public sealed class LegalAcceptanceSubmissionService : ILegalAcceptanceSubmissio
             var current = requiredByType[item.DocumentType];
             await _acceptances.AddAsync(new LegalAcceptanceRecord
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 UserId = userId,
                 DocumentType = current.DocumentType,

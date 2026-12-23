@@ -15,6 +15,7 @@ using ONEVO.Application.Features.Monitoring.Exceptions.Services;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Monitoring.Exceptions.Entities;
 using MonitoringException = ONEVO.Domain.Features.Monitoring.Exceptions.Entities.Exception;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Exceptions.Inbox;
 
@@ -181,7 +182,7 @@ public sealed class ExceptionCaseActions
                     var now = _clock.UtcNow;
                     await _journal.RecordAsync(new InboxDecisionJournalEntry
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, Source = item.Source, Kind = item.Kind, ItemId = item.Id,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, Source = item.Source, Kind = item.Kind, ItemId = item.Id,
                         Action = action == ExceptionCaseInboxActions.Resolve
                             ? InboxJournalActions.Resolve(updated.Outcome ?? ExceptionOutcomes.Confirmed)
                             : InboxJournalActions.Acknowledge,
