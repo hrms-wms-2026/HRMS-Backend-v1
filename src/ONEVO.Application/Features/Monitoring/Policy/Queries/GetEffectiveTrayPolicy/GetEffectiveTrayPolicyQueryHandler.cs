@@ -7,6 +7,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.Policy.DTOs;
+using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 
 namespace ONEVO.Application.Features.Monitoring.Policy.Queries.GetEffectiveTrayPolicy;
@@ -22,6 +23,7 @@ public sealed class GetEffectiveTrayPolicyQueryHandler
     private readonly IMonitoringToggleResolver _toggles;
     private readonly IDateTimeProvider _clock;
     private readonly IAttendanceTodayStateService _todayState;
+    private readonly IAttendanceReadRepository? _attendance;
 
     public GetEffectiveTrayPolicyQueryHandler(
         ITrayCurrentDevice device,
@@ -29,7 +31,8 @@ public sealed class GetEffectiveTrayPolicyQueryHandler
         ITenantContextSwitcher tenantSwitcher,
         IMonitoringToggleResolver toggles,
         IDateTimeProvider clock,
-        IAttendanceTodayStateService todayState)
+        IAttendanceTodayStateService todayState,
+        IAttendanceReadRepository? attendance = null)
     {
         _device = device;
         _tenants = tenants;
@@ -37,6 +40,7 @@ public sealed class GetEffectiveTrayPolicyQueryHandler
         _toggles = toggles;
         _clock = clock;
         _todayState = todayState;
+        _attendance = attendance;
     }
 
     public async Task<Result<TrayAgentPolicyDto>> Handle(
@@ -91,6 +95,15 @@ public sealed class GetEffectiveTrayPolicyQueryHandler
         var todayContextResult = await _todayState.ResolveContextAsync(tenantId, employeeId, cancellationToken);
         var trayClockInEnabled = todayContextResult.IsSuccess
             && todayContextResult.Value!.AllowedClockInMethods.DesktopTray;
+        // The tray's Clock Out button hangs on the same setting, so someone who is still clocked in keeps it.
+        if (trayClockInEnabled && !todayContextResult.Value!.ClockInRequired)
+        {
+            var context = todayContextResult.Value!;
+            var record = _attendance is null
+                ? null
+                : await _attendance.GetRecordAsync(tenantId, context.Employee.Id, context.WorkDate, cancellationToken);
+            trayClockInEnabled = record is { ActualStart: not null, ActualEnd: null };
+        }
         var biometricEnabled = todayContextResult.IsSuccess
             && todayContextResult.Value!.AllowedClockInMethods.Biometric;
         var webEnabled = todayContextResult.IsSuccess

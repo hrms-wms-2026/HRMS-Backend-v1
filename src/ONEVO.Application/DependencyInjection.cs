@@ -48,6 +48,7 @@ public static class DependencyInjection
             ONEVO.Application.Features.Dashboard.Layout.Access.IDashboardWidgetAccess,
             ONEVO.Application.Features.Dashboard.Layout.Access.DashboardWidgetAccess>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Schedules.IEmployeeWorkScheduleProvider, ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Exemptions.IClockInExemptionService, ONEVO.Application.Features.TimeAttendance.Exemptions.ClockInExemptionService>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Schedules.IEmployeeWorkScheduleAccess, ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleAccess>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardManifestBuilder>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardSeeder>();

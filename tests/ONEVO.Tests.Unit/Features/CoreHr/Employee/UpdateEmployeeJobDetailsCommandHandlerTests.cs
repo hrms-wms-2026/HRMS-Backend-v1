@@ -6,6 +6,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Offboarding.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using EmployeeEntity = ONEVO.Domain.Features.CoreHr.Entities.Employee;
@@ -21,6 +22,7 @@ public class UpdateEmployeeJobDetailsCommandHandlerTests
     private readonly Mock<IWorkModeRepository> _workModes = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
     private readonly Mock<IEmployeeManageScopeGuard> _manageScopeGuard = new();
+    private readonly Mock<IClockInExemptionService> _exemptions = new();
 
     private UpdateEmployeeJobDetailsCommandHandler CreateHandler() => new(
         _employeeRepository.Object,
@@ -28,7 +30,8 @@ public class UpdateEmployeeJobDetailsCommandHandlerTests
         _employmentTypes.Object,
         _workModes.Object,
         _currentUser.Object,
-        _manageScopeGuard.Object);
+        _manageScopeGuard.Object,
+        _exemptions.Object);
 
     private static EmployeeEntity BuildEmployee(Guid tenantId, Guid legalEntityId) => new()
     {

@@ -5,6 +5,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 
@@ -19,7 +20,8 @@ public sealed class EmployeeAttendancePeriodReader(
     ICalendarEventRepository calendarEvents,
     IEmployeeWorkScheduleProvider workSchedules,
     IAttendanceAlertResolutionLookup? alertResolutions = null,
-    IEmployeeClockInPolicyResolver? policies = null) : IEmployeeAttendancePeriodReader
+    IEmployeeClockInPolicyResolver? policies = null,
+    IClockInExemptionRepository? exemptions = null) : IEmployeeAttendancePeriodReader
 {
     // A 366-day period has at most 366 attendance rows.
     private const int MaxRecords = 400;
@@ -79,9 +81,14 @@ public sealed class EmployeeAttendancePeriodReader(
             ? ClockInPolicyRules.ThresholdMinutes(await policies.ResolveAsync(tenantId, employeeId, policyEntityId, period.To, ct))
             : 0;
 
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(tenantId, [employeeId], period.From, period.To, ct);
+
         return new AttendancePeriodData(
             records, timezone, now, clock.Today, ScheduleOn(period.To).BreakMinutes,
             breakMinutesByDate, leaves, rangeStart, rangeEnd, workdays, excused, threshold,
-            BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes);
+            BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes,
+            ClockInExemptOn: d => exempt.IsExempt(employeeId, d));
     }
 }

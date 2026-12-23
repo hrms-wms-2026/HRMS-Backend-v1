@@ -6,7 +6,9 @@ using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Offboarding.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
 using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.UpdateEmployeeJobDetails;
 
@@ -25,6 +27,7 @@ public sealed class UpdateEmployeeJobDetailsCommandHandler
     private readonly IWorkModeRepository _workModes;
     private readonly ICurrentUser _currentUser;
     private readonly IEmployeeManageScopeGuard _manageScopeGuard;
+    private readonly IClockInExemptionService _exemptions;
 
     public UpdateEmployeeJobDetailsCommandHandler(
         IEmployeeRepository employeeRepository,
@@ -32,7 +35,8 @@ public sealed class UpdateEmployeeJobDetailsCommandHandler
         IEmploymentTypeRepository employmentTypes,
         IWorkModeRepository workModes,
         ICurrentUser currentUser,
-        IEmployeeManageScopeGuard manageScopeGuard)
+        IEmployeeManageScopeGuard manageScopeGuard,
+        IClockInExemptionService exemptions)
     {
         _employeeRepository = employeeRepository;
         _offboardingLockGuard = offboardingLockGuard;
@@ -40,6 +44,7 @@ public sealed class UpdateEmployeeJobDetailsCommandHandler
         _workModes = workModes;
         _currentUser = currentUser;
         _manageScopeGuard = manageScopeGuard;
+        _exemptions = exemptions;
     }
 
     public async Task<Result<Unit>> Handle(UpdateEmployeeJobDetailsCommand request, CancellationToken ct)
@@ -71,16 +76,22 @@ public sealed class UpdateEmployeeJobDetailsCommandHandler
         if (employmentTypeId is null)
             return Result<Unit>.Failure("Employment type is invalid.", 400);
 
+        WorkMode? workMode = null;
         if (request.WorkModeId is Guid workModeId)
         {
-            var workMode = await _workModes.GetByIdAsync(tenantId, workModeId, ct);
+            workMode = await _workModes.GetByIdAsync(tenantId, workModeId, ct);
             if (workMode is null || !workMode.IsActive || workMode.LegalEntityId != employee.LegalEntityId)
                 return Result<Unit>.Failure("The selected work mode is invalid for this employee's company.", 400);
         }
 
         employee.EmployeeNumber = normalizedNumber;
         employee.EmploymentTypeId = employmentTypeId.Value;
-        employee.WorkModeId = request.WorkModeId;
+        if (employee.WorkModeId != request.WorkModeId)
+        {
+            employee.WorkModeId = request.WorkModeId;
+            await _exemptions.ApplyWorkModeAsync(
+                tenantId, employee.Id, employee.LegalEntityId, workMode, _currentUser.UserId, ct);
+        }
 
         await _employeeRepository.SaveChangesAsync(ct);
 

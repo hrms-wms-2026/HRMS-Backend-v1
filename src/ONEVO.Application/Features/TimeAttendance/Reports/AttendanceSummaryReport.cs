@@ -32,6 +32,7 @@ public sealed record AttendanceSummaryReportResponse(
 /// WorkingDays counts every expected working day in the range (holidays, days off and days outside employment
 /// excluded). PresentDays includes LateDays. PendingDays are today's expected days with no clock-in yet; they count
 /// as working days but neither present nor absent. AttendanceRate is present ÷ (present + absent), leave excluded.
+/// NotRequiredDays are working days on which the work mode needed no clock-in; no other count includes them.
 /// </summary>
 public sealed record AttendanceSummaryReportRow(
     Guid EmployeeId,
@@ -45,7 +46,8 @@ public sealed record AttendanceSummaryReportRow(
     int AbsentDays,
     int LeaveDays,
     int PendingDays,
-    decimal? AttendanceRate);
+    decimal? AttendanceRate,
+    int NotRequiredDays = 0);
 
 public sealed record AttendanceSummaryReportDepartment(Guid Id, string Name);
 

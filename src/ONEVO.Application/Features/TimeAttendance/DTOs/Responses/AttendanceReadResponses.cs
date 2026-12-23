@@ -59,7 +59,9 @@ public sealed record AttendanceTodayResponse(
     IReadOnlyList<int>? WorkingDays = null,
     // A session from an earlier work day that was never clocked out (and is no longer carried over as
     // today's session). Clock Out cannot close it - it is resolved through a clock-out correction.
-    AttendancePreviousOpenSession? PreviousOpenSession = null);
+    AttendancePreviousOpenSession? PreviousOpenSession = null,
+    // False when the employee's work mode needs no clock-in: hide the clock-in controls.
+    bool ClockInRequired = true);
 
 /// <summary>An earlier work day's session left open. <see cref="CorrectionPending"/> is true once a
 /// clock-out correction for it has been submitted and is waiting for approval.</summary>

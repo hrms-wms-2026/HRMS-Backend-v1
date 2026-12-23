@@ -30874,6 +30874,12 @@
           },
           "allowsDailyLocationChoice": {
             "type": "boolean"
+          },
+          "clockInRequired": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

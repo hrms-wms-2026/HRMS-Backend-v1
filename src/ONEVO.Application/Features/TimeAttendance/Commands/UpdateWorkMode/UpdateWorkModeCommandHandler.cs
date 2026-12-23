@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.Mappers;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 
@@ -15,19 +16,22 @@ public class UpdateWorkModeCommandHandler : IRequestHandler<UpdateWorkModeComman
     private readonly IDateTimeProvider _clock;
     private readonly ILegalEntityRepository _legalEntities;
     private readonly ILegalEntityDefaultsSeeder _legalEntityDefaults;
+    private readonly IClockInExemptionService _exemptions;
 
     public UpdateWorkModeCommandHandler(
         IWorkModeRepository workModes,
         ICurrentUser currentUser,
         IDateTimeProvider clock,
         ILegalEntityRepository legalEntities,
-        ILegalEntityDefaultsSeeder legalEntityDefaults)
+        ILegalEntityDefaultsSeeder legalEntityDefaults,
+        IClockInExemptionService exemptions)
     {
         _workModes = workModes;
         _currentUser = currentUser;
         _clock = clock;
         _legalEntities = legalEntities;
         _legalEntityDefaults = legalEntityDefaults;
+        _exemptions = exemptions;
     }
 
     public async Task<Result<WorkModeResponse>> Handle(UpdateWorkModeCommand request, CancellationToken ct)
@@ -55,6 +59,12 @@ public class UpdateWorkModeCommandHandler : IRequestHandler<UpdateWorkModeComman
         workMode.SelfRegistersLocation = request.SelfRegistersLocation;
         workMode.AllowsDailyLocationChoice = request.AllowsDailyLocationChoice;
         workMode.UpdatedAt = _clock.UtcNow;
+
+        if (request.ClockInRequired is bool clockInRequired && clockInRequired != workMode.ClockInRequired)
+        {
+            workMode.ClockInRequired = clockInRequired;
+            await _exemptions.ApplyToWorkModeEmployeesAsync(workMode, _currentUser.UserId, ct);
+        }
 
         _workModes.Update(workMode);
 

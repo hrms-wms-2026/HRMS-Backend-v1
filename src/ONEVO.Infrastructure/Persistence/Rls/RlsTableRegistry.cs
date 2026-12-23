@@ -30,6 +30,8 @@ public static class RlsTableRegistry
             ["leave_blackout_periods"] = RlsPredicate.Tenant,
             // 20261209074241_AddEmployeeWorkSchedules
             ["employee_work_schedules"] = RlsPredicate.Tenant,
+            // 20261221094227_AddClockInRequired
+            ["clock_in_exemptions"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>
