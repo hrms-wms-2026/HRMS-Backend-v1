@@ -1,5 +1,7 @@
 # ONEVO Backend Architecture Document
 
+> Last checked against the code: 2026-12-23 (`development` at `fe4efaf76`). Sections that state targets or rules describe what is required; where the code differs, the text says so.
+
 ## 1. Introduction
 
 ONEVO backend is designed as a production-ready, multi-tenant SaaS backend for HRMS and Work Management modules. The architecture must protect tenant isolation, security, privacy, maintainability, and long-term scalability while keeping the development model clear for the backend team.
@@ -22,22 +24,24 @@ This document explains what the backend architecture is, how requests flow throu
 |---|---|
 | Backend framework | ASP.NET Core Web API on .NET 10 |
 | Architecture | Clean Architecture, CQRS, MediatR |
-| Database | PostgreSQL |
-| ORM / DB driver | EF Core + Npgsql |
-| Tenant isolation | Host tenant resolution, application tenant context, EF filters, PostgreSQL RLS |
-| Authentication | Tenant secure cookies, admin secure cookies; JWT bearer for the tray/monitoring agent |
+| Database | SQL Server (moved from PostgreSQL on 2026-11-07) |
+| ORM / DB driver | EF Core 10 with the SQL Server provider, snake_case names |
+| Tenant isolation | Host tenant resolution, application tenant context, EF filters, SQL Server row-level security (RLS) |
+| Authentication | Tenant secure cookies, admin secure cookies; JWT bearer for the tray app and its service |
 | Authorization | Server-side roles, policies, permissions, and tenant/business scope checks |
 | Validation | FluentValidation |
-| Logging | Serilog with correlation ID |
-| API documentation | Swagger / OpenAPI |
-| Cache | In-memory cache |
+| Logging and telemetry | Serilog with correlation ID; OpenTelemetry traces and metrics (`docs/deployment/observability.md`) |
+| API documentation | OpenAPI documents generated at build time and committed in `docs/api/openapi`. There is no Swagger UI and no runtime OpenAPI endpoint |
+| Cache and shared state | In-memory cache; optional Redis (`Redis:ConnectionString`) for state shared between instances |
 | Object storage | Cloudflare R2 for private files and documents |
+| Email | Resend, SendGrid or Brevo, chosen from the platform's service keys |
+| Meetings and calendars | Google Calendar, Microsoft Graph (Outlook, Teams), Zoom |
 | Realtime | SignalR hubs: `/hubs/inbox` (InboxHub), `/hubs/agent-commands` (AgentCommandsHub) |
 | Background processing | Hosted `BackgroundService` jobs, including `OutboxProcessor` and scheduled jobs (calendar sync/reminders, leave credit, project monitor, attendance/wellness/location rules, Teams/Zoom attendance sync) |
 | Payments | Stripe (webhooks verified with the `Stripe-Signature` header) |
 | Identity verification | AWS Rekognition + STS |
-| Testing | Unit tests, integration tests, architecture tests, Testcontainers for PostgreSQL |
-| CI/CD | GitHub Actions: build + unit + architecture tests (blocking); integration tests (non-blocking, see §6.1) |
+| Testing | Unit tests, integration tests, architecture tests, Testcontainers for SQL Server |
+| CI/CD | GitHub Actions: build + unit + architecture tests (blocking); integration tests (non-blocking); App Service deployment (see §6.1) |
 
 ### 1.3 Main Architecture Decision
 
@@ -53,7 +57,7 @@ HTTP Request
   -> Application handler
   -> Application-owned interface
   -> Infrastructure implementation
-  -> EF Core/PostgreSQL or external dependency
+  -> EF Core/SQL Server or external dependency
   -> Result/DTO
   -> HTTP response
 ```
@@ -82,7 +86,7 @@ ONEVO backend is organized into layers and feature/subfeature folders. New work 
 - Tenant, admin, and system route enforcement.
 - CSRF protection.
 - Rate limiting.
-- Swagger/OpenAPI.
+- Build-time OpenAPI documents.
 - Health check endpoints.
 
 **Not responsible for:**
@@ -96,6 +100,7 @@ ONEVO backend is organized into layers and feature/subfeature folders. New work 
 
 ```text
 src/ONEVO.Api/
+  Auth/
   Configuration/
   Contracts/
     {Feature}/
@@ -110,11 +115,13 @@ src/ONEVO.Api/
     Public/
     Webhooks/
   Dashboard/
+  Errors/
   Extensions/
   Filters/
   Hubs/
   Middleware/
   Properties/
+  RateLimiting/
   Program.cs
 ```
 
@@ -122,6 +129,7 @@ Folder purpose:
 
 | Folder | Why it exists |
 |---|---|
+| `Auth/` | Cookie names, authorization policy definitions and the fallback authentication scheme. |
 | `Configuration/` | API-specific configuration models and setup helpers live here. |
 | `Contracts/` | The API's own HTTP-boundary request and response models — see §2.1.1.1 View Model Convention below. |
 | `Controllers/Admin/` | Platform/admin endpoints live here. These endpoints use `/admin/v1/...` routes and admin policies. |
@@ -129,11 +137,13 @@ Folder purpose:
 | `Controllers/Public/` | Endpoints called without a session, such as OAuth provider callbacks. Each is `[AllowAnonymous]` and authenticates by other means (see §4.2.1). |
 | `Controllers/Webhooks/` | Inbound provider webhooks (Stripe), authenticated by request signature. |
 | `Dashboard/` | API-side wiring for the customizable dashboard widgets. |
-| `Extensions/` | Startup registrations are grouped here, such as authentication, authorization, CORS, and Swagger setup. This keeps `Program.cs` small. |
+| `Errors/` | Problem `type` values (`ProblemTypes`) and error-response helpers. |
+| `Extensions/` | Startup registrations are grouped here, such as authentication, authorization, CORS and rate limiting. This keeps `Program.cs` small. |
 | `Filters/` | Controller/action-level HTTP checks live here when middleware is too broad for the rule. |
 | `Hubs/` | SignalR hubs (`InboxHub`, `AgentCommandsHub`). |
 | `Middleware/` | Request pipeline checks live here, such as exception handling, correlation ID, tenant resolution, CSRF, rate limiting, permission version checks, and tenant enforcement. |
 | `Properties/` | ASP.NET launch/runtime project properties live here. |
+| `RateLimiting/` | The global API rate limiter: partitions, limits and database overrides (see §4.5). |
 | `Program.cs` | API host startup, middleware ordering, dependency registration, and endpoint mapping live here. |
 
 #### 2.1.1.1 View Model Convention
@@ -146,13 +156,13 @@ Rules:
 - **A retrofit must not change the JSON actually sent over the wire.** When adding a view model for an endpoint that previously serialized the Application DTO directly, the new view model must reproduce the exact same property names, `JsonPropertyName` values, casing, and nesting the endpoint already emits — this is a structural relocation (separating the API boundary's contract from the Application layer's internal shape), not a wire-format change. A deliberate wire-format change is a separate, explicitly-scoped decision.
 - This was retrofitted incrementally starting 2026-08-03 (Work Management's `ProjectsController` and the shared tenant Auth session-response path via `TenantAuthResponseWriter`) — most existing tenant controllers still return Application DTOs directly and are queued for the same treatment; see `docs/superpowers/plans/` for the tracking plan. Do not treat "some controllers already do this" as optional for new work — new controllers/actions always get a view model from the start.
 
-Current code note: the backend currently has `Controllers/Admin`, `Controllers/Auth`, `Controllers/DevPlatform`, and `Controllers/Webhooks`. Admin APIs are already separated under `Controllers/Admin`; tenant/customer APIs are still feature-grouped under folders such as `Auth` and `DevPlatform`.
+Current code note (2026-12-23): controllers live only under `Controllers/Admin`, `Controllers/Tenant`, `Controllers/Public` and `Controllers/Webhooks`. Admin controllers are grouped under `Controllers/Admin/DevPlatform/{SubFeature}/`.
 
 Controller rules:
 - Use `[ApiController]`.
 - Use versioned routes such as `/api/v1/...` and `/admin/v1/...`.
 - Admin controllers must live under `Controllers/Admin/{Feature}/{SubFeature}/`.
-- Customer controllers must live under `Controllers/Customer/{Feature}/{SubFeature}/`.
+- Tenant (customer) controllers must live under `Controllers/Tenant/{Feature}/{SubFeature}/`.
 - Admin routes use `/admin/v1/...`.
 - Customer routes use `/api/v1/...`.
 - Accept request DTOs or route/query parameters.
@@ -192,6 +202,8 @@ Controller rules:
 ```text
 src/ONEVO.Application/
   Common/
+    Auditing/
+    Authorization/        (PermissionCatalog)
     Behaviors/
     Configuration/
     Constants/
@@ -199,10 +211,13 @@ src/ONEVO.Application/
     Helpers/              (shared pure helpers, e.g. RichTextRules, DeterministicGuid)
     Json/
     Models/
+    Observability/
     RepositoryInterfaces/
     Security/
     ServiceInterfaces/
     Services/
+    Tenancy/
+    Validation/
   Features/
     {Feature}/
       {SubFeature}/
@@ -224,7 +239,9 @@ Folder purpose:
 
 | Folder | Why it exists |
 |---|---|
-| `Common/Behaviors/` | MediatR pipeline behaviors live here. The current backend uses this for validation, logging, performance warnings, and unhandled exception logging. |
+| `Common/Behaviors/` | MediatR pipeline behaviors live here. See §3.2 for the list and order. |
+| `Common/Authorization/` | `PermissionCatalog`: the tenant permission codes, their modules and lifecycle. |
+| `Common/Auditing/` | Contracts for the audit pipeline behavior. |
 | `Common/Exceptions/` | Shared application exceptions live here. |
 | `Common/Models/` | Shared application models live here, such as result/auth/session-related models. |
 | `Common/RepositoryInterfaces/` | Shared repository contracts live here. Application defines the contract; Infrastructure implements it. |
@@ -324,26 +341,34 @@ Domain rules:
 
 ```text
 src/ONEVO.Infrastructure/
-  Caching/
   Configuration/
   ExternalServices/
+    Calendar/
     Email/
+    GitHub/
     Messaging/
+    Storage/
   Identity/
   Migrations/
+  Observability/
   Persistence/
     Configurations/
       {Feature}/
         {SubFeature}/
+    Integrity/
     Interceptors/
     Repositories/
       {Feature}/
         {SubFeature}/
+    Rls/
     Seeders/
+    SqlServer/
+  Registration/
   Security/
   Services/
     {Feature}/
       {SubFeature}/
+  SharedState/
   DependencyInjection.cs
 ```
 
@@ -351,18 +376,22 @@ Folder purpose:
 
 | Folder | Why it exists |
 |---|---|
-| `Caching/` | Cache implementations live here. Application code should depend on cache contracts, not direct cache implementation. |
+| `SharedState/` | Attempt counters and other state shared between instances: Redis when configured, in-process otherwise. |
+| `Observability/` | OpenTelemetry and health-check support. |
+| `Registration/` | Dependency registration, one file per area, called from `DependencyInjection.cs`. |
 | `Configuration/` | Infrastructure-specific options and configuration classes live here. |
 | `ExternalServices/` | Third-party provider adapters live here, such as email, storage, payment, calendar, messaging, or Teams integrations. |
 | `Identity/` | Authentication implementation details live here, such as session/token handling, password hashing, MFA, current user, and external identity validation. |
 | `Migrations/` | EF Core database migration files live here. Schema changes must be tracked here. |
 | `Persistence/Configurations/` | EF Core entity mapping, table names, relationships, constraints, and indexes live here. This keeps database mapping outside Domain entities. |
-| `Persistence/Interceptors/` | EF Core/database interceptors live here for cross-cutting persistence behavior. The current backend uses this for audit fields, soft delete, domain event dispatch, and PostgreSQL RLS tenant session variables. |
+| `Persistence/Interceptors/` | EF Core/database interceptors live here for cross-cutting persistence behavior. The current backend uses this for audit fields, soft delete, domain event dispatch, meeting integrity, session-ticket cache eviction, and the tenant session context for RLS. |
+| `Persistence/Rls/` | `RlsTableRegistry` and `RlsSql`: which tables have row-level security and the T-SQL behind it (see §3.3.1). |
+| `Persistence/SqlServer/` | SQL Server provider conventions, such as the `rowversion` token. |
 | `Persistence/Repositories/` | EF Core repository implementations live here. These implement Application repository interfaces. |
 | `Persistence/Seeders/` | Default or initial data seeding logic lives here. |
 | `Security/` | Infrastructure security implementations live here, such as encryption and security helper implementations. |
 | `Services/` | Infrastructure implementations of Application service interfaces live here. |
-| `DependencyInjection.cs` | Infrastructure services, DbContext, repositories, interceptors, identity services, security services, and external providers are registered here. |
+| `DependencyInjection.cs` | Entry point for registration; it calls the files in `Registration/`. |
 
 Infrastructure rules:
 - Repository implementations go under `Persistence/Repositories/{Feature}/{SubFeature}`.
@@ -386,14 +415,15 @@ Infrastructure rules:
 - Existing API versions must have a support window.
 - Minimum support window target is 12 months.
 - Deprecation notice target is at least 90 days.
-- API contracts must be documented through Swagger/OpenAPI.
+- API contracts are documented by the build-time OpenAPI documents in `docs/api/openapi`; CI fails when they are out of date.
 
 Admin and customer APIs must be separated:
 
 | API area | Route pattern | Auth scheme | Policy |
 |---|---|---|---|
 | Customer API | `/api/v1/...` | `TenantScheme` | `TenantPolicy` |
-| Admin API | `/admin/v1/...` | `AdminScheme` | `AdminPolicy`, `AdminWritePolicy`, `AdminSuperPolicy` |
+| Admin API | `/admin/v1/...` | `AdminScheme` | `AdminPolicy`; `AdminMfaEnrollmentPolicy` for the few MFA-setup and session endpoints |
+| Tray app API | tray endpoints under `/api/v1/...` | `TrayDeviceScheme` (JWT) | `TrayDevicePolicy` |
 
 Rules:
 
@@ -411,13 +441,15 @@ Required error shape:
 
 ```json
 {
-  "type": "https://onevo.com/errors/example",
+  "type": "urn:crownus:error:example",
   "title": "Error title",
   "status": 400,
   "detail": "Human-readable detail",
   "correlationId": "..."
 }
 ```
+
+The `type` value comes from `ProblemTypes.For(...)` (`src/ONEVO.Api/Errors`). The web app matches some of them exactly, such as `urn:crownus:error:csrf` and `urn:crownus:error:concurrency-conflict`.
 
 Validation failures must include field-level details. Business rule failures must return clear domain/application errors. Unexpected failures must return safe generic messages.
 
@@ -432,7 +464,7 @@ Client / Browser / Admin Console
         |
         v
 ONEVO.Api
-HTTP host, controllers, middleware, auth, CORS, Swagger, health endpoints
+HTTP host, controllers, middleware, auth, CORS, rate limiting, health endpoints
         |
         v
 ONEVO.Application
@@ -440,7 +472,7 @@ Use cases, commands, queries, handlers, validators, DTOs, mappers, interfaces
         |
         v
 ONEVO.Infrastructure
-EF Core, PostgreSQL, repositories, identity, security, external service adapters
+EF Core, SQL Server, repositories, identity, security, external service adapters
         |
         v
 ONEVO.Domain
@@ -471,40 +503,43 @@ Rules:
 
 ### 3.2 Request Processing Pattern
 
-Current request flow (order as registered in `src/ONEVO.Api/Program.cs`, verified 2026-10-27):
+Current request flow (order as registered in `src/ONEVO.Api/Program.cs`, verified 2026-12-23):
 
 ```text
 1. Client sends request
 2. ONEVO.Api receives request
-3. ExceptionHandlerMiddleware
-4. CorrelationIdMiddleware
-5. SecurityHeadersMiddleware
-6. HSTS outside Development
-7. Swagger in Development
+3. Forwarded headers (trusted proxies only)
+4. ExceptionHandlerMiddleware
+5. CorrelationIdMiddleware
+6. SecurityHeadersMiddleware
+7. HSTS outside Development
 8. Serilog request logging
 9. HTTPS redirection outside Development
-10. CORS ("AllowFrontend")
-11. Forwarded headers
+10. SPA hosting (only when Hosting:ServeSpas is on)
+11. CORS ("AllowFrontend")
 12. Routing
-13. PublicApiRateLimitingMiddleware
-14. HostTenantResolutionMiddleware
-15. AuthRateLimitingMiddleware
-16. Authentication
-17. CsrfProtectionMiddleware
-18. TenantEnforcementMiddleware
-19. WebActivityTrackingMiddleware
-20. TrayPresenceEnforcementMiddleware
-21. PermissionVersionMiddleware
-22. Authorization
-23. Controller action (or SignalR hub, or /health endpoints)
-24. IMediator.Send(...)
-25. MediatR behaviors
-26. Command/Query handler
-27. Application interface
-28. Infrastructure implementation
-29. EF Core / PostgreSQL / external service
-30. Result/DTO returned
-31. HTTP response returned
+13. RequestBodySizeLimitMiddleware
+14. Pre-authentication rate limiting (per IP)
+15. HostTenantResolutionMiddleware
+16. AuthRateLimitingMiddleware
+17. Authentication
+18. Global rate limiter (per user, device and tenant)
+19. CsrfProtectionMiddleware
+20. TenantEnforcementMiddleware
+21. RequestDbConnectionMiddleware
+22. Web activity tracking
+23. TrayPresenceEnforcementMiddleware
+24. PermissionVersionMiddleware
+25. Authorization
+26. Controller action (or SignalR hub, or /health endpoints)
+27. IMediator.Send(...)
+28. MediatR behaviors
+29. Command/Query handler
+30. Application interface
+31. Infrastructure implementation
+32. EF Core / SQL Server / external service
+33. Result/DTO returned
+34. HTTP response returned
 ```
 
 MediatR pipeline (registration order in `ONEVO.Application` DI):
@@ -515,6 +550,8 @@ Controller
     -> UnhandledExceptionBehavior
     -> AdminTenantContextBehavior
     -> ValidationBehavior
+    -> RateLimitReloadBehavior
+    -> AuditingBehavior
     -> LoggingBehavior
     -> PerformanceBehavior
     -> Handler
@@ -527,6 +564,8 @@ Every behavior passes the request's `CancellationToken` on with `next(ct)`.
 | UnhandledExceptionBehavior | Log unexpected use-case errors and allow API middleware to shape the response |
 | AdminTenantContextBehavior | Switch the tenant context to admin mode for requests authenticated by the Dev Platform admin cookie, so admin handlers can reach RLS-protected rows without depending on the request host |
 | ValidationBehavior | Run FluentValidation before handlers |
+| RateLimitReloadBehavior | Reload the rate limit overrides after a command that changes them |
+| AuditingBehavior | Write a `platform_audit_logs` row for audited admin commands |
 | LoggingBehavior | Log request execution with user and tenant context |
 | PerformanceBehavior | Warn on slow application requests |
 
@@ -542,8 +581,8 @@ Host / Subdomain
   -> Session/Auth tenant claim check
   -> Application handlers use current tenant
   -> EF Core query filter on ITenantOwnedEntity
-  -> TenantRlsInterceptor sets DB session variables
-  -> PostgreSQL RLS policy enforces tenant_id boundary
+  -> TenantRlsInterceptor sets SESSION_CONTEXT on the connection
+  -> SQL Server security policy enforces the tenant_id boundary
 ```
 
 Tenant context modes:
@@ -553,6 +592,8 @@ Tenant context modes:
 | tenant | Tenant API request. Tenant data must be scoped |
 | admin | Platform/admin context. Admin routes are allowed |
 | system | Root/system host context |
+
+`Tenancy:Mode` = `SingleHost` (test environments only) resolves the tenant from the `X-Crownus-Tenant` header instead of the host name.
 
 Rules:
 
@@ -566,48 +607,33 @@ Rules:
 
 #### 3.3.1 RLS Policy Coverage Convention (mandatory)
 
-Every migration that creates a table for an entity implementing `ITenantOwnedEntity` must enable PostgreSQL RLS for that table **in the same migration**, using the shared convention already established by `AddRlsPolicies`, `AddMissingRlsPolicies`, and `AddConfigurationTemplateApplicationsRlsPolicy`:
+Every migration that creates a table for an entity implementing `ITenantOwnedEntity` must create its SQL Server security policy **in the same migration**, and the table must be listed in `RlsTableRegistry` (`src/ONEVO.Infrastructure/Persistence/Rls/`):
+
+1. Add the table to `RlsTableRegistry.AddedAfterBaseline` with its predicate. Never add to the baseline list: the baseline migration runs before new tables exist on a fresh database.
+2. Call `RlsSql.CreatePolicy` for it in the migration, after `CreateTable`:
 
 ```csharp
-private static readonly string[] TenantTables =
-[
-    "your_new_table"
-];
-
-protected override void Up(MigrationBuilder migrationBuilder)
-{
-    foreach (var table in TenantTables)
-    {
-        migrationBuilder.Sql($@"
-            ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;
-            ALTER TABLE {table} FORCE ROW LEVEL SECURITY;
-            DROP POLICY IF EXISTS tenant_isolation ON {table};
-            CREATE POLICY tenant_isolation ON {table}
-                USING (
-                    current_setting('app.tenant_context_mode', true) = 'admin'
-                    OR (
-                        current_setting('app.tenant_context_mode', true) = 'tenant'
-                        AND tenant_id::text = current_setting('app.current_tenant_id', true)
-                    )
-                )
-                WITH CHECK (
-                    current_setting('app.tenant_context_mode', true) = 'admin'
-                    OR (
-                        current_setting('app.tenant_context_mode', true) = 'tenant'
-                        AND tenant_id::text = current_setting('app.current_tenant_id', true)
-                    )
-                );
-        ");
-    }
-}
+migrationBuilder.Sql(RlsSql.CreatePolicy("your_new_table", RlsPredicate.Tenant));
 ```
 
-Why this exact shape is mandatory, not just SQL correctness: `TenantIsolationArchitectureTests.EveryTenantOwnedEntityTable_HasRlsPolicyCoverage` proves RLS coverage without a live database — it scans migration **source text** for the literal pattern `TenantTables = [...]` inside a file that also contains `CREATE POLICY tenant_isolation`, and treats every table name found there as covered. It cannot see policies that exist only in the live database.
+The policy (`rls.policy_<table>`) has a FILTER predicate for reads and BLOCK predicates for insert, update and delete.
 
-- Writing the `CREATE POLICY`/`ENABLE ROW LEVEL SECURITY` SQL directly (without a `TenantTables` array + `foreach` loop) creates a table that is genuinely RLS-protected in Postgres but **invisible to the architecture test**, which will then fail with `EveryTenantOwnedEntityTable_HasRlsPolicyCoverage` listing your table as uncovered — even though the policy works.
-- This has happened twice: `tenant_configuration_template_applications` (fixed by `AddConfigurationTemplateApplicationsRlsPolicy`) and `objective_change_requests` (fixed by `AddObjectiveChangeRequestsRlsPolicyCoverage`, 2026-08-10) both had correct inline RLS SQL that the test couldn't parse.
-- If you inherit a migration that already has inline RLS SQL outside this convention, do not just delete/rewrite an already-applied migration — add a new, idempotent migration (the SQL above is safe to reissue: `DROP POLICY IF EXISTS` + `ENABLE ROW LEVEL SECURITY` are no-ops if already applied) that expresses the same table through the `TenantTables` convention, exactly like the two fixes above.
-- Before adding a migration for a new tenant-owned table, run `dotnet test tests/ONEVO.Tests.Architecture` locally — this test is the only signal that catches this class of gap; it is not caught by build, unit tests, or a working feature demo.
+| Predicate | Who sees a row |
+|---|---|
+| `Tenant` (the normal choice) | Admin mode, or tenant mode with a matching `tenant_id` |
+| `TenantOrSystem` | As `Tenant`, plus system mode (for example anonymous tray activation) |
+| `TenantStrict` | A matching `tenant_id` only, no admin exception |
+| `Sessions` | As `Tenant`, plus a read by the session key being looked up |
+| `Users` | As `Tenant`, plus reads by the locked login lookup procedures |
+| `PlatformShared` | Tables with a nullable `tenant_id` written by anonymous paths; a tenant can insert an unowned row but never read it back |
+
+Rules:
+
+- The predicates read `SESSION_CONTEXT`, which `TenantRlsInterceptor` sets. They fail closed: no context means no rows.
+- Unlike PostgreSQL, SQL Server applies the policy to every login, `sa` included. A `COUNT(*)` without a session context returns 0.
+- To change `tenant_id` on a table, drop the policy (`RlsSql.DropPolicy`), alter the table and create the policy again in the same migration.
+- `TenantIsolationArchitectureTests` enforces this without a live database: `EveryTenantOwnedEntityTable_HasRlsPolicyCoverage` compares the model with `RlsTableRegistry`, and `MigrationsCreatingATenantTable_CreateItsPolicy` checks the migration. Run `dotnet test tests/ONEVO.Tests.Architecture` before adding the migration to a PR.
+- The older PostgreSQL convention (a `TenantTables` array with `CREATE POLICY tenant_isolation`) ended with the move to SQL Server on 2026-11-07. Do not copy it from old plans.
 
 ### 3.4 Authentication and Authorization
 
@@ -622,8 +648,8 @@ Login request
   -> optional MFA challenge
   -> ASP.NET Core Cookie Authentication signs in the user
   -> database-backed session state is created through ITicketStore
-  -> onevo_session HttpOnly cookie set
-  -> onevo_csrf readable cookie set
+  -> crownus_session HttpOnly cookie set
+  -> crownus_csrf readable cookie set
 ```
 
 Implementation mechanism: browser authentication uses ASP.NET Core Cookie Authentication with `ITicketStore`. The cookie is protected by ASP.NET Core's cookie/data-protection system and acts as opaque session material. The authoritative session record remains server-side in the database.
@@ -644,13 +670,13 @@ Tenant browser login is base-domain credential-first, not tenant-host password l
    -> legal-acceptance gate -> finalize
 5. Finalization is explicit, not host-inferred:
      BaseDomainExchange  -> issues a 2-minute opaque one-time exchange code, no cookie set yet
-     TenantHostDirect    -> sets the real onevo_session/onevo_csrf cookies immediately
+     TenantHostDirect    -> sets the real crownus_session/crownus_csrf cookies immediately
 6. Browser follows continue_url to the tenant subdomain's /auth/continue?code=...
    -> POST /api/v1/auth/session-exchange consumes the code and finally sets
-      onevo_session + onevo_csrf on the correct tenant host
+      crownus_session + crownus_csrf on the correct tenant host
 ```
 
-Session lifecycle values (tenant `sessions` table and admin `platform_user_sessions`, same policy for both): sliding window 30 minutes, renewal threshold 15 minutes, absolute lifetime 8 hours hard cap regardless of activity, revocation is DB-flag based (`IsRevoked=true`) and immediate on logout.
+Session lifecycle values (tenant `sessions` table and admin `platform_user_sessions`, same policy for both): `SessionPolicy`: a 30-day sliding window and an absolute lifetime of 3650 days, which is effectively no cap. Revocation is a database flag (`IsRevoked=true`). The built ticket, with its claims, may be reused from an in-process cache for up to 30 seconds (`Auth:SessionTicketCache`); role, permission and session changes evict it.
 
 Rules:
 
@@ -671,9 +697,10 @@ Admin users use secure cookies through the `AdminScheme`. Admin authentication m
 
 | Policy | Requirement |
 |---|---|
-| AdminPolicy | Authenticated admin with `platform_role` |
-| AdminWritePolicy | `platform_role` is `super_admin` or `admin` |
-| AdminSuperPolicy | `platform_role` is `super_admin` |
+| AdminPolicy | Authenticated admin with a `platform_role` claim and confirmed MFA |
+| AdminMfaEnrollmentPolicy | Authenticated admin with a `platform_role` claim; used only by MFA setup, `me` and logout, so a new admin can enroll |
+
+What an admin may do is decided by `[RequirePlatformPermission]`, not by role name.
 
 Authorization rules:
 
@@ -703,7 +730,7 @@ API request
   -> set tenant context
   -> authenticate user/admin using secure cookie session
   -> validate CSRF token where required
-  -> apply tenant isolation and PostgreSQL RLS for tenant data
+  -> apply tenant isolation and SQL Server RLS for tenant data
   -> read trusted identity from validated session/claims
   -> resolve tenant user permissions or admin policy
   -> compare required permission/policy
@@ -727,21 +754,24 @@ Rules:
 - Do not find roles, positions, or permissions by ID only when tenant scope is required.
 - Correct tenant queries must include the current tenant context.
 - Permission resolver must calculate final permissions after tenant, module, role, and permission rules.
-- Permissions should use consistent seeded permission codes such as `employee.read`, `employee.create`, `employee.update`, and `employee.delete`.
+- Permissions use the codes in `PermissionCatalog`, in the form `resource:action`, such as `employees:read`. `PermissionCatalogSynchronizer` applies catalog changes at startup and records them in `permission_changes`.
 - Each protected endpoint should declare the required permission or policy through authorization policy/filter attributes.
-- Admin APIs use admin policies such as `AdminPolicy`, `AdminWritePolicy`, and `AdminSuperPolicy`.
+- Admin APIs use `AdminPolicy` plus `[RequirePlatformPermission]`.
 - Tenant user cookies and admin cookies must be separate.
 
 Cookie separation:
 
 ```text
 Tenant browser cookies:
-  onevo_session
-  onevo_csrf
+  crownus_session
+  crownus_csrf
+  crownus_mfa, crownus_legal_pending, crownus_legal_csrf   (during sign-in)
+  crownus_last_tenant                                      (hint: last tenant used)
 
 Admin/platform browser cookies:
   admin_session
   admin_csrf
+  admin_mfa                                                (during sign-in)
 ```
 
 Frontend rule:
@@ -760,11 +790,9 @@ Backend:
 
 These are known, unresolved items — not proposed changes:
 
-- `IJwtTokenService.GenerateDeviceToken` is registered in DI but has zero call sites in `src/` — unused scaffolding for an unbuilt device/agent auth surface.
-- The legacy `RefreshToken`/`IRefreshTokenRepository` table is only touched by `ResetPasswordCommandHandler` (revocation on password reset) — no login path ever issues one.
-- `ForcePasswordChangeCommandHandler` requires tenant-host context, but the continue-URL is built from the host where login started — a base-domain-triggered forced password change can produce an unreachable `continue_url`.
-- No multi-session/device management exists on either tenant or admin side (no listing or selective revocation of concurrent sessions).
-- No permission-gating UI consumer exists yet; `permissions[]`/`activeModules[]` are fetched and stored by the frontend but not read for conditional rendering.
+- The legacy `refresh_tokens` table is only revoked (password reset, account actions) — no path ever issues one. Tray devices use `tray_device_refresh_tokens`.
+- `ForcePasswordChangeCommandHandler` works only on a tenant host. A forced password change that starts from a base-domain login cannot be completed there (401).
+- Session management covers tenant users only: an administrator can list and revoke a user's sessions and devices (`UserAccountsController`). Users have no such screen for their own sessions, and platform admin sessions have none.
 
 Per [[PROCESS_RULES]] rule 4, this list is sourced from the code-verified report and must be kept in sync with it — update both together if either changes.
 
@@ -778,8 +806,8 @@ Application Handler
   -> Infrastructure EF Repository/Service
   -> ApplicationDbContext
   -> EF Core Configuration
-  -> Npgsql
-  -> PostgreSQL
+  -> EF Core SQL Server provider
+  -> SQL Server
 ```
 
 Rules:
@@ -790,7 +818,7 @@ Rules:
 - Database changes require migrations.
 - Mutating use cases should call `IUnitOfWork.SaveChangesAsync` once at the end where practical.
 - Queries should return DTOs, not tracked EF entities.
-- Tenant-owned tables must be covered by tenant query filters and PostgreSQL RLS where applicable.
+- Tenant-owned tables must be covered by tenant query filters and a row-level security policy (§3.3.1).
 
 ### 3.6 Outbox Pattern
 
@@ -831,9 +859,9 @@ Rule:
 
 ### 3.7 Caching
 
-Caching is used to reduce repeated database reads for stable, read-heavy data. ONEVO uses in-memory cache for the early/single-instance stage.
+Caching is used to reduce repeated database reads for stable, read-heavy data. ONEVO uses the in-memory cache by default. When `Redis:ConnectionString` is set, state that must be shared between instances (attempt counters, rate limits, SignalR backplane) goes through Redis.
 
-Caching is not the source of truth. PostgreSQL remains the source of truth.
+Caching is not the source of truth. The SQL Server database remains the source of truth.
 
 #### Why We Use Caching
 
@@ -947,7 +975,7 @@ Rules:
 7. Add mappers for repeated or non-trivial mapping.
 8. Add repository/service interfaces only when needed.
 9. Add Infrastructure implementations under matching feature/subfeature path.
-10. Add EF configurations and migrations for schema changes. If the new/changed entity implements `ITenantOwnedEntity`, its table's RLS policy must be added in the same migration through the `TenantTables` array convention — see §3.3.1. Raw inline `CREATE POLICY` SQL will not satisfy `TenantIsolationArchitectureTests`.
+10. Add EF configurations and migrations for schema changes. If the new/changed entity implements `ITenantOwnedEntity`, add it to `RlsTableRegistry` and call `RlsSql.CreatePolicy` in the same migration — see §3.3.1. Update `phase1-table-inventory.md` too.
 11. Add or update controller endpoints.
 12. Add authorization policy or permission filter.
 13. Check tenant context and tenant isolation.
@@ -955,7 +983,7 @@ Rules:
 15. Add rate limiting, health/readiness, idempotency, or file rules when relevant.
 16. Add unit tests.
 17. Add integration tests if API, DB, auth, tenant, file, or idempotency behavior is involved.
-18. Update Swagger/OpenAPI when endpoint behavior changes.
+18. Commit the regenerated `docs/api/openapi` documents when endpoint behavior changes.
 
 ---
 
@@ -996,7 +1024,7 @@ Rules:
 
 #### 4.2.1 Endpoint authorization is explicit
 
-There is no global fallback authorization policy: an action is anonymous unless it or its controller carries `[Authorize(...)]`. Every action must therefore declare its intent:
+A global fallback policy denies by default: an endpoint with no authorization attribute requires a signed-in tenant user, admin or tray device (`AuthorizationExtensions.BuildFallbackPolicy`). It is a safety net, not a declaration. Every action must still say what it needs, and `ControllerAuthorizationCoverageArchitectureTests` enforces it:
 
 - `[Authorize(Policy = "TenantPolicy")]` or `[Authorize(Policy = "AdminPolicy")]` at class or action level, plus `[RequirePermission]` / `[RequirePlatformPermission]` where a permission gates the action. Work Management endpoints mostly authorize inside the handler (project/milestone membership through `ITaskAccessResolver` and similar), returning `Forbidden` when the caller has no access.
 - Public endpoints carry an explicit `[AllowAnonymous]` and authenticate some other way: Stripe webhooks by signature, the tray release ingest by a constant-time `X-Release-Token` check, OAuth callbacks by a data-protected, expiring `state`.
@@ -1044,18 +1072,22 @@ Architecture approach:
 
 | Endpoint type | Limit |
 |---|---|
-| Public APIs | 100 requests/minute/IP |
-| Auth APIs | 30 requests/minute/IP or stricter endpoint-specific rules |
+| Before authentication | 6,000 requests/minute/IP |
+| Anonymous | 300 requests/minute/IP |
+| Signed-in user | bursts of 100, 600 requests/minute |
+| Tray device | bursts of 60, 300 requests/minute |
+| Admin, anonymous | 120 requests/minute/IP |
+| Sign-in, MFA and token endpoints | stricter endpoint rules in `AuthRateLimitingMiddleware`, per IP and per identity |
 
 Rules:
 
-- Use broad public API rate limiting for production.
+- The defaults are in `appsettings` and explained in `docs/deployment/rate-limits.md`, which also covers the per-tenant ceiling. Platform admins can override them for the platform, a plan or a tenant (`rate_limit_settings`).
+- Counts are shared between instances only when Redis is configured.
 - Keep auth-specific limits stricter.
-- Consider tenant-aware or user-aware policies for authenticated tenant APIs.
 
 #### Idempotency
 
-Critical mutating endpoints must accept a client-generated idempotency key.
+Critical mutating endpoints must accept a client-generated idempotency key. In the code this is the `[Idempotent]` filter, backed by `idempotency_records`.
 
 Recommended header:
 
@@ -1079,13 +1111,14 @@ Rules:
 
 #### Session Timeout and Invalidation
 
-Targets:
+Current values (`SessionPolicy`):
 
-| Item | Target |
+| Item | Value |
 |---|---|
-| Session cookie sliding window | 15-30 minutes |
-| Inactive session timeout | 30 minutes |
-| Absolute session lifetime | 8 hours |
+| Session sliding window (ends after this much inactivity) | 30 days |
+| Absolute session lifetime | 3650 days (effectively none) |
+
+The original targets were a 30-minute inactivity timeout and an 8-hour absolute lifetime. The code deliberately uses long sessions, so users are not signed out over a break, a weekend or leave.
 
 Browser sessions do not use frontend refresh tokens or browser refresh endpoints. Session renewal is server-controlled through Cookie Authentication sliding expiration and the database-backed session store.
 
@@ -1118,7 +1151,7 @@ Rules:
 Rules:
 
 - Classify data as public, internal, confidential, sensitive PII, restricted, or secret.
-- Enforce tenant isolation through application checks, EF query filters, and PostgreSQL RLS.
+- Enforce tenant isolation through application checks, EF query filters, and SQL Server RLS.
 - Enforce access with RBAC and business scope checks.
 - Do not log secrets, tokens, bank details, national identifiers, medical data, biometric data, photos, screenshots, or excessive PII.
 - Sensitive exports require explicit permission.
@@ -1129,7 +1162,7 @@ Rules:
 Rules:
 
 - Store HRMS files in private object storage such as Cloudflare R2.
-- Store only file metadata in PostgreSQL.
+- Store only file metadata in the database.
 - Do not expose permanent public URLs for HR, payroll, identity, monitoring, report, or compliance files.
 - File downloads must be authorized by tenant and domain permission.
 - Private file access must use signed URLs or authorized API streaming.
@@ -1149,6 +1182,8 @@ deleted
 #### Storage Quota and File Storage Handling
 
 Storage quota management controls how much file storage each tenant can use. The backend must enforce quota; the frontend may only display usage.
+
+> **What the code does today (2026-12-23):** `StorageQuotaService` resolves the limit from the modules of the active subscription, then from the platform default (`DefaultStorageLimitGb`), and otherwise denies. Files are `file_records`, in-flight uploads are `file_upload_reservations`, and usage is read from `tenant_storage_stats`. Nothing writes `tenant_storage_stats` yet, so usage always reads as zero. There is no `tenant_storage_addons` table, no storage add-on, no warning notification and no sync job. The rest of this section is the required design.
 
 Core calculation:
 
@@ -1170,19 +1205,20 @@ What counts as storage:
 Default architecture decision:
 
 - Enforce tenant storage quota mainly on Cloudflare R2 file storage.
-- Store file metadata and quota statistics in PostgreSQL.
+- Store file metadata and quota statistics in the database.
 - Keep normal database storage as monitoring unless billing requires strict DB-size accounting.
 - Do not call Cloudflare R2 `ListObjects` during every upload.
-- Use PostgreSQL quota/stat tables for upload-time quota checks.
+- Use the database quota/stat tables for upload-time quota checks.
 
 Required data concepts:
 
 ```text
 subscription_plans.feature_limits_json
 tenant_subscriptions
-tenant_storage_addons
+tenant_storage_addons        (planned, not in the code)
 tenant_storage_stats
-tenant_files
+file_records
+file_upload_reservations
 ```
 
 Required quota fields:
@@ -1239,7 +1275,7 @@ Upload request
   -> check allowed storage
   -> reserve R2 bytes
   -> upload file to Cloudflare R2
-  -> save file metadata in PostgreSQL
+  -> save file metadata in the database
   -> move reserved bytes to used_r2_bytes
   -> return success
 ```
@@ -1273,7 +1309,7 @@ Delete request
 Plan and add-on handling:
 
 - Plan storage can be stored in `subscription_plans.feature_limits_json` as `storage_gb` or converted into `plan_storage_bytes` on subscription.
-- Extra purchased storage must be stored in `tenant_storage_addons`.
+- Extra purchased storage must be stored in `tenant_storage_addons` (planned).
 - Upload checks must use `plan_storage_bytes + extra_storage_bytes`.
 - Downgrades must not automatically delete existing files; new uploads should be blocked until usage is within the new limit.
 
@@ -1288,7 +1324,7 @@ Warning thresholds:
 Background sync:
 
 - A background sync job should recalculate tenant storage usage daily or weekly.
-- The job should compare `tenant_files` metadata with `tenant_storage_stats`.
+- The job should compare `file_records` metadata with `tenant_storage_stats`.
 - R2 object listing may be used by sync jobs, not by normal upload requests.
 - Sync corrections must be audited.
 
@@ -1296,20 +1332,20 @@ Code-level foundation:
 
 ```text
 ONEVO.Application
-  Common/ServiceInterfaces/
-    IStorageService
-    IStorageQuotaService
+  Common/ServiceInterfaces/IStorageQuotaService
   Features/Storage/File/Commands/UploadFile
   Features/Storage/File/Commands/DeleteFile
-  Features/Storage/Quota/Queries/GetStorageQuota
+  Features/Storage/File/Queries/GetFile
+  Features/Storage/EntityAssets/Services   (who may read a file, by owner type)
 
 ONEVO.Domain
-  Features/Storage/File/Entities/TenantFile
+  Features/Storage/File/Entities/FileRecord, FileUploadReservation
+  Features/Storage/EntityAssets/Entities/EntityAsset
   Features/Storage/Quota/Entities/TenantStorageStats
-  Features/Storage/Quota/Entities/TenantStorageAddon
 
 ONEVO.Infrastructure
-  ExternalServices/Storage/R2StorageService
+  ExternalServices/Storage/CloudflareR2
+  Services/Storage/Quota/StorageQuotaService
   Persistence/Configurations/Storage/File
   Persistence/Configurations/Storage/Quota
   Persistence/Repositories/Storage/File
@@ -1322,13 +1358,13 @@ Main rule:
 Frontend shows usage.
 Backend enforces quota.
 Cloudflare R2 stores files.
-PostgreSQL stores metadata and quota statistics.
+The database stores metadata and quota statistics.
 ```
 #### Encryption at Rest
 
 Rules:
 
-- PostgreSQL storage must be encrypted at rest by the hosting/storage layer.
+- Database storage must be encrypted at rest by the hosting/storage layer.
 - Object storage must be encrypted at rest.
 - Backups must be encrypted at rest.
 - Production keys must be stored in an approved secrets manager.
@@ -1384,8 +1420,10 @@ Mutable HRMWS aggregates must define concurrency behavior.
 
 Default model:
 
-- Use EF Core optimistic concurrency with PostgreSQL `xmin` or an explicit row version where supported.
+- Use EF Core optimistic concurrency with a SQL Server `rowversion` column, configured with `HasRowVersionToken()`. The column is named `xmin` for historical reasons. The tables that have one are marked in `phase1-table-inventory.md`; the rules are in `docs/development/architecture-rules.md`.
+- The client sends back the `version` it read; without one, the last save wins.
 - Return HTTP `409 Conflict` for stale writes or state-transition conflicts.
+- The 409 has `type: urn:crownus:error:concurrency-conflict`.
 - Conflict responses must tell the client to refresh and retry.
 - State transitions must be validated in the same transaction that writes the change.
 - Background jobs must be safe to retry.
@@ -1411,7 +1449,7 @@ Rules:
 - Date-range tables such as attendance, payroll, activity, leave, audit, and reports must have date-supporting indexes or partitions.
 - Workflow/status-heavy tables must index tenant plus status and assigned user/employee where used by dashboards.
 - New list endpoints must define pagination and supported sort/filter columns.
-- New high-volume queries must be checked with `EXPLAIN ANALYZE` before production release.
+- New high-volume queries must be checked with the actual execution plan before production release.
 - Avoid over-indexing write-heavy ingestion tables.
 
 ### 4.9 Accessibility Backend Support
@@ -1482,7 +1520,7 @@ Integration tests must cover:
 - Authorization.
 - File/quota/idempotency behavior when applicable.
 
-Integration tests for critical persistence and tenant isolation should use real PostgreSQL/Testcontainers.
+Integration tests for critical persistence and tenant isolation use a real SQL Server through Testcontainers.
 
 ### 5.4 Architecture Testing
 
@@ -1491,7 +1529,7 @@ Architecture tests must protect:
 - Dependency direction.
 - Clean Architecture boundaries.
 - Module boundaries.
-- Tenant-isolation rules, including RLS coverage — see §3.3.1 for the mandatory migration shape this depends on.
+- Tenant-isolation rules, including RLS coverage — see §3.3.1.
 - No controller-to-DbContext access.
 - No Application dependency on Infrastructure implementations.
 - Retirement of removed Domain fields (e.g. the legacy `Employee.ManagerId`/`JobTitleId` guard in `EmployeeLegacyFieldRetirementArchitectureTests`), so a retired field cannot silently come back through Application/Infrastructure code.
@@ -1514,7 +1552,9 @@ Current CI gate scope (`.github/workflows/ci.yml`, runs on PRs and pushes to `ma
 - `integration-routing` (pull requests, non-blocking): maps the changed files to the smallest set of Testcontainers integration tests (`.github/scripts/select-integration-filter.ps1`), falling back to the full suite.
 - `full-integration` (nightly, manual dispatch and pushes, non-blocking): the full integration suite.
 
-The integration jobs are `continue-on-error` and not part of the required status check. They were made non-blocking for a "CSRF-handling issue" that was never confirmed: the failures were ordinary test regressions, now fixed, and the full suite passes (560/560 locally on 2026-10-27). See `docs/reports/build-and-ci/2026-10-27-integration-csrf-label-investigation.md`.
+The integration jobs run on SQL Server (Testcontainers). They are `continue-on-error` and not part of the required status check. They were made non-blocking for a "CSRF-handling issue" that was never confirmed: the failures were ordinary test regressions, now fixed, and the full suite passes (560/560 locally on 2026-10-27). See `docs/reports/build-and-ci/2026-10-27-integration-csrf-label-investigation.md`.
+
+`.github/workflows/deploy-appservice.yml` deploys to Azure App Service on a push to `main`, a repository dispatch or a manual run, optionally applying migrations.
 
 Local quality and security gate (outside the repo, in `../dev-env/`, see its `README.md`):
 
@@ -1555,10 +1595,10 @@ Required endpoints:
 Required checks:
 
 - API process liveness.
-- PostgreSQL connectivity.
+- SQL Server connectivity.
 - Required external dependencies.
-- In-memory cache if used by the deployed workload.
-- Object/file storage if introduced.
+- Redis when configured.
+- Object/file storage.
 - Payment/email dependencies if required for deployed workload.
 
 Rules:
@@ -1567,7 +1607,7 @@ Rules:
 - Readiness should fail when the app cannot safely serve traffic.
 - Health check output must not expose secrets.
 
-Current implementation (verified 2026-10-27): both endpoints are mapped in `Program.cs`, but only a single `"api"` self-check is registered, so `/health/ready` does not yet check PostgreSQL, R2 or other dependencies. The required checks above are still to be added.
+Current implementation (verified 2026-12-23): `/health` runs only the `api` self-check. `/health/ready` checks SQL Server, object storage, the outbox, and Redis when it is configured. A `Degraded` result still returns 200.
 
 ### 7.3 Logging
 
@@ -1580,6 +1620,8 @@ Logging must include:
 - Dependency failures.
 - Slow request warnings.
 - Security-sensitive events.
+
+Traces and metrics go through OpenTelemetry; see `docs/deployment/observability.md`.
 
 Rules:
 
@@ -1612,7 +1654,7 @@ correlation_id
 
 Rules:
 
-- Audit logs must be tamper-resistant.
+- Audit logs must be tamper-resistant. The runtime database login is denied UPDATE and DELETE on `audit_logs`, `platform_audit_logs`, `platform_auth_events` and `billing_audit_logs` (`ops/sqlserver/post-migration-grants.sql`).
 - Audit retention target is minimum 7 years.
 - Audit records must not contain secrets or raw tokens.
 
@@ -1626,7 +1668,7 @@ Backup and recovery must be planned for production data.
 
 Architecture approach:
 
-- Production PostgreSQL must use automated backups.
+- The production SQL Server database must use automated backups.
 - Backups must be encrypted at rest.
 - Restore procedure must be documented.
 - Critical configuration and secrets must be recoverable from the approved secret/configuration store.
@@ -1638,8 +1680,8 @@ Database availability must be handled through the production hosting/database pl
 
 Architecture approach:
 
-- Application code must use the configured PostgreSQL connection string.
-- EF Core/Npgsql retry can handle short transient database connection failures.
+- Application code must use the configured SQL Server connection string.
+- EF Core's SQL Server retry can handle short transient database connection failures.
 - `/health/ready` should fail when the database is not reachable.
 
 ## Final Architecture Rule
@@ -1656,7 +1698,7 @@ HTTP Request
   -> Application handler
   -> Application-owned interface
   -> Infrastructure implementation
-  -> EF Core/PostgreSQL or external dependency
+  -> EF Core/SQL Server or external dependency
   -> Result/DTO
   -> HTTP response
 ```
