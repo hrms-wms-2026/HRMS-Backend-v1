@@ -681,13 +681,13 @@ public sealed class AttendanceCorrectionsIntegrationTests : IClassFixture<Attend
         {
             var affected = await tenantAScopedDb.AttendanceCorrections
                 .Where(x => x.Id == tenantBCorrectionId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Notes, "cross-tenant-write-attempt"));
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ReviewComment, "cross-tenant-write-attempt"));
 
             affected.Should().Be(0, "RLS must silently filter the row out of the UPDATE's WHERE clause");
         }
 
         var unchanged = await _fixture.ReloadCorrectionAsync(tenantBCorrectionId);
-        unchanged!.Notes.Should().BeNull();
+        unchanged!.ReviewComment.Should().BeNull();
     }
 
     // ── Item 11: the corrective index migration actually created the indexes ──

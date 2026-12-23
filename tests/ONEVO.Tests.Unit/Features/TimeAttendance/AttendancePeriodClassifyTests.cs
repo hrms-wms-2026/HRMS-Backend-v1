@@ -87,4 +87,37 @@ public sealed class AttendancePeriodClassifyTests
         c.Days.Where(d => d.Date < hire).Should().OnlyContain(d => d.Status == "none");
         c.Absent.Should().Be(7);
     }
+
+    [Fact]
+    public void ExemptDays_AreNotRequired_NeverAbsent_AndNotWorkingDays()
+    {
+        // Exempt from Mon 14 Sep; the days before keep their absences.
+        var c = AttendancePeriodCalculator.Classify(Data(leaves: [Leave(new(2026, 9, 15), new(2026, 9, 15))])
+            with { ClockInExemptOn = d => d >= new DateOnly(2026, 9, 14) });
+
+        c.Absent.Should().Be(9);
+        c.Leave.Should().Be(1);
+        c.WorkingDays.Should().Be(10); // 9 before the exemption + the leave day
+        c.Days.Single(d => d.Date == new DateOnly(2026, 9, 14)).Status.Should().Be("not_required");
+        c.Days.Single(d => d.Date == new DateOnly(2026, 9, 15)).Status.Should().Be("leave");
+        c.Days.Single(d => d.Date == new DateOnly(2026, 9, 19)).Status.Should().Be("off");
+        c.Days.Single(d => d.Date == Today).Status.Should().Be("not_required");
+    }
+
+    [Fact]
+    public void ExemptDayWithAClockIn_IsPresent_WithNoViolation()
+    {
+        var day = new DateOnly(2026, 9, 1);
+        var record = Record(day);
+        record.ActualStart = new DateTimeOffset(2026, 9, 1, 11, 0, 0, TimeSpan.Zero); // two hours late
+        record.ActualEnd = null; // and never clocked out
+        var data = Data(records: [record]) with { ClockInExemptOn = d => d == day };
+
+        var c = AttendancePeriodCalculator.Classify(data);
+
+        c.Days.Single(d => d.Date == day).Status.Should().Be("present");
+        c.Late.Should().Be(0);
+        c.MissingClockOuts.Should().Be(0);
+        AttendancePeriodCalculator.MissingMinutes(record, data).Should().Be((0, 0));
+    }
 }

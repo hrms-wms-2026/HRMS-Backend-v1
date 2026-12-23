@@ -266,10 +266,13 @@ public class EfEmployeeRepository : IEmployeeRepository
             var attendanceRecords = new List<AttendanceRecord>();
             var approvedLeaveRequests = new List<ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequest>();
             var breakRecords = new List<BreakRecord>();
+            var exemptions = ONEVO.Application.Features.TimeAttendance.Exemptions.ClockInExemptionLookup.Empty;
             if (resolutions.Count != 0)
             {
                 var minWorkDate = resolutions.Min(resolution => resolution.WorkDate);
                 var maxWorkDate = resolutions.Max(resolution => resolution.WorkDate);
+                exemptions = await new EfClockInExemptionRepository(_db).LoadAsync(
+                    tenantId, employeeIds, minWorkDate, maxWorkDate, ct);
                 var leaveFromStart = new DateTimeOffset(minWorkDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
                 var leaveToExclusive = new DateTimeOffset(maxWorkDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
                 attendanceRecords = await _db.AttendanceRecords.AsNoTracking()
@@ -355,7 +358,8 @@ public class EfEmployeeRepository : IEmployeeRepository
                             breakAllowanceMinutes,
                             breakUsedMinutes,
                             resolution.LocalNow,
-                            resolution.LocalNow);
+                            resolution.LocalNow,
+                            clockInRequired: !exemptions.IsExempt(row.e.Id, resolution.WorkDate));
                     var attendanceSummary = resolution is null || !isActive
                         ? null
                         : new EmployeeListAttendanceSummaryResponse(

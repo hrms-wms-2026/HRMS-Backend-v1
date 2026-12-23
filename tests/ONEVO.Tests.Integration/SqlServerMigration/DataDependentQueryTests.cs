@@ -95,7 +95,7 @@ public sealed class DataDependentQueryTests
         await using var read = h.NewTenantContext();
         var total = await new EfConversationRepository(read).CountUnreadInListedChatsAsync(h.TenantId, me, ConversationUnreadCounts.CaseGroupEventPrefix);
 
-        Assert.Equal(3, total); // direct 1 + case group 2 (its event and the message); the plain case chat is not listed
+        Assert.Equal(2, total); // direct 1 + case group 1 (its message; the group event is not text); the plain case chat is not listed
     }
 
     [Fact]

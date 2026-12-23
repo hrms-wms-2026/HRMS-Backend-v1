@@ -11,7 +11,6 @@ public sealed record RequestAttendanceCorrectionRequest(
     DateTimeOffset? RequestedClockInAt,
     DateTimeOffset? RequestedClockOutAt,
     IReadOnlyList<AttendanceCorrectionBreakRequest>? RequestedBreaks,
-    string Reason,
-    string? Notes);
+    string Reason);
 
 public sealed record ReviewAttendanceCorrectionRequest(string? ReviewComment);

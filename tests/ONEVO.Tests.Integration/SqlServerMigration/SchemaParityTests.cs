@@ -63,8 +63,14 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing));
     }
 
-    // legal_entities.address_json: left behind on PostgreSQL, no code uses it.
-    private static readonly string[] DroppedColumns = ["legal_entities.address_json"];
+    // On PostgreSQL but not here, on purpose. Add a column here in the same change as the migration that drops it.
+    private static readonly string[] DroppedColumns =
+    [
+        // Left behind on PostgreSQL, no code uses it.
+        "legal_entities.address_json",
+        // 20261221062825_DropAttendanceCorrectionNotes
+        "attendance_corrections.notes",
+    ];
 
     // Not on PostgreSQL: rowversion replaces xmin, and these back case-insensitive unique indexes.
     private static readonly string[] AddedColumns =
@@ -88,6 +94,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "leave_blackout_periods",
         // 20261209074241_AddEmployeeWorkSchedules
         "employee_work_schedules",
+        // 20261221094227_AddClockInRequired
+        "clock_in_exemptions",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
@@ -98,6 +106,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "mfa_challenges.pending_external_identity_json",
         // 20261119155238_AddPermissionLifecycle
         "permissions.retired_at",
+        // 20261221094227_AddClockInRequired
+        "tenant_work_modes.clock_in_required",
     ];
 
     [Fact]

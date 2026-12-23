@@ -5,6 +5,7 @@ using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.UpdateWorkMode;
 
+/// <summary>ClockInRequired null = keep the current value (callers that predate the setting).</summary>
 public record UpdateWorkModeCommand(
     Guid Id,
     string Name,
@@ -13,4 +14,5 @@ public record UpdateWorkModeCommand(
     bool TrayEnabled,
     bool PhotoRequired,
     bool SelfRegistersLocation,
-    bool AllowsDailyLocationChoice) : IRequest<Result<WorkModeResponse>>, IWorkModeInput;
+    bool AllowsDailyLocationChoice,
+    bool? ClockInRequired = null) : IRequest<Result<WorkModeResponse>>, IWorkModeInput;

@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Leave.Calendar.Services;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
@@ -32,7 +33,8 @@ public sealed class TeamAttendancePeriodReader(
     IEmployeeWorkScheduleProvider workSchedules,
     IAttendanceAlertResolutionLookup? alertResolutions = null,
     IEmployeeClockInPolicyResolver? policies = null,
-    ILeaveVisibilityScopeProvider? leaveVisibility = null) : ITeamAttendancePeriodReader
+    ILeaveVisibilityScopeProvider? leaveVisibility = null,
+    IClockInExemptionRepository? exemptions = null) : ITeamAttendancePeriodReader
 {
     public async Task<IReadOnlyList<TeamAttendanceEmployeeDays>> LoadAsync(
         Guid tenantId, IReadOnlyCollection<Guid> employeeIds, DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -70,6 +72,10 @@ public sealed class TeamAttendancePeriodReader(
         // One query for every employee's schedule versions; each date then uses the version in effect on it.
         var schedules = await workSchedules.LoadAsync(tenantId, ids, to, ct);
 
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(tenantId, ids, from, to, ct);
+
         var now = clock.UtcNow;
         var result = new List<TeamAttendanceEmployeeDays>(ids.Count);
         foreach (var id in ids)
@@ -95,7 +101,8 @@ public sealed class TeamAttendancePeriodReader(
                 AttendanceTodayStateService.GetLocalDayWindow(from, timezone).Start,
                 AttendanceTodayStateService.GetLocalDayWindow(to, timezone).End,
                 workdays, excused.GetValueOrDefault(id), thresholds.GetValueOrDefault(id),
-                BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes);
+                BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes,
+                ClockInExemptOn: d => exempt.IsExempt(id, d));
             var classification = AttendancePeriodCalculator.Classify(data);
 
             var late = classification.Dates.Late.ToHashSet();
@@ -118,6 +125,13 @@ public sealed class TeamAttendancePeriodReader(
                 if (day.Date == today && day.Status == "none")
                 {
                     buckets[day.Date] = TeamAttendanceBuckets.Pending;
+                    continue;
+                }
+
+                // Leave the viewer may not see must look like any other exempt day, not like an absence.
+                if (day.Status == "leave" && !leaveAuthorized && data.IsClockInExempt(day.Date))
+                {
+                    buckets[day.Date] = TeamAttendanceBuckets.NotRequired;
                     continue;
                 }
 

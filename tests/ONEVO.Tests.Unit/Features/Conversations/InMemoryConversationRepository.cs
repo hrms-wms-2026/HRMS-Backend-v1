@@ -264,7 +264,7 @@ internal sealed class InMemoryConversationRepository : IConversationRepository
             .Where(m => !muted.Contains(m.Conversation.Id))
             .Select(m => m.Conversation.Id)
             .ToList();
-        return (await CountUnreadByConversationAsync(tenantId, employeeId, listed, ct)).Values.Sum();
+        return (await CountUnreadByConversationAsync(tenantId, employeeId, listed, ct, textOnly: true)).Values.Sum();
     }
 
     public Task<IReadOnlySet<Guid>> ListMutedConversationIdsAsync(Guid tenantId, Guid employeeId, CancellationToken ct = default)

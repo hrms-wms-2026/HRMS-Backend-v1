@@ -295,6 +295,38 @@ public sealed class WorkAreaChangeRequestWorkflowTests
     }
 
     [Fact]
+    public async Task CreateAsync_WorkModeWithoutClockIn_ReturnsConflict()
+    {
+        var fixture = new Fixture();
+        var modeId = Guid.NewGuid();
+        fixture.WorkModes.Setup(x => x.GetByIdAsync(fixture.TenantId, modeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WorkMode { Id = modeId, TenantId = fixture.TenantId, LegalEntityId = fixture.LegalEntityId, Name = "No clock-in", IsActive = true, ClockInRequired = false });
+
+        var result = await fixture.Workflow.CreateAsync(
+            new CreateWorkAreaChangeRequestCommand(fixture.Date, modeId, "Reason"), CancellationToken.None);
+
+        result.StatusCode.Should().Be(409);
+        result.Error.Should().Contain("doesn't need clock-in");
+        fixture.AddedRequest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Approve_WithAModeWithoutClockIn_IsRefusedAndNothingChanges()
+    {
+        var fixture = new Fixture(actingAsApprover: true);
+        var request = fixture.PendingRequest();
+        var modeId = Guid.NewGuid();
+        fixture.Requests.Setup(x => x.GetTrackedByIdAsync(fixture.TenantId, request.Id, It.IsAny<CancellationToken>())).ReturnsAsync(request);
+        fixture.WorkModes.Setup(x => x.GetByIdAsync(fixture.TenantId, modeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WorkMode { Id = modeId, TenantId = fixture.TenantId, LegalEntityId = fixture.LegalEntityId, Name = "No clock-in", IsActive = true, ClockInRequired = false });
+
+        var result = await fixture.Workflow.ApproveAsync(new ApproveWorkAreaChangeRequestCommand(request.Id, "ok", modeId), CancellationToken.None);
+
+        result.StatusCode.Should().Be(409);
+        request.Status.Should().Be(WorkAreaChangeRequest.StatusPending);
+    }
+
+    [Fact]
     public async Task Approve_WithAnInactiveApproverChosenWorkMode_IsRefusedAndNothingChanges()
     {
         var fixture = new Fixture(actingAsApprover: true);
