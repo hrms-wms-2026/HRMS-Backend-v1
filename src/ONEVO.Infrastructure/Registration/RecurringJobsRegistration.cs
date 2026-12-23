@@ -51,6 +51,9 @@ internal static class RecurringJobsRegistration
         services.AddHostedService<Services.SharedPlatform.Outbox.OutboxHandlerStartupCheck>();
         services.AddBackgroundJob<Services.SharedPlatform.Outbox.OutboxProcessor>(configuration);
         services.AddBackgroundJob<Services.SharedPlatform.Outbox.OutboxRetentionPurgeJob>(configuration);
+        // Task 30: retention periods per table (DEC-143), docs/deployment/data-retention.md.
+        services.AddSingleton<Services.SharedPlatform.Retention.DataRetentionPurgeRunner>();
+        services.AddBackgroundJob<Services.SharedPlatform.Retention.DataRetentionPurgeJob>(configuration);
         services.AddBackgroundJob<Services.CoreHr.BulkOnboarding.BulkOnboardingBatchProcessor>(configuration);
         services.AddBackgroundJob<Services.Auth.Login.LoginWorkspaceSelectionChallengeCleanupService>(configuration);
 
