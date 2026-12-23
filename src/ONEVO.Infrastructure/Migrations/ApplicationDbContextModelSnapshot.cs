@@ -14298,10 +14298,6 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("legal_entity_id");
 
-                    b.Property<string>("Notes")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("notes");
-
                     b.Property<string>("OriginalBreakJson")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("original_break_json")

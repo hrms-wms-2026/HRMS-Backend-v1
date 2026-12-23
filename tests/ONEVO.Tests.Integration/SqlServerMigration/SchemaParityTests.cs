@@ -63,8 +63,14 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing));
     }
 
-    // legal_entities.address_json: left behind on PostgreSQL, no code uses it.
-    private static readonly string[] DroppedColumns = ["legal_entities.address_json"];
+    // On PostgreSQL but not here, on purpose. Add a column here in the same change as the migration that drops it.
+    private static readonly string[] DroppedColumns =
+    [
+        // Left behind on PostgreSQL, no code uses it.
+        "legal_entities.address_json",
+        // 20261221062825_DropAttendanceCorrectionNotes
+        "attendance_corrections.notes",
+    ];
 
     // Not on PostgreSQL: rowversion replaces xmin, and these back case-insensitive unique indexes.
     private static readonly string[] AddedColumns =
