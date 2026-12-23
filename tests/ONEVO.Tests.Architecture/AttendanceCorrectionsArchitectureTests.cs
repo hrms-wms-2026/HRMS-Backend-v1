@@ -34,6 +34,7 @@ public sealed class AttendanceCorrectionsArchitectureTests
         {
             nameof(AttendanceCorrectionsController.Preview),
             nameof(AttendanceCorrectionsController.RequestCorrection),
+            nameof(AttendanceCorrectionsController.SuggestedTimes),
             nameof(AttendanceCorrectionsController.My),
             nameof(AttendanceCorrectionsController.Cancel)
         })

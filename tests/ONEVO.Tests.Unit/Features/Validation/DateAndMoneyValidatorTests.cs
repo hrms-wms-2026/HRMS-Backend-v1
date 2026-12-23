@@ -18,15 +18,15 @@ public sealed class DateAndMoneyValidatorTests
 
     private static RequestAttendanceCorrectionCommand Request(
         string type = "full_day", DateTimeOffset? clockIn = null, DateTimeOffset? clockOut = null,
-        IReadOnlyList<AttendanceCorrectionInputBreak>? breaks = null, string reason = "Forgot to clock in", string? notes = null)
-        => new(Day, type, clockIn ?? NineAm, clockOut ?? NineAm.AddHours(8), breaks, reason, notes);
+        IReadOnlyList<AttendanceCorrectionInputBreak>? breaks = null, string reason = "Forgot to clock in")
+        => new(Day, type, clockIn ?? NineAm, clockOut ?? NineAm.AddHours(8), breaks, reason);
 
     private static AttendanceCorrectionInputBreak Break(DateTimeOffset start, DateTimeOffset end, string type = "lunch") => new(start, end, type);
 
     [Fact]
     public void RequestCorrection_Valid_Passes()
         => new RequestAttendanceCorrectionCommandValidator()
-            .TestValidate(Request(breaks: [Break(NineAm.AddHours(3), NineAm.AddHours(4))], notes: new string('n', 2000)))
+            .TestValidate(Request(breaks: [Break(NineAm.AddHours(3), NineAm.AddHours(4))]))
             .ShouldNotHaveAnyValidationErrors();
 
     [Theory]
@@ -40,10 +40,9 @@ public sealed class DateAndMoneyValidatorTests
     public void RequestCorrection_OverColumnSizes_Fails()
     {
         var result = new RequestAttendanceCorrectionCommandValidator()
-            .TestValidate(Request(type: new string('t', 31), reason: new string('r', 256), notes: new string('n', 2001)));
+            .TestValidate(Request(type: new string('t', 31), reason: new string('r', 256)));
         result.ShouldHaveValidationErrorFor(x => x.CorrectionType);
         result.ShouldHaveValidationErrorFor(x => x.Reason);
-        result.ShouldHaveValidationErrorFor(x => x.Notes);
     }
 
     [Fact]
@@ -75,10 +74,10 @@ public sealed class DateAndMoneyValidatorTests
     public void PreviewCorrection_SameRulesAsRequest()
     {
         var validator = new PreviewAttendanceCorrectionCommandValidator();
-        validator.TestValidate(new PreviewAttendanceCorrectionCommand(Day, "clock_in", NineAm, null, null, "Late badge", null))
+        validator.TestValidate(new PreviewAttendanceCorrectionCommand(Day, "clock_in", NineAm, null, null, "Late badge"))
             .ShouldNotHaveAnyValidationErrors();
         var result = validator.TestValidate(new PreviewAttendanceCorrectionCommand(
-            Day, "full_day", NineAm, NineAm.AddDays(2), null, new string('r', 256), null));
+            Day, "full_day", NineAm, NineAm.AddDays(2), null, new string('r', 256)));
         result.ShouldHaveValidationErrorFor(x => x.Reason);
         result.ShouldHaveValidationErrorFor("RequestedClockOutAt");
     }
