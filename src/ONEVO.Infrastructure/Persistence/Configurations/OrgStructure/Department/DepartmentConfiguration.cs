@@ -18,18 +18,9 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
         builder.Property(d => d.Name).HasMaxLength(100).IsRequired();
         builder.Property(d => d.Code).HasMaxLength(20);
 
-        // Plain tenant index, matching the existing legal_entities/positions
-        // tenant-owned convention (RLS enforces isolation at the DB level;
-        // this index supports the EF tenant query filter and RLS predicate).
-        builder.HasIndex(d => d.TenantId)
-            .HasDatabaseName("ix_departments_tenant_id");
-
-        // List-by-legal-entity support. legal_entity_id is itself tenant-unique
-        // (a legal entity belongs to exactly one tenant), so this composite index
-        // also serves plain "departments in this legal entity" queries via its
-        // leading columns.
-        builder.HasIndex(d => new { d.TenantId, d.LegalEntityId })
-            .HasDatabaseName("ix_departments_tenant_id_legal_entity_id");
+        // Tenant and legal-entity lookups use the unique (tenant_id, legal_entity_id, name) index below through its
+        // leading columns; separate (tenant_id) and (tenant_id, legal_entity_id) indexes were dropped as
+        // duplicates (task 40a).
 
         // Name is unique within a Company (legal entity), not tenant-wide - two
         // Companies in the same tenant may each have an "Engineering" department.

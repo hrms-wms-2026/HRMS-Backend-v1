@@ -16,12 +16,6 @@ public class WorkModeConfiguration : IEntityTypeConfiguration<WorkMode>
 
         builder.Property(w => w.Name).HasMaxLength(120).IsRequired();
 
-        builder.HasIndex(w => w.TenantId)
-            .HasDatabaseName("ix_tenant_work_modes_tenant_id");
-
-        builder.HasIndex(w => new { w.TenantId, w.LegalEntityId })
-            .HasDatabaseName("ix_tenant_work_modes_tenant_id_legal_entity_id");
-
         builder.HasIndex(w => new { w.TenantId, w.LegalEntityId, w.IsActive })
             .HasDatabaseName("ix_tenant_work_modes_tenant_le_active");
 

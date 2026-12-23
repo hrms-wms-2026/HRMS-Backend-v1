@@ -25,6 +25,28 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         ["ix_task_comment_reactions_comment_id_employee_id_emoji"] = "ix_task_comment_reactions_comment_id_employee_id",
     };
 
+    // Dropped on purpose after the baseline. Add an index here in the same change as the migration that drops it.
+    private static readonly string[] IndexesDroppedAfterBaseline =
+    [
+        // 20261202092053_ClusterTimeSeriesTablesAndDropDuplicateIndexes (task 40a): each one's columns are the
+        // leading columns of another index on the same table (report: docs/reports/performance/2026-12-task-40a-clustered-keys.md).
+        "ix_clock_in_late_deduction_rules_tenant_id", "ix_clock_in_late_deduction_rules_tenant_id_policy_id",
+        "ix_clock_in_policies_tenant_id", "ix_clock_in_policies_tenant_id_legal_entity_id",
+        "ix_departments_tenant_id", "ix_departments_tenant_id_legal_entity_id",
+        "ix_external_calendar_connections_tenant_id_user_id",
+        "ix_leave_balance_audits_tenant_employee_type",
+        "ix_leave_policies_tenant_id",
+        "ix_leave_types_tenant_id",
+        "ix_legal_entities_tenant_id",
+        "ix_management_coverage_records_tenant_id",
+        "ix_position_access_templates_tenant_id",
+        "ix_position_reporting_history_tenant_id",
+        "ix_positions_tenant_id", "ix_positions_tenant_id_legal_entity_id",
+        "ix_tenant_work_modes_tenant_id", "ix_tenant_work_modes_tenant_id_legal_entity_id",
+        "ix_tray_device_registrations_tenant_id_user_id_is_active",
+        "ix_user_roles_user_id",
+    ];
+
     // Primary keys are compared by table, as EF names some differently. "t" is a deferred trigger:
     // those rules moved to the app (spec section 8).
     private static readonly string[] ComparedConstraintTypes = ["f", "c"];
@@ -55,7 +77,7 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         var constraintBacked = expected["constraints"]!.AsArray().Select(c => (string)c!["name"]!).ToHashSet();
         missing.AddRange(expected["indexes"]!.AsArray()
             .Select(i => (string)i!["name"]!)
-            .Where(name => !constraintBacked.Contains(name))
+            .Where(name => !constraintBacked.Contains(name) && !IndexesDroppedAfterBaseline.Contains(name))
             .Select(name => RenamedIndexes.GetValueOrDefault(name, name))
             .Where(name => !Exists(indexes, name))
             .Select(name => $"index {name}"));

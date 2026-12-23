@@ -13,12 +13,6 @@ public class ClockInLateDeductionRuleConfiguration : IEntityTypeConfiguration<Cl
 
         builder.Property(r => r.Multiplier).HasPrecision(5, 2);
 
-        builder.HasIndex(r => r.TenantId)
-            .HasDatabaseName("ix_clock_in_late_deduction_rules_tenant_id");
-
-        builder.HasIndex(r => new { r.TenantId, r.ClockInPolicyId })
-            .HasDatabaseName("ix_clock_in_late_deduction_rules_tenant_id_policy_id");
-
         builder.HasIndex(r => new { r.TenantId, r.ClockInPolicyId, r.LateArrivalMinute })
             .IsUnique()
             .HasDatabaseName("ix_clock_in_late_deduction_rules_tenant_policy_minute");

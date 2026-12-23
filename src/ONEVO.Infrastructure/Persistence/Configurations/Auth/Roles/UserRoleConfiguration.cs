@@ -11,7 +11,6 @@ public class UserRoleConfiguration : IEntityTypeConfiguration<UserRole>
         builder.ToTable("user_roles");
         builder.HasKey(ur => new { ur.UserId, ur.RoleId });
 
-        builder.HasIndex(ur => ur.UserId);
         builder.HasIndex(ur => ur.SourcePositionAccessTemplateId);
 
         builder.HasQueryFilter(ur => !ur.Role.IsDeleted);
