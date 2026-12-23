@@ -65,8 +65,11 @@ long as only the lease decides who runs.
 | `ConfigurationStartupValidator` | Logs missing settings at start |
 | `MeetingsStartupCheck` | Refuses to start when a Meetings flag lacks what it needs |
 | `OutboxHandlerStartupCheck` | Refuses to start when two outbox handlers claim one message type (task 31); web-only instances write outbox messages too |
+| `RateLimitSettingsRefreshService` | Loads the rate limit overrides at start, then checks for changes every 30 s; each instance keeps its own copy |
+| `TrayPresenceRefresher` (only when Redis is configured) | Refreshes the shared tray presence of the devices connected to this instance |
+| `RedisInvalidationBus` (only when Redis is configured) | Listens for cache invalidations from the other instances |
 | `ReferenceSeedingLock.Acquire` / `.Release` | Session lock around the seeders (below) |
-| `PermissionSeeder`, `RoleTemplateSeeder`, `LookupDataSeeder`, `NotificationTemplateSeeder`, `PlatformAccessSeeder`, `PositionTemplatePackSeeder`, `ModuleCatalogSeeder`, `PlatformOAuthProviderMetadataSeeder` | Reference data every instance needs. They read what exists and insert what is missing |
+| `PermissionSeeder`, `RoleTemplateSeeder`, `LookupDataSeeder`, `NotificationTemplateSeeder`, `PlatformAccessSeeder`, `PositionTemplatePackSeeder`, `SystemConfigurationTemplateSeeder`, `ModuleCatalogSeeder`, `PlatformOAuthProviderMetadataSeeder` | Reference data every instance needs. They read what exists and insert what is missing |
 | `DevSmokeTestTenantSeeder`, `WorkManagementDapiDemoSeeder`, `DapiOrgStructureSeeder`, `DapiLeaveSampleSeeder`, `DapiAttendanceDemoSeeder`, `DapiHistorySeeder`, `WorkManagementSampleDataSeeder` | Demo data, Development/Test only |
 
 **Seeders and two instances.** The reference seeders read existing rows and insert the missing ones without a

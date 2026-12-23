@@ -16,12 +16,13 @@ Code at `origin/development` `fe4efaf76`. Tables come from the EF model snapshot
 
 | Document | Change |
 |---|---|
-| `project_ core/phase1-table-inventory.md` | Rebuilt from the model: 231 tables. 109 were missing; 131 documented tables were never built and moved to Appendix A |
+| `project_ core/phase1-table-inventory.md` | Rebuilt from the model: 231 tables. 109 were missing; 131 documented tables are not in the code (129 never built, 2 removed) and moved to Appendix A |
 | `project_ core/ONEVO_Backend_Architecture_Document.md` | SQL Server, optional Redis, OpenAPI files instead of Swagger, folder trees, middleware order, RLS, cookies, session lifetimes, rate limits, health checks, deployment |
 | `workflow/authentication.md` | Cookie names, session rules, ticket eviction, known gaps |
 | `project_ core/MODULE_MAP.md`, `SKILL.md`, `SUMMARY.md` | Current areas, rules and counts |
 | `project_ core/ONEVO_HRMS_Frontend_Architecture (1).md` | "Do not use" banner; content untouched |
 | `docs/README.md`, `docs/development/` | Architecture rule sizes, ports and domains |
+| `docs/deployment/background-jobs.md` | Four hosted services that were missing |
 
 The tenant frontend, platform-administration and tray app documents were synced in their own repositories on the same branch name.
 

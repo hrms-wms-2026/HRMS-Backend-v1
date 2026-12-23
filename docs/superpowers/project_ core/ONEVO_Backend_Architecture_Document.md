@@ -827,7 +827,7 @@ Some HRMWS actions update database data and also need a side effect, such as sen
 Required cases:
 
 - Employee lifecycle changes that trigger access, payroll, leave, or notification actions.
-- Leave, expense, document, workflow, and payroll events that trigger notifications or background processing.
+- Leave, document, and workflow events that trigger notifications or background processing (also expense and payroll events, once those modules exist; neither is built).
 - Data export, retention purge, compliance deletion, and integration events.
 - Email, notification, calendar, Teams, payment, and future integration events.
 
