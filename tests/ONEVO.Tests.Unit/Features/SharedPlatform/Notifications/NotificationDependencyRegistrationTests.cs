@@ -47,17 +47,18 @@ public class NotificationDependencyRegistrationTests
     }
 
     [Fact]
-    public void DeliveryOutboxHandler_AndBothChannelHandlers_AreRegistered()
+    public void DeliveryOutboxHandler_AndTheChannelHandlers_AreRegistered()
     {
         Services.Should().Contain(d => d.ServiceType == typeof(IOutboxMessageHandler) && d.ImplementationType == typeof(NotificationDeliveryOutboxHandler));
         Services.Where(d => d.ServiceType == typeof(INotificationChannelDeliveryHandler)).Select(d => d.ImplementationType)
-            .Should().BeEquivalentTo([typeof(NotificationInAppDeliveryHandler), typeof(NotificationEmailDeliveryHandler)]);
+            .Should().BeEquivalentTo([typeof(NotificationInAppDeliveryHandler), typeof(NotificationEmailDeliveryHandler), typeof(NotificationWebPushDeliveryHandler)]);
     }
 
     [Theory]
     [InlineData(typeof(NotificationDeliveryOutboxHandler))]
     [InlineData(typeof(NotificationInAppDeliveryHandler))]
     [InlineData(typeof(NotificationEmailDeliveryHandler))]
+    [InlineData(typeof(NotificationWebPushDeliveryHandler))]
     [InlineData(typeof(NotificationOrchestrator))]
     [InlineData(typeof(WorkNotificationEngine))]
     [InlineData(typeof(SendTestNotificationCommandHandler))]

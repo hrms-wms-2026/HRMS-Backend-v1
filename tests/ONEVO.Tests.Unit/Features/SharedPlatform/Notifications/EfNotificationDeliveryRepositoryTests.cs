@@ -53,6 +53,35 @@ public sealed class EfNotificationDeliveryRepositoryTests : IDisposable
     };
 
     [Fact]
+    public async Task ListRecentRecipients_MatchesEventRecordAndTime_SavedOrPending()
+    {
+        const string chat = "conversation_message_received";
+        var record = Guid.NewGuid();
+        NotificationDelivery Chat(Guid user, int secondsAgo, Guid? about = null, string eventKey = chat)
+        {
+            var d = Delivery(Now.AddMinutes(5), NotificationDeliveryStatus.ClientAccepted, user: user);
+            (d.EventKey, d.RelatedEntityId, d.CreatedAt) = (eventKey, about ?? record, Now.AddSeconds(-secondsAgo));
+            return d;
+        }
+        Guid recent = Guid.NewGuid(), old = Guid.NewGuid(), elsewhere = Guid.NewGuid(), mentioned = Guid.NewGuid(), skipped = Guid.NewGuid(), pending = Guid.NewGuid(), notAsked = Guid.NewGuid();
+        var skippedRow = Chat(skipped, 10);
+        skippedRow.Status = NotificationDeliveryStatus.Skipped;
+        await using (var arrange = CreateContext())
+        {
+            arrange.NotificationDeliveries.AddRange(skippedRow, Chat(recent, 30), Chat(old, 61), Chat(elsewhere, 5, Guid.NewGuid()),
+                Chat(mentioned, 5, eventKey: "conversation_mentioned"), Chat(notAsked, 5));
+            await arrange.SaveChangesAsync();
+        }
+
+        await using var act = CreateContext();
+        act.NotificationDeliveries.Add(Chat(pending, 0));
+        var found = await new EfNotificationDeliveryRepository(act).ListRecentRecipientsAsync(
+            _tenant, chat, record, [recent, old, elsewhere, mentioned, skipped, pending], Now.AddSeconds(-60));
+
+        found.Should().BeEquivalentTo(new Dictionary<Guid, bool> { [recent] = true, [pending] = true, [skipped] = false });
+    }
+
+    [Fact]
     public async Task ExpirePendingTray_ExpiresOnlyUncollectedTrayDeliveries()
     {
         var expired = Delivery(Now.AddMinutes(-1));

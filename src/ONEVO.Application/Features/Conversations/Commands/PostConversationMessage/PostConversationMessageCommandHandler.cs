@@ -144,9 +144,12 @@ public sealed class PostConversationMessageCommandHandler
                 ownRow.LastReadAt = now;
                 _conversations.UpdateParticipant(ownRow);
             }
+            var actorName = author?.Name ?? "A teammate";
             await _notifier.NotifyAsync(
                 tenantId, ConversationNotifier.MentionedTemplate, mentionIds.Where(id => id != caller.Value),
-                author?.Name ?? "A teammate", context.SubjectInfo.Title, context.Subject, innerCt);
+                actorName, context.SubjectInfo.Title, context.Subject, innerCt);
+            await _notifier.NotifyMessageAsync(
+                message, context.ParticipantIds, actorName, context.SubjectInfo.Title, context.Subject, innerCt);
             await _unitOfWork.SaveChangesAsync(innerCt);
             return true;
         }, ct);

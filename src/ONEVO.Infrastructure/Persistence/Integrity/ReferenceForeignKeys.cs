@@ -437,6 +437,8 @@ public static class ReferenceForeignKeys
         Fk<SharedPlatformNotification, User>(b, x => x.RecipientUserId);
         Fk<TenantNotificationRule, User>(b, x => x.UpdatedByUserId);
         Fk<TenantSubscription, SubscriptionPlan>(b, x => x.PlanId);
+        Fk<UserNotificationPreference, User>(b, x => x.UserId);
+        Fk<WebPushSubscription, User>(b, x => x.UserId);
     }
 
     // Task 39e: InfrastructureModule.

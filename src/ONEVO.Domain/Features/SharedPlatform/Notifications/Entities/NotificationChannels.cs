@@ -7,5 +7,7 @@ public enum NotificationChannels
     None = 0,
     InApp = 1,
     Email = 2,
-    Tray = 4
+    Tray = 4,
+    /// <summary>A popup from the browser while the web app is closed.</summary>
+    WebPush = 8
 }

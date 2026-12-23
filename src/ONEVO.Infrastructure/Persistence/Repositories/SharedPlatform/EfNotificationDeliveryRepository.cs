@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Helpers;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
@@ -37,6 +39,27 @@ public sealed class EfNotificationDeliveryRepository : INotificationDeliveryRepo
             .OrderBy(d => d.CreatedAt)
             .Take(max)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyDictionary<Guid, bool>> ListRecentRecipientsAsync(
+        Guid tenantId, string eventKey, Guid relatedEntityId, IReadOnlyCollection<Guid> recipientUserIds, DateTimeOffset since,
+        CancellationToken ct = default)
+    {
+        // Channel and recipient first: the index on (tenant, channel, recipient, status) covers them.
+        var channels = NotificationChannelNames.Each(NotificationEventCatalog.Get(eventKey).SupportedChannels).ToList();
+        var saved = await _db.NotificationDeliveries.AsNoTracking()
+            .Where(d => d.TenantId == tenantId && channels.Contains(d.Channel) && recipientUserIds.Contains(d.RecipientUserId)
+                && d.EventKey == eventKey && d.RelatedEntityId == relatedEntityId && d.CreatedAt > since)
+            .Select(d => new { d.RecipientUserId, d.Status })
+            .Distinct()
+            .ToListAsync(ct);
+        var pending = _db.NotificationDeliveries.Local
+            .Where(d => d.TenantId == tenantId && d.EventKey == eventKey && d.RelatedEntityId == relatedEntityId
+                && d.CreatedAt > since && recipientUserIds.Contains(d.RecipientUserId))
+            .Select(d => new { d.RecipientUserId, d.Status });
+        return saved.Concat(pending)
+            .GroupBy(d => d.RecipientUserId)
+            .ToDictionary(g => g.Key, g => g.Any(d => d.Status != NotificationDeliveryStatus.Skipped));
+    }
 
     /// <remarks>Cross-tenant by design: NotificationTrayExpiryJob runs it in admin mode, where both the EF tenant
     /// filter and the RLS policy pass every tenant's rows. No IgnoreQueryFilters needed.</remarks>

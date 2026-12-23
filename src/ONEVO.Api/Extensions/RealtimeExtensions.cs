@@ -5,6 +5,7 @@ using ONEVO.Api.Middleware;
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Monitoring.Settings.ServiceInterfaces;
 using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.ServiceInterfaces;
 
 namespace ONEVO.Api.Extensions;
 
@@ -23,6 +24,8 @@ public static class RealtimeExtensions
         services.AddSingleton<ITrayPushNotifier, SignalRTrayPushNotifier>();
         services.AddSingleton<TrayConnectionTracker>();
         services.AddSingleton<ITrayConnectionPresence>(sp => sp.GetRequiredService<TrayConnectionTracker>());
+        services.AddSingleton<WebAppConnectionTracker>();
+        services.AddSingleton<IWebAppConnectionPresence>(sp => sp.GetRequiredService<WebAppConnectionTracker>());
         services.AddSingleton<WebActivityTracker>();
         services.AddSingleton<IWebActivityPresence>(sp => sp.GetRequiredService<WebActivityTracker>());
         return signalR;

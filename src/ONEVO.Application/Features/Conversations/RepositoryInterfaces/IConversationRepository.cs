@@ -127,6 +127,9 @@ public interface IConversationRepository
     /// JSON starts with <paramref name="groupEventPrefix"/>. One aggregate: no conversation or message is loaded.</summary>
     Task<int> CountUnreadInListedChatsAsync(Guid tenantId, Guid employeeId, string groupEventPrefix, CancellationToken ct = default);
 
+    /// <summary>Everyone who muted this chat.</summary>
+    Task<IReadOnlySet<Guid>> ListMutedEmployeeIdsAsync(Guid tenantId, Guid conversationId, CancellationToken ct = default);
+
     /// <summary>Mutes (or unmutes) a chat for the employee and saves; repeating either is a no-op.</summary>
     Task SetMutedAsync(Guid tenantId, Guid employeeId, Guid conversationId, bool muted, CancellationToken ct = default);
 

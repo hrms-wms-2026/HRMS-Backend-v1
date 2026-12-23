@@ -44,12 +44,12 @@ public class NotificationDelivery : ITenantOwnedEntity
     /// <summary>Why the channel was skipped or failed (no email address, no tray device...). Never message content.</summary>
     public string? StatusReason { get; set; }
     public int AttemptCount { get; set; }
-    /// <summary>The in-app inbox row this delivery created.</summary>
+    /// <summary>The in-app inbox row this delivery created; for Web Push, the row the popup opens.</summary>
     public Guid? NotificationId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
-    /// <summary>Tray only: after this, an undelivered alert is marked Expired instead of shown late.</summary>
+    /// <summary>Tray and Web Push: after this, an undelivered alert is marked Expired instead of shown late.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
 
     public bool IsTerminal => Status is not (NotificationDeliveryStatus.Pending or NotificationDeliveryStatus.ForwardedToTray);

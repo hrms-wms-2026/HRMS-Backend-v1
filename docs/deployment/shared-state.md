@@ -28,6 +28,7 @@ Code: `src/ONEVO.Infrastructure/SharedState/` and `src/ONEVO.Api/Extensions/Shar
 | Admin MFA challenges | per instance: the code step failed if it reached another instance | `crownus:admin-mfa:<hash>` hash, expiring with the challenge; failed attempts and consume are atomic scripts | sign-in for admins with MFA fails until Redis is back |
 | Sign-in / MFA / reset limits (`AuthRateLimitingMiddleware`) | per instance | one counter per rule and hashed identity, `crownus:attempts:...` (INCR + expiry in one script) | counted on the instance instead: the limit becomes per-instance, never removed |
 | Tray presence | count per instance | one sorted-set member per hub connection, scored with its expiry (90 s), refreshed every 30 s by the instance that holds the connection; a crashed instance's entries drop out by themselves | "not connected here", so `TrayPresenceEnforcementMiddleware` falls back to the device's persisted HTTP heartbeat (as before) |
+| Web app presence (open tabs) | count per instance | same as tray presence, under its own key | "not connected here": a user whose tab is on another instance is alerted by the tray as well, so an alert is doubled, never lost |
 | Web presence | per instance | last request time per user, written at most every 10 s per user | the local time |
 | SignalR (inbox live updates, tray commands) | a message reached only clients on the sending instance | Redis backplane, channel prefix `crownus:signalr` | messages reach only local clients |
 
@@ -74,7 +75,7 @@ backplane does not remove that need; it makes messages reach a client whichever 
 
 | What | Where |
 |---|---|
-| Two Redis connections as two instances: session/user/tenant evictions, permission versions, MFA (shared, single consume under a race, attempt limit, expiry), attempt counter (shared, window, Redis-down fallback), tray presence (shared, disconnect, dead instance drops out, refresh keeps alive, Redis down = not connected), web presence, data protection with and without key encryption | `tests/ONEVO.Tests.Integration/SharedState/RedisSharedStateTests.cs` |
+| Two Redis connections as two instances: session/user/tenant evictions, permission versions, MFA (shared, single consume under a race, attempt limit, expiry), attempt counter (shared, window, Redis-down fallback), tray presence (shared, disconnect, dead instance drops out, refresh keeps alive, Redis down = not connected), open web app tabs, web presence, data protection with and without key encryption | `tests/ONEVO.Tests.Integration/SharedState/RedisSharedStateTests.cs` |
 | Two real API hosts, one database, one Redis: ready, cookie keys shared, user eviction reaches the other host, tray presence, Redis backplane on both | `tests/ONEVO.Tests.Integration/SharedState/TwoInstanceApiTests.cs` |
 | No Redis setting: Development and single-instance behaviour unchanged | the existing unit and `ApiBootTests` suites |
 
