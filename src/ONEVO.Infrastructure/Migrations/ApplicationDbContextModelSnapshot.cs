@@ -14298,10 +14298,6 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("legal_entity_id");
 
-                    b.Property<string>("Notes")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("notes");
-
                     b.Property<string>("OriginalBreakJson")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("original_break_json")
@@ -14597,6 +14593,57 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasDatabaseName("ix_break_records_tenant_id_employee_id_break_start");
 
                     b.ToTable("break_records", (string)null);
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.TimeAttendance.Entities.ClockInExemption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("employee_id");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_clock_in_exemptions");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_clock_in_exemptions_created_by_user_id");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_clock_in_exemptions_employee_id");
+
+                    b.HasIndex("TenantId", "EmployeeId", "StartsOn")
+                        .IsUnique()
+                        .HasDatabaseName("ux_clock_in_exemptions_tenant_employee_starts_on");
+
+                    b.ToTable("clock_in_exemptions", (string)null);
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.TimeAttendance.Entities.ClockInLateDeductionRule", b =>
@@ -15232,6 +15279,10 @@ namespace ONEVO.Infrastructure.Migrations
                     b.Property<bool>("BiometricEnabled")
                         .HasColumnType("bit")
                         .HasColumnName("biometric_enabled");
+
+                    b.Property<bool>("ClockInRequired")
+                        .HasColumnType("bit")
+                        .HasColumnName("clock_in_required");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset")
@@ -22738,6 +22789,30 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_break_records_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.TimeAttendance.Entities.ClockInExemption", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_clock_in_exemptions_users_created_by_user_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_clock_in_exemptions_employees_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_clock_in_exemptions_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.TimeAttendance.Entities.ClockInLateDeductionRule", b =>

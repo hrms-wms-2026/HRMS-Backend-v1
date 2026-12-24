@@ -6,6 +6,7 @@ using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Features.TimeAttendance.Commands.AttendanceCorrections;
+using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.Queries.AttendanceCorrections;
 
 namespace ONEVO.Api.Controllers.Tenant.Attendance;
@@ -21,7 +22,7 @@ public sealed class AttendanceCorrectionsController(IMediator mediator) : Contro
     {
         var result = await mediator.Send(new PreviewAttendanceCorrectionCommand(
             request.WorkDate, request.CorrectionType, request.RequestedClockInAt,
-            request.RequestedClockOutAt, ToInputBreaks(request.RequestedBreaks), request.Reason, request.Notes), ct);
+            request.RequestedClockOutAt, ToInputBreaks(request.RequestedBreaks), request.Reason), ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
@@ -31,7 +32,17 @@ public sealed class AttendanceCorrectionsController(IMediator mediator) : Contro
     {
         var result = await mediator.Send(new RequestAttendanceCorrectionCommand(
             request.WorkDate, request.CorrectionType, request.RequestedClockInAt,
-            request.RequestedClockOutAt, ToInputBreaks(request.RequestedBreaks), request.Reason, request.Notes), ct);
+            request.RequestedClockOutAt, ToInputBreaks(request.RequestedBreaks), request.Reason), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>The caller's own clock-in and clock-out times to start a correction for <paramref name="workDate"/> with:
+    /// the day's work hours, adjusted for approved leave.</summary>
+    [HttpGet("suggested-times")]
+    [ProducesResponseType<AttendanceCorrectionSuggestedTimesResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SuggestedTimes([FromQuery] DateOnly workDate, CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new GetSuggestedCorrectionTimesQuery(workDate), ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 

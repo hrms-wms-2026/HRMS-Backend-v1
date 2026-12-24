@@ -151,7 +151,7 @@ public sealed class AttendanceCorrectionNotificationTests
     }
 
     [Theory]
-    [InlineData(false)] // the fixture legal entity starts at midnight (new TimeOnly(9) is 9 ticks): 09:15 is late
+    [InlineData(false)] // the fixture legal entity starts at midnight (new TimeOnly(9, 0) is 9 ticks): 09:15 is late
     [InlineData(true)]  // the employee's own 10:00 start: 09:15 is on time
     public async Task Approve_UsesTheSubjectEmployeesScheduleForThatDate(bool hasOwnSchedule)
     {
@@ -368,6 +368,36 @@ public sealed class AttendanceCorrectionNotificationTests
         fixture.Corrections.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task SuggestedTimes_UseWorkHoursAndTheCallersApprovedLeave()
+    {
+        var fixture = new Fixture(approvalRequired: true, timezone: "Asia/Colombo");
+        var day = fixture.WorkDate.AddDays(-3);
+        fixture.Leave.Setup(x => x.ListApprovedCoveringAsync(fixture.TenantId,
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == fixture.EmployeeId), day.AddDays(-1), day.AddDays(1), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequest
+            {
+                StartAt = new DateTimeOffset(2026, 8, 21, 14, 15, 0, TimeSpan.FromMinutes(330)),
+                EndAt = new DateTimeOffset(2026, 8, 21, 17, 0, 0, TimeSpan.FromMinutes(330))
+            }]);
+
+        var result = await fixture.Workflow.GetSuggestedTimesAsync(new GetSuggestedCorrectionTimesQuery(day), CancellationToken.None);
+
+        result.Value.Should().Be(new AttendanceCorrectionSuggestedTimesResponse(day, "09:00", "14:15"));
+    }
+
+    [Fact]
+    public async Task SuggestedTimes_ForToday_LeaveOutATimeThatHasNotHappenedYet()
+    {
+        // It is 10:00 and the work day is 09:00-17:00.
+        var fixture = new Fixture(approvalRequired: true);
+
+        var result = await fixture.Workflow.GetSuggestedTimesAsync(
+            new GetSuggestedCorrectionTimesQuery(fixture.WorkDate), CancellationToken.None);
+
+        result.Value.Should().Be(new AttendanceCorrectionSuggestedTimesResponse(fixture.WorkDate, "09:00", null));
+    }
+
     private sealed class Fixture
     {
         public readonly Guid TenantId = Guid.NewGuid();
@@ -390,6 +420,7 @@ public sealed class AttendanceCorrectionNotificationTests
         public readonly Mock<IEmployeeAuthorityResolver> Authority = new();
         public readonly Mock<IPositionRepository> Positions = new();
         public readonly Mock<INotificationDispatcher> Dispatcher = new();
+        public readonly Mock<ONEVO.Application.Features.Leave.Request.RepositoryInterfaces.ILeaveRequestReadRepository> Leave = new();
         public readonly FakeUnitOfWork UnitOfWork = new();
         public readonly FakeWorkScheduleProvider Schedules = FakeWorkScheduleProvider.None();
         public readonly List<NotificationCall> Notifications = [];
@@ -426,7 +457,7 @@ public sealed class AttendanceCorrectionNotificationTests
             var legalEntity = new LegalEntity
             {
                 Id = LegalEntityId, TenantId = TenantId, Name = "Acme",
-                Timezone = timezone, WorkStartTime = new TimeOnly(9), WorkEndTime = new TimeOnly(17),
+                Timezone = timezone, WorkStartTime = new TimeOnly(9, 0), WorkEndTime = new TimeOnly(17, 0),
                 StandardWorkingDays = "[1,2,3,4,5]", BreakDurationMinutes = 60
             };
             Policy = new ClockInPolicy
@@ -438,7 +469,7 @@ public sealed class AttendanceCorrectionNotificationTests
             Record = new AttendanceRecord
             {
                 Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId, Date = WorkDate,
-                ExpectedWorkingDay = true, ScheduledStart = new TimeOnly(9), ScheduledEnd = new TimeOnly(17),
+                ExpectedWorkingDay = true, ScheduledStart = new TimeOnly(9, 0), ScheduledEnd = new TimeOnly(17, 0),
                 Status = AttendanceRecord.StatusNotClockedIn, CreatedAt = Now, UpdatedAt = Now
             };
 
@@ -471,6 +502,10 @@ public sealed class AttendanceCorrectionNotificationTests
             Inbox.Setup(x => x.EnqueueAsync(It.IsAny<Guid>(), It.IsAny<IEnumerable<Guid>>(), It.IsAny<ONEVO.Application.Features.Conversations.Contracts.ItemRef>(), It.IsAny<CancellationToken>()))
                 .Callback((Guid _, IEnumerable<Guid> ids, ONEVO.Application.Features.Conversations.Contracts.ItemRef item, CancellationToken _) => { Order.Add("inbox"); InboxRecipients.AddRange(ids); InboxItem = item; })
                 .Returns(Task.CompletedTask);
+            Leave.Setup(x => x.ListApprovedCoveringAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+            Leave.Setup(x => x.ListPartiallyCancelledCoveringAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
             Positions.Setup(x => x.GetByIdAsync(TenantId, PositionId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Position { Id = PositionId, TenantId = TenantId, LegalEntityId = LegalEntityId, Name = "HR Manager" });
             Authority.Setup(x => x.ResolveVisibilityAsync(
@@ -498,7 +533,7 @@ public sealed class AttendanceCorrectionNotificationTests
             Workflow = new AttendanceCorrectionWorkflow(CurrentUser.Object, Clock.Object, Employees.Object,
                 LegalEntities.Object, Policies.Object, Attendance.Object, Corrections.Object,
                 Authority.Object, Positions.Object, Dispatcher.Object, UnitOfWork, Schedules,
-                inbox: Inbox.Object, alerts: Alerts.Object);
+                leaveRequests: Leave.Object, inbox: Inbox.Object, alerts: Alerts.Object);
         }
 
         public ClockInPolicy Policy { get; }
@@ -513,7 +548,7 @@ public sealed class AttendanceCorrectionNotificationTests
         public RequestAttendanceCorrectionCommand Request() => new(
             WorkDate, AttendanceCorrection.TypeClockIn,
             new DateTimeOffset(2026, 8, 24, 9, 15, 0, TimeSpan.Zero), null, null,
-            "Forgot to clock in.", "Test notes");
+            "Forgot to clock in.");
 
         public AttendanceCorrection PendingCorrection() => new()
         {

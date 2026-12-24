@@ -226,7 +226,7 @@ public sealed class TeamAttendanceQueryHandler(
                 members.TryGetValue(d.EmployeeId, out var member);
                 var todayBucket = member is not null
                     ? TodayBucket(member)
-                    : d.BucketByDate.GetValueOrDefault(today, TeamAttendanceBuckets.Off);
+                    : WidgetBucket(d.BucketByDate, today);
                 return new Row(
                     d.EmployeeId,
                     d.DepartmentId,
@@ -241,6 +241,13 @@ public sealed class TeamAttendanceQueryHandler(
             .ToList();
 
         return new LoadResult(new LoadContext(parsedMode, range, today, todayResponse, rows, departments), null);
+    }
+
+    /// <summary>The widget draws a day without required clock-in like a day off: nothing was expected.</summary>
+    private static string WidgetBucket(IReadOnlyDictionary<DateOnly, string> buckets, DateOnly date)
+    {
+        var bucket = buckets.GetValueOrDefault(date, TeamAttendanceBuckets.Off);
+        return bucket == TeamAttendanceBuckets.NotRequired ? TeamAttendanceBuckets.Off : bucket;
     }
 
     /// <summary>Team Status's vocabulary as a widget bucket.</summary>
@@ -299,7 +306,7 @@ public sealed class TeamAttendanceQueryHandler(
         DateTimeOffset? ClockInAt)
     {
         public string BucketOn(DateOnly date) =>
-            date == Today ? TodayBucket : Buckets.GetValueOrDefault(date, TeamAttendanceBuckets.Off);
+            date == Today ? TodayBucket : WidgetBucket(Buckets, date);
     }
 
     private sealed record LoadContext(

@@ -4,6 +4,9 @@ using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 
 namespace ONEVO.Application.Features.TimeAttendance.Queries.AttendanceCorrections;
 
+public sealed record GetSuggestedCorrectionTimesQuery(DateOnly WorkDate)
+    : IRequest<Result<AttendanceCorrectionSuggestedTimesResponse>>;
+
 public sealed record ListMyAttendanceCorrectionsQuery(
     DateOnly? From,
     DateOnly? To,

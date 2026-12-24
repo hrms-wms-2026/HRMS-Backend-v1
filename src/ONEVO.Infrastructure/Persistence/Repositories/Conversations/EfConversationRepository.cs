@@ -438,7 +438,9 @@ public class EfConversationRepository : IConversationRepository
             join c in _db.Conversations.AsNoTracking() on m.ConversationId equals c.Id
             where m.TenantId == tenantId && p.TenantId == tenantId && p.EmployeeId == employeeId
                 && p.RemovedAt == null && p.LeftAt == null
-                && m.Kind != ConversationMessageKinds.Evidence
+                // Text only, as the chat list rows count it (InboxChatService): case cards and system lines ("approved
+                // by ...") never show as unread there, and open cases reach the badge through PendingReceived.
+                && m.Kind == ConversationMessageKinds.Text
                 && (m.AuthorEmployeeId == null || m.AuthorEmployeeId != employeeId)
                 && (p.LastReadAt == null || m.CreatedAt > p.LastReadAt)
                 && !_db.ConversationMessageHides.Any(h => h.MessageId == m.Id && h.EmployeeId == employeeId)

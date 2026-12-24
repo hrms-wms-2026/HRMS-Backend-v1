@@ -254,4 +254,28 @@ public sealed class AttendanceTodayWorkAreaOverrideTests
                 .ReturnsAsync(allowedRadiusMeters);
         }
     }
+
+    [Fact]
+    public async Task Today_WorkModeWithoutClockIn_HidesClockInAndNeedsNoAttention()
+    {
+        var fixture = CreateFixture(
+            permanentWorkModeId: OnsiteWorkModeId,
+            approvedOverrideWorkModeId: null,
+            approvedOverrideWorkModeName: null);
+        fixture.WorkModes[OnsiteWorkModeId].WebEnabled = true;
+        fixture.WorkModes[OnsiteWorkModeId].TrayEnabled = true;
+        fixture.WorkModes[OnsiteWorkModeId].ClockInRequired = false;
+
+        var result = await fixture.Service.GetTodayAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.ClockInRequired.Should().BeFalse();
+        result.Value.CanClockIn.Should().BeFalse();
+        result.Value.AttendanceStatus.Should().Be("not_required");
+        result.Value.AttentionType.Should().BeNull();
+        result.Value.ShouldHaveClockedIn.Should().BeFalse();
+        // The methods stay as set: Clock Out for a session opened before the switch depends on them.
+        result.Value.AllowedClockInMethods.Web.Should().BeTrue();
+        result.Value.Messages.Should().BeEmpty();
+    }
 }

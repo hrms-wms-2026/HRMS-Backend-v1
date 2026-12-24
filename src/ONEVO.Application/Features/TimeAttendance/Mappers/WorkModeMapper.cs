@@ -19,5 +19,6 @@ public static class WorkModeMapper
         entity.DisplayOrder,
         entity.IsActive,
         entity.CreatedAt,
-        entity.UpdatedAt);
+        entity.UpdatedAt,
+        entity.ClockInRequired);
 }

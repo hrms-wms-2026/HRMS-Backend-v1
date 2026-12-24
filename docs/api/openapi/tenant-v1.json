@@ -22693,6 +22693,45 @@
         }
       }
     },
+    "/api/v1/attendance/corrections/suggested-times": {
+      "get": {
+        "tags": [
+          "AttendanceCorrections"
+        ],
+        "parameters": [
+          {
+            "name": "workDate",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionSuggestedTimesResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionSuggestedTimesResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCorrectionSuggestedTimesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/attendance/corrections/my": {
       "get": {
         "tags": [
@@ -24934,6 +24973,32 @@
           },
           "breakType": {
             "type": "string"
+          }
+        }
+      },
+      "AttendanceCorrectionSuggestedTimesResponse": {
+        "required": [
+          "workDate",
+          "clockInTime",
+          "clockOutTime"
+        ],
+        "type": "object",
+        "properties": {
+          "workDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "clockInTime": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clockOutTime": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -28405,8 +28470,7 @@
           "requestedClockInAt",
           "requestedClockOutAt",
           "requestedBreaks",
-          "reason",
-          "notes"
+          "reason"
         ],
         "type": "object",
         "properties": {
@@ -28442,12 +28506,6 @@
           },
           "reason": {
             "type": "string"
-          },
-          "notes": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -30816,6 +30874,12 @@
           },
           "allowsDailyLocationChoice": {
             "type": "boolean"
+          },
+          "clockInRequired": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

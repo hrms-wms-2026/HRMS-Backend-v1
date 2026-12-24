@@ -21,6 +21,7 @@ using ONEVO.Application.Features.Monitoring.Screenshots.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
@@ -55,7 +56,8 @@ public sealed class AttendanceReadHandler(
     IFaceVerificationAttemptRepository? faceChecks = null,
     IExceptionRepository? exceptionCases = null,
     IEmployeeAttendancePeriodReader? periodReader = null,
-    IEmployeeWorkScheduleProvider? workSchedules = null)
+    IEmployeeWorkScheduleProvider? workSchedules = null,
+    IClockInExemptionRepository? exemptions = null)
     : IRequestHandler<GetAttendanceTodayQuery, Result<AttendanceTodayResponse>>,
       IRequestHandler<GetMyAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
       IRequestHandler<GetCoveredAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
@@ -585,6 +587,9 @@ public sealed class AttendanceReadHandler(
 
         var dayWindow = AttendanceTodayStateService.GetLocalDayWindow(workDate, localClock.TimeZone);
         var schedules = await LoadWorkSchedulesAsync(coveredEmployeeIds, workDate, ct);
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(currentUser.TenantId, coveredEmployeeIds, workDate, workDate, ct);
 
         var records = await attendance.ListRecordsForDateAsync(currentUser.TenantId, coveredEmployeeIds, workDate, ct);
         var recordsByEmployee = records.ToDictionary(r => r.EmployeeId);
@@ -647,6 +652,7 @@ public sealed class AttendanceReadHandler(
                 employeeBreaks, dayWindow, scheduleResolution.LocalNow);
             var hasApprovedLeave = leaveByEmployee.TryGetValue(employeeId, out var leaveRequest);
 
+            var clockInRequired = !exempt.IsExempt(employeeId, workDate);
             var resolution = AttendanceDayStatusResolver.Resolve(
                 scheduleResolution.Schedule,
                 policyStatus,
@@ -656,12 +662,13 @@ public sealed class AttendanceReadHandler(
                 workSchedule.BreakMinutes,
                 breakUsedMinutes,
                 scheduleResolution.LocalNow,
-                utcNow);
+                utcNow,
+                clockInRequired);
 
             var leaveAuthorized = leaveAuthorizedIds.Contains(employeeId);
 
-            var arrivedLate = record?.Status == AttendanceRecord.StatusLate;
-            var mapped = TeamStatusMapper.Map(resolution, arrivedLate, leaveAuthorized);
+            var arrivedLate = clockInRequired && record?.Status == AttendanceRecord.StatusLate;
+            var mapped = TeamStatusMapper.Map(resolution, arrivedLate, leaveAuthorized, clockInRequired);
 
             TeamTodayLeave? leaveBlock = null;
             if (mapped.ShowLeaveDetail && hasApprovedLeave)
@@ -705,7 +712,8 @@ public sealed class AttendanceReadHandler(
                 "absent" => 3,
                 "not_started" => 4,
                 "on_leave" => 5,
-                "not_scheduled" => 6,
+                // Nothing was expected of either today, so both stay out of the eligible count.
+                "not_scheduled" or "not_required" => 6,
                 _ => -1,
             };
             if (countIndex >= 0) counts[countIndex]++;
@@ -759,6 +767,7 @@ public sealed class AttendanceReadHandler(
         "not_started" => "Not Started",
         "on_leave" => "On Leave",
         "not_scheduled" => "Not Scheduled",
+        "not_required" => "Not Required",
         _ => teamStatus,
     };
 }

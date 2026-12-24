@@ -30,6 +30,9 @@ public sealed class ClockInCommandHandler(
     public async Task<Result<AttendanceTodayResponse>> HandleForContextAsync(
         AttendanceTodayContext context, string sourceRaw, CancellationToken ct)
     {
+        if (!context.ClockInRequired)
+            return Result<AttendanceTodayResponse>.Conflict("clock_in_not_required");
+
         if (context.Schedule.Status != "configured")
             return Result<AttendanceTodayResponse>.Conflict("schedule_not_configured");
 
