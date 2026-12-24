@@ -112,6 +112,35 @@ public sealed class AttendanceReadHandlerTests
         result.Value.Messages.Should().Contain("clock_in_policy_not_configured");
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)] // no attendance:approve
+    [InlineData(true, false, false)] // may read them, but does not approve for them
+    public async Task CoveredHistory_CanCorrect_OnlyAMissedClockOutOfAnEmployeeTheCallerApprovesFor(bool mayApprove, bool approvesForThem, bool expected)
+    {
+        var fixture = CreateFixture(mayApprove: mayApprove);
+        var coveredId = Guid.NewGuid();
+        fixture.Authority.Setup(x => x.ResolveVisibilityAsync(It.Is<EmployeeAuthorityVisibilityRequest>(r => r.Purpose == EmployeeAuthorityPurpose.TimeTrackingRead), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EmployeeAuthorityVisibilityScope(UserId, LegalEntityId, true, [coveredId]));
+        fixture.Authority.Setup(x => x.ResolveVisibilityAsync(It.Is<EmployeeAuthorityVisibilityRequest>(r => r.Purpose == EmployeeAuthorityPurpose.AttendanceCorrectionApproval), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EmployeeAuthorityVisibilityScope(UserId, LegalEntityId, false, approvesForThem ? [coveredId] : []));
+        AttendanceRecord Day(int day, bool clockedOut) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = coveredId, Date = new(2026, 8, day), Status = "active",
+            ActualStart = new DateTimeOffset(2026, 8, day, 4, 0, 0, TimeSpan.Zero),
+            ActualEnd = clockedOut ? new DateTimeOffset(2026, 8, day, 11, 0, 0, TimeSpan.Zero) : null
+        };
+        // Today (still working), yesterday (missed) and the day before (clocked out).
+        fixture.Attendance.Setup(x => x.ListRecordsAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new List<AttendanceRecord> { Day(21, false), Day(20, false), Day(19, true) }, 3));
+        fixture.Attendance.Setup(x => x.ListEmployeeIdentitiesAsync(TenantId, LegalEntityId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, AttendanceHistoryEmployee>());
+
+        var result = await fixture.Handler.Handle(new GetCoveredAttendanceHistoryQuery(new(2026, 8, 1), new(2026, 8, 21), null, new PagedRequest()), CancellationToken.None);
+
+        result.Value!.Items.Select(x => x.CanCorrect).Should().Equal(false, expected, false);
+    }
+
     [Fact]
     public async Task CoveredHistory_WithEmployeeFilterQueriesOnlyThatVisibleEmployeeAndPreservesIdentity()
     {
@@ -868,13 +897,14 @@ public sealed class AttendanceReadHandlerTests
         shot.Url.Should().Be("https://r2.example/shot.jpg");
     }
 
-    private static Fixture CreateFixture(string localTimeUtc = "2026-08-21T10:00:00+00:00", string workModeCode = "remote", int employmentTypeId = 1, bool hasMonitoringRead = false, IActivityLiveDaySummary? liveActivity = null, IInactivityCaptureAttemptRepository? activityCheckRepo = null, IFaceVerificationAttemptRepository? faceCheckRepo = null, IExceptionRepository? exceptionRepo = null, IEmployeeAttendancePeriodReader? periodReader = null)
+    private static Fixture CreateFixture(string localTimeUtc = "2026-08-21T10:00:00+00:00", string workModeCode = "remote", int employmentTypeId = 1, bool hasMonitoringRead = false, IActivityLiveDaySummary? liveActivity = null, IInactivityCaptureAttemptRepository? activityCheckRepo = null, IFaceVerificationAttemptRepository? faceCheckRepo = null, IExceptionRepository? exceptionRepo = null, IEmployeeAttendancePeriodReader? periodReader = null, bool mayApprove = false)
     {
         var currentUser = new Mock<ICurrentUser>();
         currentUser.SetupGet(x => x.IsAuthenticated).Returns(true);
         currentUser.SetupGet(x => x.TenantId).Returns(TenantId);
         currentUser.SetupGet(x => x.UserId).Returns(UserId);
         currentUser.Setup(x => x.HasPermission("attendance:read")).Returns(true);
+        currentUser.Setup(x => x.HasPermission("attendance:approve")).Returns(mayApprove);
         currentUser.Setup(x => x.HasPermission("monitoring:read")).Returns(hasMonitoringRead);
 
         var employee = new Employee { Id = EmployeeId, UserId = UserId, TenantId = TenantId, LegalEntityId = LegalEntityId, WorkModeId = Guid.NewGuid(), EmploymentTypeId = employmentTypeId };

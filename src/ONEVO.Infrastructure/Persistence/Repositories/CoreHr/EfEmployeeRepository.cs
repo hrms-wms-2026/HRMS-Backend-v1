@@ -54,7 +54,7 @@ public class EfEmployeeRepository : IEmployeeRepository
         _expectedWorkAreas = expectedWorkAreas;
         _workLocations = workLocations;
         // Without an injected provider, read the schedules from this same context (as the leave/break reads below do).
-        _workSchedules = workSchedules ?? new EmployeeWorkScheduleProvider(new EfEmployeeWorkScheduleRepository(db));
+        _workSchedules = workSchedules ?? new EmployeeWorkScheduleProvider(new EfEmployeeWorkScheduleRepository(db), new EfShiftRepository(db));
     }
 
     /// <summary>A LongIdleAlert notification is only treated as "still relevant" within this

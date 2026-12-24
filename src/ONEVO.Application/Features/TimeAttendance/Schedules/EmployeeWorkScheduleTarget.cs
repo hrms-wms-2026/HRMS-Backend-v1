@@ -46,11 +46,13 @@ internal sealed record EmployeeWorkScheduleTarget(Employee Employee, LegalEntity
         return Result<EmployeeWorkScheduleTarget>.Success(new EmployeeWorkScheduleTarget(employee, legalEntity, today));
     }
 
-    /// <summary>Copies the request onto the row; a "company default" change keeps no hours of its own.</summary>
+    /// <summary>Copies the request onto the row; a "company default" change keeps no hours of its own. The profile card sets
+    /// hours, never a shift, so a row that pointed to a shift stops doing so.</summary>
     public static void Apply(EmployeeWorkSchedule row, IEmployeeWorkScheduleInput input)
     {
         row.EffectiveFrom = input.EffectiveFrom;
         row.UsesCompanyDefault = input.UsesCompanyDefault;
+        row.ShiftId = null;
         row.Start = input.UsesCompanyDefault ? null : input.Start;
         row.End = input.UsesCompanyDefault ? null : input.End;
         row.BreakMinutes = input.UsesCompanyDefault ? null : input.BreakMinutes;

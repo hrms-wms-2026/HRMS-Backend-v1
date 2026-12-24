@@ -52,7 +52,7 @@ public static class ParticipantAvailabilityRules
                 .ToDictionary(g => g.Key, g => g.First());
             foreach (var date in dates)
             {
-                if (entityHolidays.TryGetValue(date, out var holiday))
+                if (entityHolidays.TryGetValue(date, out var holiday) && !p.ScheduleOn(date).WorksOnHoliday)
                     rows.Add(Row(p, $"Public holiday: {holiday.Name}", Max(start, DayStart(date, p.Zone)),
                         Min(end, DayStart(date.AddDays(1), p.Zone)), CalendarConflictKinds.Holiday));
             }

@@ -46,8 +46,7 @@ public sealed class LeaveRequestHourCalculator
             if (schedule.Start is not TimeOnly workStart || schedule.End is not TimeOnly workEnd)
                 continue;
 
-            var iso = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
-            if (!schedule.WorkingDays.Contains(iso) || holidays.Contains(date))
+            if (!schedule.IsWorkingOn(date) || (holidays.Contains(date) && !schedule.WorksOnHoliday))
                 continue;
 
             var workDayHours = WorkDayHoursCalculator.Compute(workStart, workEnd, schedule.BreakMinutes ?? 0);

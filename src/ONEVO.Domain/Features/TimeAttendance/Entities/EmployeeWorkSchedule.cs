@@ -14,6 +14,11 @@ public sealed class EmployeeWorkSchedule : ITenantOwnedEntity
     public Guid EmployeeId { get; set; }
     public DateOnly EffectiveFrom { get; set; }
     public bool UsesCompanyDefault { get; set; }
+
+    /// <summary>Set when this is a regular shift. The hours then come from the shift's <see cref="ShiftTime"/> rows and
+    /// Start, End and BreakMinutes stay null; only the working days are kept here.</summary>
+    public Guid? ShiftId { get; set; }
+
     public TimeOnly? Start { get; set; }
     public TimeOnly? End { get; set; }
     public int? BreakMinutes { get; set; }

@@ -13,4 +13,10 @@ public sealed record RequestAttendanceCorrectionRequest(
     IReadOnlyList<AttendanceCorrectionBreakRequest>? RequestedBreaks,
     string Reason);
 
+public sealed record EnterMissedClockOutRequest(
+    Guid EmployeeId,
+    DateOnly WorkDate,
+    DateTimeOffset ClockOutAt,
+    string Reason);
+
 public sealed record ReviewAttendanceCorrectionRequest(string? ReviewComment);
