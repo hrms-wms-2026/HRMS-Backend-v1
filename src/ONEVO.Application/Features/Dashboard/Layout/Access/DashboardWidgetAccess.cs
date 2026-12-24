@@ -26,7 +26,6 @@ public sealed class DashboardWidgetAccess(
 
     public async Task<IReadOnlySet<string>> GetAllowedKeysAsync(string dashboardKey, CancellationToken ct)
     {
-        var caps = await GetCapabilitiesAsync(ct);
         var keys = new HashSet<string>(StringComparer.Ordinal);
 
         switch (dashboardKey)
@@ -40,6 +39,7 @@ public sealed class DashboardWidgetAccess(
                 }
                 break;
             case DashboardKeys.MyTeam:
+                var caps = await GetCapabilitiesAsync(ct);
                 keys.Add(TeamQuickActions);
                 if (caps is { IsAvailable: true, CanViewPeopleStatus: true })
                 {
@@ -58,8 +58,8 @@ public sealed class DashboardWidgetAccess(
         return keys;
     }
 
-    public async Task<bool> CapabilitiesUnavailableAsync(CancellationToken ct) =>
-        await GetCapabilitiesAsync(ct) is null;
+    public async Task<bool> CapabilitiesUnavailableAsync(string dashboardKey, CancellationToken ct) =>
+        dashboardKey != DashboardKeys.MyWork && await GetCapabilitiesAsync(ct) is null;
 
     private Task<MyTeamCapabilitiesResponse?> GetCapabilitiesAsync(CancellationToken ct) =>
         _capabilities ??= LoadAsync(ct);
