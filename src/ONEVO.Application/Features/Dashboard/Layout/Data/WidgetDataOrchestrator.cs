@@ -15,7 +15,9 @@ namespace ONEVO.Application.Features.Dashboard.Layout.Data;
 /// scope. The child scope sees the same caller because ICurrentUser reads IHttpContextAccessor (AsyncLocal,
 /// flows into the provider tasks); the tenant context is a plain scoped object filled by middleware, so it
 /// is copied from the request scope into each child scope before the provider (and its DbContext, whose
-/// RLS interceptor reads it on connection open) is resolved.
+/// RLS interceptor reads it on connection open) is resolved. The child scope is outside
+/// RequestDbConnectionMiddleware, so it keeps its own connection open: otherwise EF would open, set the tenant
+/// and reset it around every query a provider runs.
 /// </para>
 /// </summary>
 public sealed class WidgetDataOrchestrator(
@@ -76,8 +78,7 @@ public sealed class WidgetDataOrchestrator(
         try
         {
             CopyTenantContext(scope.ServiceProvider);
-            var provider = scope.ServiceProvider.GetRequiredKeyedService<IWidgetDataProvider>(key);
-            work = provider.GetAsync(deadline.Token);
+            work = LoadInScopeAsync(scope.ServiceProvider, key, deadline.Token);
 
             // WaitAsync also cuts off a provider that ignores its token.
             var result = await work.WaitAsync(deadline.Token);
@@ -105,6 +106,12 @@ public sealed class WidgetDataOrchestrator(
         {
             await DisposeWhenDoneAsync(scope, work);
         }
+    }
+
+    private static async Task<Result<object>> LoadInScopeAsync(IServiceProvider services, string key, CancellationToken ct)
+    {
+        await services.GetRequiredService<IScopeDbConnection>().KeepOpenAsync(ct);
+        return await services.GetRequiredKeyedService<IWidgetDataProvider>(key).GetAsync(ct);
     }
 
     private WidgetDataOutcome Failure(int statusCode)

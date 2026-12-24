@@ -147,16 +147,31 @@ public sealed class DashboardWidgetAccessTests
         var team = await sut.GetAllowedKeysAsync(DashboardKeys.MyTeam, default);
 
         Assert.Equal(["team-quick-actions"], team.ToArray());
-        Assert.True(await sut.CapabilitiesUnavailableAsync(default));
+        Assert.True(await sut.CapabilitiesUnavailableAsync(DashboardKeys.MyTeam, default));
     }
 
     [Fact]
     public async Task Capabilities_failure_is_reported_as_unavailable()
     {
         var (failed, _) = Create(() => Task.FromResult(Result<MyTeamCapabilitiesResponse>.Failure("boom")));
-        Assert.True(await failed.CapabilitiesUnavailableAsync(default));
+        Assert.True(await failed.CapabilitiesUnavailableAsync(DashboardKeys.MyTeam, default));
 
-        Assert.False(await With(Caps()).CapabilitiesUnavailableAsync(default));
+        Assert.False(await With(Caps()).CapabilitiesUnavailableAsync(DashboardKeys.MyTeam, default));
+    }
+
+    [Fact]
+    public async Task My_work_never_asks_for_capabilities()
+    {
+        var (sut, mediator) = Create(() => throw new InvalidOperationException("db down"));
+
+        var keys = await sut.GetAllowedKeysAsync(DashboardKeys.MyWork, default);
+        var unavailable = await sut.CapabilitiesUnavailableAsync(DashboardKeys.MyWork, default);
+
+        Assert.True(keys.SetEquals(AllMyWork));
+        Assert.False(unavailable);
+        mediator.Verify(
+            m => m.Send(It.IsAny<GetMyTeamCapabilitiesQuery>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -166,7 +181,7 @@ public sealed class DashboardWidgetAccessTests
 
         await sut.GetAllowedKeysAsync(DashboardKeys.MyWork, default);
         await sut.GetAllowedKeysAsync(DashboardKeys.MyTeam, default);
-        await sut.CapabilitiesUnavailableAsync(default);
+        await sut.CapabilitiesUnavailableAsync(DashboardKeys.MyTeam, default);
 
         mediator.Verify(
             m => m.Send(It.IsAny<GetMyTeamCapabilitiesQuery>(), It.IsAny<CancellationToken>()),

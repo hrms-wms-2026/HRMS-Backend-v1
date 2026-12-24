@@ -90,7 +90,7 @@ public sealed class DashboardManifestBuilder(
 
         var columns = Breakpoints.Columns(breakpoint);
         var allowed = await access.GetAllowedKeysAsync(dashboard.DashboardKey, ct);
-        var capabilitiesUnavailable = await access.CapabilitiesUnavailableAsync(ct);
+        var capabilitiesUnavailable = await access.CapabilitiesUnavailableAsync(dashboard.DashboardKey, ct);
         var visible = DashboardLayoutSupport.VisibleWidgets(dashboard, allowed);
 
         var variant = DashboardLayoutSupport.VariantRects(dashboard.DashboardKey, visible, allowed, breakpoint);

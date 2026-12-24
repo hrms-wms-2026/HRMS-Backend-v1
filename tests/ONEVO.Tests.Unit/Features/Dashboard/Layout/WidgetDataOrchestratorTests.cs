@@ -22,6 +22,8 @@ public sealed class WidgetDataOrchestratorTests
         _services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TestTenantContext>());
         _services.AddScoped<IWritableTenantContext>(sp => sp.GetRequiredService<TestTenantContext>());
         _services.AddScoped<ScopeMarker>();
+        _services.AddScoped<FakeScopeDbConnection>();
+        _services.AddScoped<IScopeDbConnection>(sp => sp.GetRequiredService<FakeScopeDbConnection>());
     }
 
     private void Provider(string key, Func<IServiceProvider, CancellationToken, Task<Result<object>>> load) =>
@@ -133,6 +135,54 @@ public sealed class WidgetDataOrchestratorTests
         Assert.Null(state.FetchedAt);
         Assert.Null(state.Error);
         Assert.Null(payload);
+    }
+
+    [Fact]
+    public async Task The_widget_scope_keeps_one_connection_open_for_the_request_s_tenant()
+    {
+        (int Opens, Guid Tenant)? seen = null;
+        Provider("w", (sp, _) =>
+        {
+            var connection = sp.GetRequiredService<FakeScopeDbConnection>();
+            seen = (connection.Opens, connection.TenantAtOpen);
+            return Task.FromResult(Result<object>.Success(1));
+        });
+
+        var outcome = await Build().LoadOneAsync("w", default);
+
+        Assert.Equal(WidgetDataStatus.Success, outcome.State.Status);
+        // Opened before the provider runs, and only after the scope knows its tenant.
+        Assert.Equal((1, TenantId), seen);
+    }
+
+    [Fact]
+    public async Task A_connection_that_does_not_open_in_time_is_a_widget_timeout()
+    {
+        _services.AddScoped<IScopeDbConnection, NeverOpens>();
+        Provider("w", (_, _) => Task.FromResult(Result<object>.Success(1)));
+
+        var outcome = await Build(TimeSpan.FromMilliseconds(100)).LoadOneAsync("w", default);
+
+        Assert.Equal(WidgetDataErrors.Timeout, outcome.State.Error);
+        Assert.Equal(504, outcome.FailureStatusCode);
+    }
+
+    private sealed class NeverOpens : IScopeDbConnection
+    {
+        public Task KeepOpenAsync(CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
+    }
+
+    private sealed class FakeScopeDbConnection(ITenantContext tenant) : IScopeDbConnection
+    {
+        public int Opens { get; private set; }
+        public Guid TenantAtOpen { get; private set; }
+
+        public Task KeepOpenAsync(CancellationToken ct)
+        {
+            Opens++;
+            TenantAtOpen = tenant.TenantId;
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]

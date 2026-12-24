@@ -314,7 +314,7 @@ public sealed class GetDashboardBootstrapQueryHandlerTests
     {
         var d = Seed(DashboardKeys.MyTeam);
         Allow(DashboardKeys.MyTeam, ["team-quick-actions"]);
-        _access.Setup(a => a.CapabilitiesUnavailableAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _access.Setup(a => a.CapabilitiesUnavailableAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await Handler().Handle(new GetDashboardBootstrapQuery(d.Id, "desktop"), default);
 

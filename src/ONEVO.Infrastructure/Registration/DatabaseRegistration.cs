@@ -21,6 +21,7 @@ internal static class DatabaseRegistration
         services.AddScoped<SoftDeleteInterceptor>();
         services.AddScoped<DomainEventDispatchInterceptor>();
         services.AddScoped<TenantRlsInterceptor>();
+        services.AddScoped<ONEVO.Application.Common.ServiceInterfaces.IScopeDbConnection, ScopeDbConnection>();
         services.AddSingleton<SessionTicketCacheInvalidationInterceptor>();
 
         services.AddDbContext<ApplicationDbContext>((sp, options) =>
