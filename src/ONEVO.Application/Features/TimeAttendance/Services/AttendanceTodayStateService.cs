@@ -11,6 +11,7 @@ using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
@@ -59,9 +60,9 @@ public sealed class AttendanceTodayStateService(
             return Result<AttendanceTodayContext>.NotFound("Legal entity was not found.");
 
         var utcNow = dateTime.UtcNow;
-        // The day after the UTC date covers the legal-entity-local today in every timezone.
+        // The day after the UTC date covers the legal-entity-local today in every timezone; six more days cover its week.
         var schedules = await workSchedules.LoadAsync(
-            tenantId, [employee.Id], DateOnly.FromDateTime(utcNow.UtcDateTime).AddDays(1), ct);
+            tenantId, [employee.Id], DateOnly.FromDateTime(utcNow.UtcDateTime).AddDays(7), ct);
         EffectiveWorkSchedule ScheduleFor(DateOnly date) => schedules.For(employee.Id, legalEntity, date);
         var scheduleResolution = AttendanceScheduleResolver.Resolve(legalEntity, ScheduleFor, utcNow);
         var calendarWorkDate = scheduleResolution.WorkDate;
@@ -123,7 +124,20 @@ public sealed class AttendanceTodayStateService(
             policy.AllowedMethods,
             localDayWindow,
             ScheduleFor(workDate),
-            ClockInRequired: assignedMode?.ClockInRequired ?? true));
+            ClockInRequired: assignedMode?.ClockInRequired ?? true,
+            WeekDays: ShiftWeekDays(schedules, employee.Id, legalEntity, workDate)));
+    }
+
+    /// <summary>The weekdays worked in the work date's week when it has a temporary shift or one-day change, so an Off
+    /// today doesn't read as a week without work. Null otherwise: the work date's own schedule describes the week.</summary>
+    private static IReadOnlySet<int>? ShiftWeekDays(
+        EmployeeWorkScheduleLookup schedules, Guid employeeId, LegalEntity legalEntity, DateOnly workDate)
+    {
+        var monday = workDate.AddDays(1 - ExpectedWorkdayCalendar.IsoWeekday(workDate));
+        var hasDatedChange = Enumerable.Range(0, 7).Any(offset =>
+            schedules.For(employeeId, legalEntity, monday.AddDays(offset)).Kind
+                is EffectiveWorkSchedule.KindDay or EffectiveWorkSchedule.KindTemporary);
+        return hasDatedChange ? schedules.WeekDays(employeeId, legalEntity, monday) : null;
     }
 
     /// <summary>True when <paramref name="openRecord"/> is a still-open session from an earlier
@@ -279,9 +293,11 @@ public sealed class AttendanceTodayStateService(
             attendanceState.IsOverBreakAllowance,
             effectiveExpectedWorkAreaSource,
             attentionWorkDate,
-            WorkingDays: context.WorkSchedule.WorkingDays.Order().ToArray(),
+            WorkingDays: (context.WeekDays ?? context.WorkSchedule.WorkingDays).Order().ToArray(),
             PreviousOpenSession: previousOpenSession,
-            ClockInRequired: context.ClockInRequired));
+            ClockInRequired: context.ClockInRequired,
+            ShiftName: context.WorkSchedule.ShiftName,
+            ShiftColour: context.WorkSchedule.ShiftColour));
     }
 
     private async Task<PolicyResolution> ResolvePolicyAsync(

@@ -92,8 +92,8 @@ public sealed class TeamAttendancePeriodReader(
             var workdays = ExpectedWorkdayCalendar.Build(
                 d => entity is not null && ScheduleOn(d) is var s
                     && AttendanceScheduleResolver.IsScheduleConfigured(entity, s)
-                    && s.WorkingDays.Contains(ExpectedWorkdayCalendar.IsoWeekday(d)),
-                holidays, from, to, employee.HireDate, employee.TerminationDate, today);
+                    && s.IsWorkingOn(d),
+                EffectiveWorkSchedule.HolidaysOff(holidays, ScheduleOn), from, to, employee.HireDate, employee.TerminationDate, today);
 
             var data = new AttendancePeriodData(
                 employeeRecords, timezone, now, today, ScheduleOn(to).BreakMinutes, new Dictionary<DateOnly, int>(),

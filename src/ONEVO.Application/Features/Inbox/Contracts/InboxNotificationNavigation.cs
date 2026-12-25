@@ -29,6 +29,7 @@ public static class InboxNotificationNavigation
             ["attendance_correction_request_created"] = ("attendance", "correction"),
             ["attendance_correction_request_decided"] = ("attendance", "correction"),
             ["attendance_correction_request_cancelled"] = ("attendance", "correction"),
+            ["attendance_clock_out_entered"] = ("attendance", "correction"),
             ["work_area_change_request_created"] = ("attendance", "work_mode_change"),
             ["work_area_change_request_decided"] = ("attendance", "work_mode_change"),
             ["work_area_change_request_cancelled"] = ("attendance", "work_mode_change"),

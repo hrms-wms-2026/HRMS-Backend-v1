@@ -66,6 +66,18 @@ public sealed class AttendanceCorrectionsController(IMediator mediator) : Contro
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
+    /// <summary>Enters the clock-out a covered employee missed on an earlier day, without a request from them.</summary>
+    [HttpPost("missed-clock-out")]
+    [RequirePermission(PermissionCatalog.Attendance.Approve)]
+    [ProducesResponseType<AttendanceCorrectionResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> EnterMissedClockOut(
+        [FromBody] EnterMissedClockOutRequest request, CancellationToken ct = default)
+    {
+        var result = await mediator.Send(new EnterMissedClockOutCommand(
+            request.EmployeeId, request.WorkDate, request.ClockOutAt, request.Reason), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
     [HttpPost("{id:guid}/approve")]
     [RequirePermission(PermissionCatalog.Attendance.Approve)]
     public async Task<IActionResult> Approve(

@@ -103,7 +103,8 @@ public static class WorkCapacityCalculator
         : FromSchedule(EffectiveWorkSchedule.FromLegalEntity(entity));
 
     /// <summary>The calendar of one work schedule: default daily hours when start/end are missing or leave no time; working
-    /// days outside 1..7 are ignored and none left means Monday to Friday.</summary>
+    /// days outside 1..7 are ignored and none left means Monday to Friday. A schedule with no working days at all is a day off
+    /// and has no capacity.</summary>
     public static WorkCalendar FromSchedule(EffectiveWorkSchedule schedule)
     {
         var days = schedule.WorkingDays
@@ -112,7 +113,7 @@ public static class WorkCapacityCalculator
             .ToHashSet();
         return new WorkCalendar(
             DailyHours(schedule.Start, schedule.End, schedule.BreakMinutes),
-            days.Count == 0 ? MondayToFriday : days);
+            days.Count == 0 && schedule.WorkingDays.Count > 0 ? MondayToFriday : days);
     }
 
     /// <summary>One person's hours from..to (inclusive): each date counts the daily hours of the schedule in force that

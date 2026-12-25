@@ -94,13 +94,15 @@ public sealed class GetMyWeeklyWorkProgressQueryHandler(
         }
         var shownOn = today < weekEnd ? today : weekEnd;
         var shown = ScheduleOn(shownOn);
-        var schedule = Schedule(legalEntity, schedules.For(employeeId, legalEntity, shownOn).WorkingDays, shown);
+        var schedule = Schedule(legalEntity, schedules.WeekDays(employeeId, legalEntity, weekStart), shown);
 
         var blocks = await planner.ListBlocksAsync(tenantId, employeeId, rangeStart, rangeEnd, ct);
         var sessions = await planner.ListSessionsAsync(tenantId, employeeId, rangeStart, rangeEnd, ct);
         var dayMeetings = await meetings.ListEmployeeDayMeetingsAsync(tenantId, employeeId, rangeStart, rangeEnd, ct);
         var (records, _) = await attendance.ListRecordsAsync(tenantId, [employeeId], lastWeekStart, weekEnd, 0, 31, ct);
-        var holidays = (await calendarEvents.ListHolidayDatesAsync(tenantId, lastWeekStart, weekEnd, ct)).ToHashSet();
+        var holidays = EffectiveWorkSchedule.HolidaysOff(
+            await calendarEvents.ListHolidayDatesAsync(tenantId, lastWeekStart, weekEnd, ct),
+            date => schedules.For(employeeId, legalEntity, date));
         var leaves = await leaveRequests.ListApprovedCoveringAsync(tenantId, [employeeId], lastWeekStart, weekEnd, ct);
         var weights = await weekly.ListWeekTaskWeightsAsync(tenantId, employeeId, weekStart, weekEnd, thisWeekStartUtc, rangeEnd, ct);
 

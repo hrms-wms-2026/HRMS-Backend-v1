@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Exceptions;
+using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.Access;
 using ONEVO.Application.Features.CoreHr.Employee.DTOs.Responses;
@@ -13,6 +14,7 @@ using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.AddEmployeeWo
 using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.DeleteEmployeeWorkSchedule;
 using ONEVO.Application.Features.TimeAttendance.Schedules.Commands.UpdateEmployeeWorkSchedule;
 using ONEVO.Application.Features.TimeAttendance.Schedules.Queries.GetEmployeeWorkSchedule;
+using ONEVO.Application.Features.TimeAttendance.Shifts;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
@@ -191,6 +193,23 @@ public class EmployeeWorkScheduleHandlerTests
 
         result.StatusCode.Should().Be(422);
         result.Error.Should().Be("This employee has no legal entity, so a work schedule can't be set.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SomeoneOnAShift_IsEditableOnlyByWhoeverManagesShifts(bool managesShifts)
+    {
+        var shifts = new Mock<IShiftRepository>();
+        shifts.Setup(s => s.IsOnShiftAsync(_tenantId, _target.Id, It.IsAny<DateOnly>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var shiftAccess = new Mock<IShiftAccess>();
+        shiftAccess.Setup(a => a.ManageAsync(_legalEntity.Id, It.IsAny<CancellationToken>())).ReturnsAsync(managesShifts
+            ? Result<ShiftCompany>.Success(new ShiftCompany(_legalEntity, Today, true, null))
+            : Result<ShiftCompany>.Forbidden());
+        var access = new EmployeeWorkScheduleAccess(
+            _user.Object, _employees.Object, _visible.Object, _scopes.Object, shifts.Object, _clock.Object, shiftAccess.Object);
+
+        (await access.CanEditAsync(_target.Id, CancellationToken.None)).Should().Be(managesShifts);
     }
 
     // ---------- ADD ----------

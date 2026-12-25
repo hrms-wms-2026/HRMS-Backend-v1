@@ -204,7 +204,7 @@ public sealed class MeetingCalendarIntegrationTests
             new FixedZone(), new NoLeaveScope(),
             new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfPositionAssignmentRepository(db,
                 new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeHierarchyClosureRepository(db, new MeetingTestClock(Now))),
-            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db)));
+            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db), new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfShiftRepository(db)));
         var handler = new CheckCalendarConflictsQueryHandler(new CalendarNotificationDb.StubCurrentUser(w.H.TenantId, callerUser),
             new EfCalendarEventRepository(db), new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db),
             new ONEVO.Infrastructure.Services.Calendar.IcalNetRecurrenceExpander(), Projection(db, s), availability);

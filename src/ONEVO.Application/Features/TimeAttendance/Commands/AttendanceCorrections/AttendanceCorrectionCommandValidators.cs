@@ -55,6 +55,17 @@ public sealed class RequestAttendanceCorrectionCommandValidator : AbstractValida
     }
 }
 
+public sealed class EnterMissedClockOutCommandValidator : AbstractValidator<EnterMissedClockOutCommand>
+{
+    public EnterMissedClockOutCommandValidator()
+    {
+        RuleFor(x => x.EmployeeId).NotEmpty();
+        RuleFor(x => x.WorkDate).NotEmpty();
+        RuleFor(x => x.ClockOutAt).NotEmpty();
+        RuleFor(x => x.Reason).ValidName(AttendanceCorrectionInputLimits.ReasonMaxLength);
+    }
+}
+
 public sealed class ApproveAttendanceCorrectionCommandValidator : AbstractValidator<ApproveAttendanceCorrectionCommand>
 {
     public ApproveAttendanceCorrectionCommandValidator()

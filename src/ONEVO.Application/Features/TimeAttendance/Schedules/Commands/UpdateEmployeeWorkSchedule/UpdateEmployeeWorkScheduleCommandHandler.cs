@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Shifts;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
 
 namespace ONEVO.Application.Features.TimeAttendance.Schedules.Commands.UpdateEmployeeWorkSchedule;
@@ -14,7 +15,8 @@ public sealed class UpdateEmployeeWorkScheduleCommandHandler(
     ILegalEntityRepository legalEntities,
     IEmployeeWorkScheduleRepository schedules,
     INotificationDispatcher notifications,
-    IDateTimeProvider clock) : IRequestHandler<UpdateEmployeeWorkScheduleCommand, Result<Unit>>
+    IDateTimeProvider clock,
+    EmployeeWorkScheduleChangeLog? changeLog = null) : IRequestHandler<UpdateEmployeeWorkScheduleCommand, Result<Unit>>
 {
     public async Task<Result<Unit>> Handle(UpdateEmployeeWorkScheduleCommand request, CancellationToken ct)
     {
@@ -22,12 +24,20 @@ public sealed class UpdateEmployeeWorkScheduleCommandHandler(
             return Result<Unit>.Forbidden();
 
         var tenantId = currentUser.TenantId;
-        var now = clock.UtcNow;
-        var loaded = await EmployeeWorkScheduleTarget.LoadAsync(employees, legalEntities, now, tenantId, request.EmployeeId, ct);
+        var loaded = await EmployeeWorkScheduleTarget.LoadAsync(employees, legalEntities, clock.UtcNow, tenantId, request.EmployeeId, ct);
         if (!loaded.IsSuccess)
             return Result<Unit>.Failure(loaded.Error!, loaded.StatusCode ?? 400);
         var target = loaded.Value!;
 
+        return changeLog is null
+            ? await ApplyAsync(request, target, ct)
+            : await changeLog.RunAsync(target.LegalEntity.Id, token => ApplyAsync(request, target, token), ct);
+    }
+
+    private async Task<Result<Unit>> ApplyAsync(UpdateEmployeeWorkScheduleCommand request, EmployeeWorkScheduleTarget target, CancellationToken ct)
+    {
+        var tenantId = currentUser.TenantId;
+        var now = clock.UtcNow;
         var row = await schedules.GetByIdAsync(tenantId, request.EmployeeId, request.VersionId, ct);
         if (row is null)
             return Result<Unit>.NotFound(EmployeeWorkScheduleTarget.VersionNotFound);
@@ -44,6 +54,8 @@ public sealed class UpdateEmployeeWorkScheduleCommandHandler(
 
         EmployeeWorkScheduleTarget.Apply(row, request);
         row.UpdatedAt = now;
+        if (changeLog is not null)
+            await changeLog.RecordAsync(row.EmployeeId, target.LegalEntity, row.EffectiveFrom, row.Id, row, ct);
 
         // Staged before the save so the edit and its bell notification commit together.
         if (target.Employee.UserId != Guid.Empty)

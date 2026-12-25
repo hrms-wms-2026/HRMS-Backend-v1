@@ -291,6 +291,10 @@ public class ApplicationDbContext : DbContext
     public DbSet<LeavePolicyBlackoutPeriod> LeavePolicyBlackoutPeriods => Set<LeavePolicyBlackoutPeriod>();
     public DbSet<LeaveBlackoutPeriod> LeaveBlackoutPeriods => Set<LeaveBlackoutPeriod>();
     public DbSet<EmployeeWorkSchedule> EmployeeWorkSchedules => Set<EmployeeWorkSchedule>();
+    public DbSet<Shift> Shifts => Set<Shift>();
+    public DbSet<ShiftTime> ShiftTimes => Set<ShiftTime>();
+    public DbSet<EmployeeShiftOverride> EmployeeShiftOverrides => Set<EmployeeShiftOverride>();
+    public DbSet<ShiftAssignmentChange> ShiftAssignmentChanges => Set<ShiftAssignmentChange>();
     public DbSet<ClockInExemption> ClockInExemptions => Set<ClockInExemption>();
     public DbSet<LeavePolicyAssignment> LeavePolicyAssignments => Set<LeavePolicyAssignment>();
     public DbSet<LeaveEntitlement> LeaveEntitlements => Set<LeaveEntitlement>();
