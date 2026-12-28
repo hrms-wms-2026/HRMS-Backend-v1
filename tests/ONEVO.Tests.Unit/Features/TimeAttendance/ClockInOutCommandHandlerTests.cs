@@ -226,6 +226,39 @@ public sealed class ClockInOutCommandHandlerTests
     }
 
     [Fact]
+    public async Task HandleForContextAsync_ClockInNotRequired_IsRefusedEvenWhenTheMethodIsAllowed()
+    {
+        var fixture = CreateFixture(
+            allowedMethods: new AllowedClockInMethods(true, true, false, false, false, null));
+        var context = new AttendanceTodayContext(
+            new Employee { Id = EmployeeId, TenantId = TenantId, UserId = Guid.NewGuid(), LegalEntityId = LegalEntityId, WorkModeId = Guid.NewGuid() },
+            new LegalEntity { Id = LegalEntityId, TenantId = TenantId, Timezone = "Asia/Colombo" },
+            "Asia/Colombo",
+            TimeZoneInfo.FindSystemTimeZoneById("Asia/Colombo"),
+            WorkDate,
+            UtcNow,
+            LocalNow,
+            new AttendanceSchedule("configured", true, new(9, 0), new(17, 30), 510),
+            RemoteWorkModeId,
+            "Remote",
+            "active_employee_work_mode",
+            false,
+            false,
+            new ClockInPolicy { Id = Guid.NewGuid() },
+            "configured",
+            new AllowedClockInMethods(true, true, false, false, false, null),
+            LocalDayWindow,
+            new EffectiveWorkSchedule(new(9, 0), new(17, 30), null, new HashSet<int> { 1, 2, 3, 4, 5 }, EffectiveWorkSchedule.SourceLegalEntity),
+            ClockInRequired: false);
+
+        var result = await fixture.ClockIn.HandleForContextAsync(context, "tray", CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Equal("clock_in_not_required", result.Error);
+    }
+
+    [Fact]
     public void ClockInValidator_RejectsUnsupportedSource()
     {
         var result = new ClockInCommandValidator().Validate(new ClockInCommand("desktop"));

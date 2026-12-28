@@ -32,11 +32,11 @@ public static class TeamPresenceMath
         return new DateTimeOffset(local, zone.GetUtcOffset(local));
     }
 
-    /// <summary>The work window in whole minutes: 0 on leave, null without a configured start or end. An end before the
+    /// <summary>The work window in whole minutes: 0 on leave or when clock-in is not required, null without a configured start or end. An end before the
     /// start wraps past midnight.</summary>
     public static int? ExpectedMinutes(string teamStatus, TimeOnly? start, TimeOnly? end)
     {
-        if (teamStatus == "on_leave")
+        if (teamStatus is "on_leave" or "not_required")
             return 0;
         if (start is not { } from || end is not { } to)
             return null;

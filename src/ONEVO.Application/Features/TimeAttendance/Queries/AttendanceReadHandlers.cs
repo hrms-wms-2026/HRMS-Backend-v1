@@ -20,7 +20,9 @@ using ONEVO.Application.Features.Monitoring.Exceptions.Services;
 using ONEVO.Application.Features.Monitoring.Screenshots.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Commands.AttendanceCorrections;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
@@ -55,7 +57,8 @@ public sealed class AttendanceReadHandler(
     IFaceVerificationAttemptRepository? faceChecks = null,
     IExceptionRepository? exceptionCases = null,
     IEmployeeAttendancePeriodReader? periodReader = null,
-    IEmployeeWorkScheduleProvider? workSchedules = null)
+    IEmployeeWorkScheduleProvider? workSchedules = null,
+    IClockInExemptionRepository? exemptions = null)
     : IRequestHandler<GetAttendanceTodayQuery, Result<AttendanceTodayResponse>>,
       IRequestHandler<GetMyAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
       IRequestHandler<GetCoveredAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
@@ -175,7 +178,8 @@ public sealed class AttendanceReadHandler(
         var skip = (pageNumber - 1) * query.Paging.PageSize;
         var (records, totalCount) = await attendance.ListRecordsAsync(
             currentUser.TenantId, employeeIds, query.From, query.To, skip, query.Paging.PageSize, ct);
-        var rows = await BuildRowsAsync(records, includeEmployee: true, actor.LegalEntityId, actor.Id, ct);
+        var rows = await MarkCorrectableAsync(
+            await BuildRowsAsync(records, includeEmployee: true, actor.LegalEntityId, actor.Id, ct), records, actor.Id, actor.LegalEntityId.Value, ct);
         return Result<PagedResult<AttendanceHistoryRow>>.Success(
             new PagedResult<AttendanceHistoryRow>(rows, pageNumber, query.Paging.PageSize, totalCount));
     }
@@ -223,6 +227,8 @@ public sealed class AttendanceReadHandler(
             return Result<AttendanceDayDetailResponse>.NotFound("No attendance record was found for this date.");
 
         var rows = await BuildRowsAsync([record], includeEmployee: !isSelf, actor.LegalEntityId, actor.Id, ct);
+        if (!isSelf)
+            rows = await MarkCorrectableAsync(rows, [record], actor.Id, actor.LegalEntityId!.Value, ct);
         var summary = rows[0];
 
         var legalEntity = legalEntities is not null && actor.LegalEntityId is Guid entityId
@@ -519,6 +525,33 @@ public sealed class AttendanceReadHandler(
         }).ToList();
     }
 
+    /// <summary>Sets CanCorrect on the rows whose missed clock-out the caller may enter (attendance:approve over that
+    /// employee, never their own). <paramref name="rows"/> are in the order of <paramref name="records"/>.</summary>
+    private async Task<IReadOnlyList<AttendanceHistoryRow>> MarkCorrectableAsync(
+        IReadOnlyList<AttendanceHistoryRow> rows, IReadOnlyList<AttendanceRecord> records, Guid actorId, Guid legalEntityId, CancellationToken ct)
+    {
+        if (!currentUser.HasPermission(PermissionCatalog.Attendance.Approve)
+            || !records.Any(r => r.ActualStart is not null && r.ActualEnd is null))
+            return rows;
+
+        var legalEntity = legalEntities is null
+            ? null
+            : await legalEntities.GetByIdForTenantAsync(currentUser.TenantId, legalEntityId, ct);
+        var zone = TryFindTimezone(legalEntity?.Timezone ?? records[0].ScheduleTimezone);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(dateTimeProvider?.UtcNow ?? DateTimeOffset.UtcNow, zone).DateTime);
+        if (!records.Any(r => AttendanceCorrectionWorkflow.IsMissedClockOut(r, today)))
+            return rows;
+
+        var visibility = await authority.ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            currentUser.UserId, legalEntityId, PermissionCatalog.Attendance.Approve,
+            IncludeSelf: false, EmployeeAuthorityPurpose.AttendanceCorrectionApproval), ct);
+        return rows.Zip(records, (row, record) => row with
+        {
+            CanCorrect = record.EmployeeId != actorId && visibility.EmployeeIds.Contains(record.EmployeeId)
+                && AttendanceCorrectionWorkflow.IsMissedClockOut(record, today)
+        }).ToList();
+    }
+
     private static int AlertUrgency(ExceptionStatus status) => status switch
     {
         ExceptionStatus.Open => 3,
@@ -585,6 +618,9 @@ public sealed class AttendanceReadHandler(
 
         var dayWindow = AttendanceTodayStateService.GetLocalDayWindow(workDate, localClock.TimeZone);
         var schedules = await LoadWorkSchedulesAsync(coveredEmployeeIds, workDate, ct);
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(currentUser.TenantId, coveredEmployeeIds, workDate, workDate, ct);
 
         var records = await attendance.ListRecordsForDateAsync(currentUser.TenantId, coveredEmployeeIds, workDate, ct);
         var recordsByEmployee = records.ToDictionary(r => r.EmployeeId);
@@ -647,6 +683,7 @@ public sealed class AttendanceReadHandler(
                 employeeBreaks, dayWindow, scheduleResolution.LocalNow);
             var hasApprovedLeave = leaveByEmployee.TryGetValue(employeeId, out var leaveRequest);
 
+            var clockInRequired = !exempt.IsExempt(employeeId, workDate);
             var resolution = AttendanceDayStatusResolver.Resolve(
                 scheduleResolution.Schedule,
                 policyStatus,
@@ -656,12 +693,13 @@ public sealed class AttendanceReadHandler(
                 workSchedule.BreakMinutes,
                 breakUsedMinutes,
                 scheduleResolution.LocalNow,
-                utcNow);
+                utcNow,
+                clockInRequired);
 
             var leaveAuthorized = leaveAuthorizedIds.Contains(employeeId);
 
-            var arrivedLate = record?.Status == AttendanceRecord.StatusLate;
-            var mapped = TeamStatusMapper.Map(resolution, arrivedLate, leaveAuthorized);
+            var arrivedLate = clockInRequired && record?.Status == AttendanceRecord.StatusLate;
+            var mapped = TeamStatusMapper.Map(resolution, arrivedLate, leaveAuthorized, clockInRequired);
 
             TeamTodayLeave? leaveBlock = null;
             if (mapped.ShowLeaveDetail && hasApprovedLeave)
@@ -705,7 +743,8 @@ public sealed class AttendanceReadHandler(
                 "absent" => 3,
                 "not_started" => 4,
                 "on_leave" => 5,
-                "not_scheduled" => 6,
+                // Nothing was expected of either today, so both stay out of the eligible count.
+                "not_scheduled" or "not_required" => 6,
                 _ => -1,
             };
             if (countIndex >= 0) counts[countIndex]++;
@@ -759,6 +798,7 @@ public sealed class AttendanceReadHandler(
         "not_started" => "Not Started",
         "on_leave" => "On Leave",
         "not_scheduled" => "Not Scheduled",
+        "not_required" => "Not Required",
         _ => teamStatus,
     };
 }

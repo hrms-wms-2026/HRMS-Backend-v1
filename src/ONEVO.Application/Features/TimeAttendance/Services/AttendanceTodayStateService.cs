@@ -8,8 +8,10 @@ using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.ActivityMonitoring.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
@@ -27,7 +29,8 @@ public sealed class AttendanceTodayStateService(
     IMonitoringToggleResolver toggles,
     IEmployeeWorkScheduleProvider workSchedules,
     ILeaveRequestReadRepository? leaveRequests = null,
-    IAttendanceCorrectionRepository? corrections = null)
+    IAttendanceCorrectionRepository? corrections = null,
+    IClockInExemptionRepository? exemptions = null)
     : IAttendanceTodayStateService
 {
     private const string AttendanceReadPermission = PermissionCatalog.Attendance.Read;
@@ -57,9 +60,9 @@ public sealed class AttendanceTodayStateService(
             return Result<AttendanceTodayContext>.NotFound("Legal entity was not found.");
 
         var utcNow = dateTime.UtcNow;
-        // The day after the UTC date covers the legal-entity-local today in every timezone.
+        // The day after the UTC date covers the legal-entity-local today in every timezone; six more days cover its week.
         var schedules = await workSchedules.LoadAsync(
-            tenantId, [employee.Id], DateOnly.FromDateTime(utcNow.UtcDateTime).AddDays(1), ct);
+            tenantId, [employee.Id], DateOnly.FromDateTime(utcNow.UtcDateTime).AddDays(7), ct);
         EffectiveWorkSchedule ScheduleFor(DateOnly date) => schedules.For(employee.Id, legalEntity, date);
         var scheduleResolution = AttendanceScheduleResolver.Resolve(legalEntity, ScheduleFor, utcNow);
         var calendarWorkDate = scheduleResolution.WorkDate;
@@ -98,6 +101,10 @@ public sealed class AttendanceTodayStateService(
         var policy = await ResolvePolicyAsync(
             tenantId, legalEntity.Id, employee.UserId, workDate, expectedArea.WorkModeId, ct);
 
+        var assignedMode = employee.WorkModeId is Guid assignedModeId
+            ? await workModes.GetByIdAsync(tenantId, assignedModeId, ct)
+            : null;
+
         return Result<AttendanceTodayContext>.Success(new AttendanceTodayContext(
             employee,
             legalEntity,
@@ -116,7 +123,21 @@ public sealed class AttendanceTodayStateService(
             policy.Status,
             policy.AllowedMethods,
             localDayWindow,
-            ScheduleFor(workDate)));
+            ScheduleFor(workDate),
+            ClockInRequired: assignedMode?.ClockInRequired ?? true,
+            WeekDays: ShiftWeekDays(schedules, employee.Id, legalEntity, workDate)));
+    }
+
+    /// <summary>The weekdays worked in the work date's week when it has a temporary shift or one-day change, so an Off
+    /// today doesn't read as a week without work. Null otherwise: the work date's own schedule describes the week.</summary>
+    private static IReadOnlySet<int>? ShiftWeekDays(
+        EmployeeWorkScheduleLookup schedules, Guid employeeId, LegalEntity legalEntity, DateOnly workDate)
+    {
+        var monday = workDate.AddDays(1 - ExpectedWorkdayCalendar.IsoWeekday(workDate));
+        var hasDatedChange = Enumerable.Range(0, 7).Any(offset =>
+            schedules.For(employeeId, legalEntity, monday.AddDays(offset)).Kind
+                is EffectiveWorkSchedule.KindDay or EffectiveWorkSchedule.KindTemporary);
+        return hasDatedChange ? schedules.WeekDays(employeeId, legalEntity, monday) : null;
     }
 
     /// <summary>True when <paramref name="openRecord"/> is a still-open session from an earlier
@@ -164,6 +185,11 @@ public sealed class AttendanceTodayStateService(
             breakRecords,
             context.WorkSchedule.BreakMinutes,
             breakUsage);
+        // Clock-in switched back on today: they may clock in, but the day itself is still exempt.
+        var exemptToday = !context.ClockInRequired
+            || (exemptions is not null
+                && (await exemptions.LoadAsync(tenantId, [context.Employee.Id], context.WorkDate, context.WorkDate, ct))
+                    .IsExempt(context.Employee.Id, context.WorkDate));
         var attendanceState = AttendanceDayStatusResolver.Resolve(
             context.Schedule,
             context.PolicyStatus,
@@ -173,15 +199,20 @@ public sealed class AttendanceTodayStateService(
             context.WorkSchedule.BreakMinutes,
             breakUsage,
             context.LocalNow,
-            context.UtcNow);
+            context.UtcNow,
+            clockInRequired: !exemptToday);
         var actions = ResolveActions(
             attendanceRecord,
             context.Schedule,
             context.PolicyStatus,
             breakState,
-            context.WorkSchedule.BreakMinutes);
+            context.WorkSchedule.BreakMinutes,
+            context.ClockInRequired);
         var shouldHaveClockedIn = attendanceState.ShouldHaveClockedIn;
-        var messages = BuildMessages(context.Schedule, context.PolicyStatus, breakState);
+        // Setup messages are about being able to clock in; they mean nothing to someone who never does.
+        var messages = context.ClockInRequired || attendanceRecord?.ActualStart is not null
+            ? BuildMessages(context.Schedule, context.PolicyStatus, breakState)
+            : [];
 
         // Today's own row (fetched above by WorkDate) can't reveal a session left open on an
         // earlier day - clock-in/out always write to that day's own row, so a forgotten
@@ -262,8 +293,11 @@ public sealed class AttendanceTodayStateService(
             attendanceState.IsOverBreakAllowance,
             effectiveExpectedWorkAreaSource,
             attentionWorkDate,
-            WorkingDays: context.WorkSchedule.WorkingDays.Order().ToArray(),
-            PreviousOpenSession: previousOpenSession));
+            WorkingDays: (context.WeekDays ?? context.WorkSchedule.WorkingDays).Order().ToArray(),
+            PreviousOpenSession: previousOpenSession,
+            ClockInRequired: context.ClockInRequired,
+            ShiftName: context.WorkSchedule.ShiftName,
+            ShiftColour: context.WorkSchedule.ShiftColour));
     }
 
     private async Task<PolicyResolution> ResolvePolicyAsync(
@@ -324,10 +358,12 @@ public sealed class AttendanceTodayStateService(
         AttendanceSchedule schedule,
         string policyStatus,
         BreakResolution breakState,
-        int? breakAllowance)
+        int? breakAllowance,
+        bool clockInRequired)
     {
         var activeSession = record?.ActualStart is not null && record.ActualEnd is null;
-        var canClockIn = record?.ActualStart is null
+        var canClockIn = clockInRequired
+            && record?.ActualStart is null
             && schedule.Status == "configured"
             && policyStatus == "configured";
         var canClockOut = activeSession;

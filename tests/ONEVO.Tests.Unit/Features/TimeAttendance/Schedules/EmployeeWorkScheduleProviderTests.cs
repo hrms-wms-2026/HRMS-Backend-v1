@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Moq;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Application.Features.TimeAttendance.Shifts;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
@@ -22,7 +23,10 @@ public sealed class EmployeeWorkScheduleProviderTests
                 new() { EmployeeId = a, EffectiveFrom = new(2026, 1, 1), Start = new(10, 0), End = new(14, 0), WorkingDays = "[6]" },
             });
 
-        var lookup = await new EmployeeWorkScheduleProvider(repo.Object)
+        var shifts = new Mock<IShiftRepository>();
+        shifts.Setup(s => s.ListOverridesAsync(Tenant, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var lookup = await new EmployeeWorkScheduleProvider(repo.Object, shifts.Object)
             .LoadAsync(Tenant, [a, b], new DateOnly(2026, 12, 12), CancellationToken.None);
 
         repo.Verify(r => r.ListForEmployeesAsync(Tenant, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()), Times.Once);

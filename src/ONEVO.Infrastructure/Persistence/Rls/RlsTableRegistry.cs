@@ -34,6 +34,13 @@ public static class RlsTableRegistry
             ["task_assignments"] = RlsPredicate.Tenant,
             ["calendar_event_tasks"] = RlsPredicate.Tenant,
             ["calendar_event_objectives"] = RlsPredicate.Tenant,
+            // 20261221094227_AddClockInRequired
+            ["clock_in_exemptions"] = RlsPredicate.Tenant,
+            // AddShifts
+            ["shifts"] = RlsPredicate.Tenant,
+            ["shift_times"] = RlsPredicate.Tenant,
+            ["employee_shift_overrides"] = RlsPredicate.Tenant,
+            ["shift_assignment_changes"] = RlsPredicate.Tenant,
         };
 
     /// <summary>

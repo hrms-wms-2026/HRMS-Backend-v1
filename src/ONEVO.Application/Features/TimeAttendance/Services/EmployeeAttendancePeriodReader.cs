@@ -5,6 +5,7 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 
@@ -19,7 +20,8 @@ public sealed class EmployeeAttendancePeriodReader(
     ICalendarEventRepository calendarEvents,
     IEmployeeWorkScheduleProvider workSchedules,
     IAttendanceAlertResolutionLookup? alertResolutions = null,
-    IEmployeeClockInPolicyResolver? policies = null) : IEmployeeAttendancePeriodReader
+    IEmployeeClockInPolicyResolver? policies = null,
+    IClockInExemptionRepository? exemptions = null) : IEmployeeAttendancePeriodReader
 {
     // A 366-day period has at most 366 attendance rows.
     private const int MaxRecords = 400;
@@ -66,8 +68,8 @@ public sealed class EmployeeAttendancePeriodReader(
         var workdays = ExpectedWorkdayCalendar.Build(
             d => legalEntity is not null && ScheduleOn(d) is var s
                 && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity, s)
-                && s.WorkingDays.Contains(ExpectedWorkdayCalendar.IsoWeekday(d)),
-            holidays, period.From, period.To,
+                && s.IsWorkingOn(d),
+            EffectiveWorkSchedule.HolidaysOff(holidays, ScheduleOn), period.From, period.To,
             employee?.HireDate ?? period.From, employee?.TerminationDate, clock.Today);
 
         // Days a reviewer excused (or converted to leave) as an attendance alert stop counting (plan E1).
@@ -79,9 +81,14 @@ public sealed class EmployeeAttendancePeriodReader(
             ? ClockInPolicyRules.ThresholdMinutes(await policies.ResolveAsync(tenantId, employeeId, policyEntityId, period.To, ct))
             : 0;
 
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(tenantId, [employeeId], period.From, period.To, ct);
+
         return new AttendancePeriodData(
             records, timezone, now, clock.Today, ScheduleOn(period.To).BreakMinutes,
             breakMinutesByDate, leaves, rangeStart, rangeEnd, workdays, excused, threshold,
-            BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes);
+            BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes,
+            ClockInExemptOn: d => exempt.IsExempt(employeeId, d));
     }
 }
