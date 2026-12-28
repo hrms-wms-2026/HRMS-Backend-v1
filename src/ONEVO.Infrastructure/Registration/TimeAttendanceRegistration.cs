@@ -18,6 +18,7 @@ internal static class TimeAttendanceRegistration
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Services.IEmployeeClockInPolicyResolver, ONEVO.Application.Features.TimeAttendance.Services.EmployeeClockInPolicyResolver>();
         services.AddScoped<IAttendanceReadRepository, EfAttendanceReadRepository>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Schedules.IEmployeeWorkScheduleRepository, ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.IShiftRepository, EfShiftRepository>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Exemptions.IClockInExemptionRepository, ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfClockInExemptionRepository>();
         services.AddScoped<ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfAttendanceAlertRepository>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Alerts.IAttendanceAlertRepository>(sp => sp.GetRequiredService<ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfAttendanceAlertRepository>());

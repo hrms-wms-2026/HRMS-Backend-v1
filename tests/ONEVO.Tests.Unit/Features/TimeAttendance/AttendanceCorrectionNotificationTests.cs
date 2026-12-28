@@ -398,6 +398,114 @@ public sealed class AttendanceCorrectionNotificationTests
         result.Value.Should().Be(new AttendanceCorrectionSuggestedTimesResponse(fixture.WorkDate, "09:00", null));
     }
 
+    private static readonly DateOnly MissedDay = new(2026, 8, 21);
+
+    private static DateTimeOffset On(int hour, int minute = 0) => new(2026, 8, 21, hour, minute, 0, TimeSpan.Zero);
+
+    private static EnterMissedClockOutCommand Missed(Fixture fixture, DateTimeOffset? at = null)
+        => new(fixture.EmployeeId, MissedDay, at ?? On(17), "Left without clocking out.");
+
+    [Fact]
+    public async Task EnterMissedClockOut_WithoutARequest_SetsTheDayRecordsWhoDidItAndTellsTheEmployee()
+    {
+        var fixture = Fixture.ForMissedClockOut(out var record);
+        var alert = new ONEVO.Domain.Features.TimeAttendance.Alerts.AttendanceAlert();
+        fixture.Alerts.Setup(x => x.FindOpenAsync(fixture.TenantId, fixture.EmployeeId, MissedDay, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(alert);
+
+        var result = await fixture.Workflow.EnterMissedClockOutAsync(Missed(fixture), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        record.ActualEnd.Should().Be(On(17));
+        record.WorkedMinutes.Should().Be(480);
+        record.Status.Should().Be(AttendanceRecord.StatusClockedOut);
+        alert.ResolvedByEmployeeId.Should().Be(fixture.ApproverEmployeeId);
+        fixture.AddedCorrection.Should().BeEquivalentTo(new
+        {
+            fixture.EmployeeId, WorkDate = MissedDay, CorrectionType = AttendanceCorrection.TypeClockOut,
+            Status = AttendanceCorrection.StatusApproved, RequestedById = fixture.ApproverUserId,
+            ReviewedById = (Guid?)fixture.ApproverUserId, OriginalClockOutAt = (DateTimeOffset?)null
+        });
+        fixture.Notifications.Should().ContainSingle(x =>
+            x.RecipientUserId == fixture.RequesterUserId && x.TemplateCode == "attendance_clock_out_entered");
+    }
+
+    [Fact]
+    public async Task EnterMissedClockOut_EndsABreakThatWasNeverEndedAtTheClockOut()
+    {
+        var fixture = Fixture.ForMissedClockOut(out var record);
+        fixture.Attendance.Setup(x => x.ListBreaksAsync(fixture.TenantId, fixture.EmployeeId, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new BreakRecord { Id = Guid.NewGuid(), BreakStart = On(16, 30), BreakEnd = null }]);
+
+        var result = await fixture.Workflow.EnterMissedClockOutAsync(Missed(fixture), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        record.BreakMinutes.Should().Be(30);
+        record.WorkedMinutes.Should().Be(450);
+        fixture.Attendance.Verify(x => x.AddBreakAsync(It.Is<BreakRecord>(b => b.BreakEnd == On(17)), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("no permission", 403)]
+    [InlineData("not covered", 403)]
+    [InlineData("self", 403)]
+    [InlineData("already clocked out", 409)]
+    [InlineData("never clocked in", 409)]
+    [InlineData("today", 409)]
+    [InlineData("own request waiting", 409)]
+    [InlineData("before clock in", 422)]
+    [InlineData("next day", 422)]
+    [InlineData("before the last break ended", 422)]
+    public async Task EnterMissedClockOut_IsRefused(string reason, int status)
+    {
+        var fixture = Fixture.ForMissedClockOut(out var record);
+        var command = Missed(fixture);
+        switch (reason)
+        {
+            case "no permission":
+                fixture.CurrentUser.Setup(x => x.HasPermission("attendance:approve")).Returns(false);
+                break;
+            case "not covered":
+                fixture.Authority.Setup(x => x.ResolveVisibilityAsync(It.IsAny<EmployeeAuthorityVisibilityRequest>(), It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new EmployeeAuthorityVisibilityScope(fixture.ApproverUserId, fixture.LegalEntityId, false, []));
+                break;
+            case "self":
+                command = command with { EmployeeId = fixture.ApproverEmployeeId };
+                break;
+            case "already clocked out":
+                record.ActualEnd = On(16);
+                break;
+            case "never clocked in":
+                record.ActualStart = null;
+                break;
+            case "today":
+                fixture.Record.ActualStart = fixture.Now.AddHours(-1);
+                command = command with { WorkDate = fixture.WorkDate, ClockOutAt = fixture.Now };
+                break;
+            case "own request waiting":
+                fixture.Corrections.Setup(x => x.HasPendingForRecordAsync(fixture.TenantId, fixture.EmployeeId, record.Id, AttendanceCorrection.TypeFullDay, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(true);
+                break;
+            case "before clock in":
+                command = command with { ClockOutAt = On(8) };
+                break;
+            case "next day":
+                command = command with { ClockOutAt = On(9).AddDays(1) };
+                break;
+            case "before the last break ended":
+                fixture.Attendance.Setup(x => x.ListBreaksAsync(fixture.TenantId, fixture.EmployeeId, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+                    .ReturnsAsync([new BreakRecord { Id = Guid.NewGuid(), BreakStart = On(16, 30), BreakEnd = On(17, 30) }]);
+                break;
+        }
+
+        var result = await fixture.Workflow.EnterMissedClockOutAsync(command, CancellationToken.None);
+
+        result.StatusCode.Should().Be(status);
+        fixture.AddedCorrection.Should().BeNull();
+        fixture.Notifications.Should().BeEmpty();
+        fixture.Corrections.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private sealed class Fixture
     {
         public readonly Guid TenantId = Guid.NewGuid();
@@ -534,6 +642,26 @@ public sealed class AttendanceCorrectionNotificationTests
                 LegalEntities.Object, Policies.Object, Attendance.Object, Corrections.Object,
                 Authority.Object, Positions.Object, Dispatcher.Object, UnitOfWork, Schedules,
                 leaveRequests: Leave.Object, inbox: Inbox.Object, alerts: Alerts.Object);
+        }
+
+        /// <summary>The approver acts; Alex clocked in at 09:00 on Friday 21 August and never clocked out.</summary>
+        public static Fixture ForMissedClockOut(out AttendanceRecord record)
+        {
+            var fixture = new Fixture(approvalRequired: true, actingAsApprover: true);
+            fixture.Employees.Setup(x => x.GetDefaultForUserAsync(fixture.TenantId, fixture.ApproverUserId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Employee
+                {
+                    Id = fixture.ApproverEmployeeId, TenantId = fixture.TenantId, UserId = fixture.ApproverUserId,
+                    LegalEntityId = fixture.LegalEntityId, FirstName = "Sarah", LastName = "Approver"
+                });
+            record = new AttendanceRecord
+            {
+                Id = Guid.NewGuid(), TenantId = fixture.TenantId, EmployeeId = fixture.EmployeeId, Date = MissedDay,
+                ExpectedWorkingDay = true, ActualStart = On(9), Status = AttendanceRecord.StatusActive
+            };
+            fixture.Attendance.Setup(x => x.GetTrackedRecordAsync(fixture.TenantId, fixture.EmployeeId, MissedDay, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(record);
+            return fixture;
         }
 
         public ClockInPolicy Policy { get; }

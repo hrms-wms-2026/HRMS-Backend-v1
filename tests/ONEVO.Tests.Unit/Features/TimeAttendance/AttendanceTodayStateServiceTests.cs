@@ -168,6 +168,34 @@ public sealed class AttendanceTodayStateServiceTests
         Assert.Equal(new[] { 1, 2, 3, 4, 5 }, today.WorkingDays);
     }
 
+    [Fact]
+    public async Task Today_DayOff_IsNotAWorkingDay_AndKeepsTheRestOfTheWeek()
+    {
+        var (user, employees, employee) = TodayIdentity();
+        var schedules = FakeWorkScheduleProvider.None().AddDay(employee.Id, FridayAug21, null);
+
+        var today = (await CreateSut(user.Object, employees.Object, schedules).GetTodayAsync(CancellationToken.None)).Value!;
+
+        Assert.False(today.IsWorkingDay);
+        Assert.Null(today.ShiftName);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, today.WorkingDays);
+    }
+
+    [Fact]
+    public async Task Today_OneDayShift_ShowsItsNameAndTimes()
+    {
+        var (user, employees, employee) = TodayIdentity();
+        var schedules = FakeWorkScheduleProvider.None();
+        schedules.AddDay(employee.Id, FridayAug21, schedules.AddShift("Morning", new(6, 0), new(14, 0), 30));
+
+        var today = (await CreateSut(user.Object, employees.Object, schedules).GetTodayAsync(CancellationToken.None)).Value!;
+
+        Assert.Equal("Morning", today.ShiftName);
+        Assert.Equal("06:00", today.ScheduledStartTime);
+        Assert.Equal(450, today.RequiredWorkMinutes);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, today.WorkingDays);
+    }
+
     private static AttendanceTodayStateService CreateSut(
         ICurrentUser currentUser,
         IEmployeeRepository employees,

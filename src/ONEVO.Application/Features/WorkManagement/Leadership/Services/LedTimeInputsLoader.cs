@@ -116,7 +116,7 @@ public sealed class LedTimeInputsLoader(
             var leaveHours = LeaveWorkWindow.HoursByDate(leaves[id], window.From, window.To, zone,
                 date => WindowOn(date) is { } w ? (w.Start, w.End) : ((TimeOnly?, TimeOnly?))(null, null));
             result[id] = LedTimeProgressCalculator.ExpectedMinutes(
-                WindowOn, holidays, window.From, window.To, employee.HireDate, employee.TerminationDate, leaveHours);
+                WindowOn, EffectiveWorkSchedule.HolidaysOff(holidays, date => schedules.For(id, entity, date)), window.From, window.To, employee.HireDate, employee.TerminationDate, leaveHours);
         }
         return result;
     }

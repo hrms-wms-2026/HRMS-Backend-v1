@@ -49,6 +49,13 @@ public static class DependencyInjection
             ONEVO.Application.Features.Dashboard.Layout.Access.DashboardWidgetAccess>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Schedules.IEmployeeWorkScheduleProvider, ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Exemptions.IClockInExemptionService, ONEVO.Application.Features.TimeAttendance.Exemptions.ClockInExemptionService>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.IShiftAccess, ONEVO.Application.Features.TimeAttendance.Shifts.ShiftAccess>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.ShiftScheduleReader>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.ShiftCalendarReader>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.ShiftChangeWriter>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.ShiftAssignmentService>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.EmployeeWorkScheduleChangeLog>();
+        services.AddScoped<ONEVO.Application.Features.TimeAttendance.Shifts.Commands.ShiftDayService>();
         services.AddScoped<ONEVO.Application.Features.TimeAttendance.Schedules.IEmployeeWorkScheduleAccess, ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleAccess>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardManifestBuilder>();
         services.AddScoped<ONEVO.Application.Features.Dashboard.Layout.Services.DashboardSeeder>();

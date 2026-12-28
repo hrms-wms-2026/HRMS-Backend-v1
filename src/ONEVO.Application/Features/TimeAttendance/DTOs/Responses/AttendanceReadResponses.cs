@@ -54,14 +54,17 @@ public sealed record AttendanceTodayResponse(
     bool IsOverBreakAllowance = false,
     string? ExpectedWorkAreaSource = null,
     DateOnly? AttentionWorkDate = null,
-    // The effective working week (ISO 1 = Monday ... 7 = Sunday) for the work date: the employee's own
-    // schedule when one applies, otherwise the legal entity's. Always set by AttendanceTodayStateService.
+    // The weekdays worked in the work date's week (ISO 1 = Monday ... 7 = Sunday): the employee's own
+    // schedule when one applies, otherwise the legal entity's, including one-day changes. Always set by AttendanceTodayStateService.
     IReadOnlyList<int>? WorkingDays = null,
     // A session from an earlier work day that was never clocked out (and is no longer carried over as
     // today's session). Clock Out cannot close it - it is resolved through a clock-out correction.
     AttendancePreviousOpenSession? PreviousOpenSession = null,
     // False when the employee's work mode needs no clock-in: hide the clock-in controls.
-    bool ClockInRequired = true);
+    bool ClockInRequired = true,
+    // The shift worked on the work date; null on company or personal hours and on a day off.
+    string? ShiftName = null,
+    string? ShiftColour = null);
 
 /// <summary>An earlier work day's session left open. <see cref="CorrectionPending"/> is true once a
 /// clock-out correction for it has been submitted and is waiting for approval.</summary>

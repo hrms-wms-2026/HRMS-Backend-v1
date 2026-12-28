@@ -43,7 +43,9 @@ public sealed record AttendanceTodayContext(
     EffectiveWorkSchedule WorkSchedule,
     // False when the employee's own work mode needs no clock-in. Read from their assigned mode, not from a one-day
     // work-area change, so a daily change can't switch it.
-    bool ClockInRequired = true);
+    bool ClockInRequired = true,
+    // The weekdays worked in WorkDate's week, one answer per date. WorkSchedule.WorkingDays answers for WorkDate only.
+    IReadOnlySet<int>? WeekDays = null);
 
 public sealed record AttendanceSchedule(
     string Status,
