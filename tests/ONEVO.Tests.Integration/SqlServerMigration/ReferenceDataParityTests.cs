@@ -224,6 +224,7 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         "onboarding_seat_increase_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
         "employee_work_schedule_changed", // NotificationTemplateSeeder (employee work schedule override)
         "conversation_message_received", // NotificationTemplateSeeder (tray alerts for chat messages)
+        "attendance_clock_out_entered", // NotificationTemplateSeeder (approver enters a missed clock-out)
     ];
 
     // Provider cards (platform_providers.provider_key) seeded for integrations added after the baseline.

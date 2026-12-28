@@ -428,7 +428,7 @@ public sealed class AttendanceInboxSourceProvider : IInboxSourceProvider, IInbox
                     breaks = string.IsNullOrWhiteSpace(c.ApprovedBreakJson ?? c.RequestedBreakJson)
                         ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>((c.ApprovedBreakJson ?? c.RequestedBreakJson)!),
                 }, Web);
-                return (changes, JsonSerializer.Serialize(new { c.WorkDate, c.CorrectionType, c.Notes }, Web), payload);
+                return (changes, JsonSerializer.Serialize(new { c.WorkDate, c.CorrectionType }, Web), payload);
             }
             case AttendanceInboxKinds.WorkModeChange:
             {

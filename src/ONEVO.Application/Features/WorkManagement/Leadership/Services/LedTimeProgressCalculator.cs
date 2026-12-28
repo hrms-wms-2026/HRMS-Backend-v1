@@ -70,7 +70,8 @@ public static class LedTimeProgressCalculator
     {
         var windows = new Dictionary<DateOnly, (IReadOnlySet<int> WorkingWeekdays, TimeOnly Start, TimeOnly End)>();
         for (var d = from; d <= to; d = d.AddDays(1))
-            if (windowFor(d) is { } w && w.Start < w.End && w.WorkingWeekdays.Count > 0)
+            // No working weekdays means a day off (0 minutes), not a missing schedule.
+            if (windowFor(d) is { } w && w.Start < w.End)
                 windows[d] = w;
         if (windows.Count == 0)
             return null;

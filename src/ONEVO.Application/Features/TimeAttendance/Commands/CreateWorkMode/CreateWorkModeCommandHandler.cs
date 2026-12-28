@@ -68,6 +68,7 @@ public class CreateWorkModeCommandHandler : IRequestHandler<CreateWorkModeComman
             WebEnabled = request.WebEnabled,
             TrayEnabled = request.TrayEnabled,
             PhotoRequired = request.PhotoRequired,
+            ClockInRequired = request.ClockInRequired,
             SelfRegistersLocation = request.SelfRegistersLocation,
             AllowsDailyLocationChoice = request.AllowsDailyLocationChoice,
             IsSystemSeeded = false,

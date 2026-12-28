@@ -15,6 +15,8 @@ public static class TeamAttendanceBuckets
     public const string Leave = "leave";
     public const string Pending = "pending";
     public const string Off = "off";
+    /// <summary>A working day on which the employee's work mode needed no clock-in. In no count and no rate.</summary>
+    public const string NotRequired = "not_required";
 }
 
 /// <summary>
@@ -77,6 +79,7 @@ public static class TeamAttendanceMath
         "late" => TeamAttendanceBuckets.Late,
         "absent" => TeamAttendanceBuckets.Absent,
         "leave" => leaveAuthorized ? TeamAttendanceBuckets.Leave : TeamAttendanceBuckets.Absent,
+        "not_required" => TeamAttendanceBuckets.NotRequired,
         _ => TeamAttendanceBuckets.Off,
     };
 

@@ -16,6 +16,10 @@ public sealed record AttendanceDayStatusResolution(
 
 public static class AttendanceDayStatusResolver
 {
+    /// <summary>The employee's work mode needs no clock-in. Computed only, never stored, so it is not one of
+    /// AttendanceRecord's statuses (its check constraint lists every one of those).</summary>
+    public const string StatusNotRequired = "not_required";
+
     // A single continuous clock-in longer than this is treated as an unresolved missing
     // clock-out rather than a real in-progress shift. It's deliberately duration-based (not
     // tied to midnight or a calendar-day boundary) so a legitimate overnight/night-shift
@@ -31,14 +35,15 @@ public static class AttendanceDayStatusResolver
         int? breakAllowanceMinutes,
         int breakUsedMinutes,
         DateTimeOffset localNow,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool clockInRequired = true)
     {
         var isOverBreakAllowance = breakAllowanceMinutes is int allowance
             && breakUsedMinutes > allowance;
         var breakOverageMinutes = isOverBreakAllowance
             ? breakUsedMinutes - breakAllowanceMinutes!.Value
             : 0;
-        var shouldHaveClockedIn = AttendanceScheduleResolver.ShouldHaveClockedIn(
+        var shouldHaveClockedIn = clockInRequired && AttendanceScheduleResolver.ShouldHaveClockedIn(
             schedule, record?.ActualStart, localNow);
 
         if (isOverBreakAllowance)
@@ -142,6 +147,19 @@ public static class AttendanceDayStatusResolver
             return new AttendanceDayStatusResolution(
                 AttendanceRecord.StatusNonWorkingDay,
                 "Non-working day",
+                null,
+                null,
+                null,
+                false,
+                0,
+                false);
+        }
+
+        if (!clockInRequired)
+        {
+            return new AttendanceDayStatusResolution(
+                StatusNotRequired,
+                "Clock-in not required",
                 null,
                 null,
                 null,

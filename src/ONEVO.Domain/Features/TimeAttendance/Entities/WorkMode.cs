@@ -13,6 +13,11 @@ public class WorkMode : ITenantOwnedEntity
     public bool TrayEnabled { get; set; }
     public bool PhotoRequired { get; set; }
 
+    /// <summary>False = employees on this mode never clock in: no late, absent or missing clock-out, no deductions.
+    /// The channel flags above keep their values so switching it back on restores them.</summary>
+    public bool ClockInRequired { get; set; } = true;
+
+
     // Location behavior - independent toggles, not a fixed Onsite/Remote/Hybrid classification.
     // Neither set: employee's location is checked against the legal entity's configured office
     // point (LegalEntity.OfficeLatitude/OfficeLongitude). SelfRegistersLocation: their first

@@ -21,6 +21,9 @@ public sealed class EmployeeWorkScheduleConfiguration : IEntityTypeConfiguration
         builder.HasOne<ONEVO.Domain.Features.CoreHr.Entities.Employee>()
             .WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.NoAction);
 
+        builder.HasOne<Shift>()
+            .WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.NoAction);
+
         builder.HasOne<ONEVO.Domain.Features.InfrastructureModule.Entities.User>()
             .WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.NoAction);
     }

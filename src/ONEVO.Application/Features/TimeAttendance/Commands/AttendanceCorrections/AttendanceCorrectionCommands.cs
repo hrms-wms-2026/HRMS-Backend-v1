@@ -10,8 +10,7 @@ public sealed record PreviewAttendanceCorrectionCommand(
     DateTimeOffset? RequestedClockInAt,
     DateTimeOffset? RequestedClockOutAt,
     IReadOnlyList<AttendanceCorrectionInputBreak>? RequestedBreaks,
-    string Reason,
-    string? Notes) : IRequest<Result<AttendanceCorrectionPreviewResponse>>;
+    string Reason) : IRequest<Result<AttendanceCorrectionPreviewResponse>>;
 
 public sealed record RequestAttendanceCorrectionCommand(
     DateOnly WorkDate,
@@ -19,8 +18,14 @@ public sealed record RequestAttendanceCorrectionCommand(
     DateTimeOffset? RequestedClockInAt,
     DateTimeOffset? RequestedClockOutAt,
     IReadOnlyList<AttendanceCorrectionInputBreak>? RequestedBreaks,
-    string Reason,
-    string? Notes) : IRequest<Result<AttendanceCorrectionResponse>>;
+    string Reason) : IRequest<Result<AttendanceCorrectionResponse>>;
+
+/// <summary>An approver enters the clock-out a covered employee missed on an earlier day; no request is needed.</summary>
+public sealed record EnterMissedClockOutCommand(
+    Guid EmployeeId,
+    DateOnly WorkDate,
+    DateTimeOffset ClockOutAt,
+    string Reason) : IRequest<Result<AttendanceCorrectionResponse>>;
 
 /// <summary><see cref="EditedValues"/>: the approver's changed times/breaks (edit before approve), validated with the same
 /// rules as a new request; null approves the values as requested.</summary>

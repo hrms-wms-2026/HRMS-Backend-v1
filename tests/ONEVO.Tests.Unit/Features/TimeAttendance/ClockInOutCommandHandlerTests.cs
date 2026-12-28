@@ -226,6 +226,39 @@ public sealed class ClockInOutCommandHandlerTests
     }
 
     [Fact]
+    public async Task HandleForContextAsync_ClockInNotRequired_IsRefusedEvenWhenTheMethodIsAllowed()
+    {
+        var fixture = CreateFixture(
+            allowedMethods: new AllowedClockInMethods(true, true, false, false, false, null));
+        var context = new AttendanceTodayContext(
+            new Employee { Id = EmployeeId, TenantId = TenantId, UserId = Guid.NewGuid(), LegalEntityId = LegalEntityId, WorkModeId = Guid.NewGuid() },
+            new LegalEntity { Id = LegalEntityId, TenantId = TenantId, Timezone = "Asia/Colombo" },
+            "Asia/Colombo",
+            TimeZoneInfo.FindSystemTimeZoneById("Asia/Colombo"),
+            WorkDate,
+            UtcNow,
+            LocalNow,
+            new AttendanceSchedule("configured", true, new(9, 0), new(17, 30), 510),
+            RemoteWorkModeId,
+            "Remote",
+            "active_employee_work_mode",
+            false,
+            false,
+            new ClockInPolicy { Id = Guid.NewGuid() },
+            "configured",
+            new AllowedClockInMethods(true, true, false, false, false, null),
+            LocalDayWindow,
+            new EffectiveWorkSchedule(new(9, 0), new(17, 30), null, new HashSet<int> { 1, 2, 3, 4, 5 }, EffectiveWorkSchedule.SourceLegalEntity),
+            ClockInRequired: false);
+
+        var result = await fixture.ClockIn.HandleForContextAsync(context, "tray", CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Equal("clock_in_not_required", result.Error);
+    }
+
+    [Fact]
     public void ClockInValidator_RejectsUnsupportedSource()
     {
         var result = new ClockInCommandValidator().Validate(new ClockInCommand("desktop"));
@@ -366,6 +399,56 @@ public sealed class ClockInOutCommandHandlerTests
         Assert.Equal(409, result.StatusCode);
         Assert.Equal("not_clocked_in", result.Error);
         fixture.Attendance.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClockOut_WhenOnlyAnEarlierWorkDayIsOpen_RejectsWithoutClosingIt()
+    {
+        // Forgot to clock out on an earlier day and calls the API directly: the old session must not
+        // be stamped with "now" (that would count the whole gap as worked time).
+        var fixture = CreateFixture();
+        var previous = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+            Date = WorkDate.AddDays(-3), ActualStart = UtcNow.AddDays(-3)
+        };
+        fixture.Attendance
+            .Setup(x => x.GetTrackedRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AttendanceRecord?)null);
+        fixture.Attendance
+            .Setup(x => x.GetOldestOpenRecordBeforeAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(previous);
+
+        var result = await fixture.ClockOut.Handle(new ClockOutCommand(), CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Equal(ClockOutCommandHandler.PreviousWorkdaySessionOpen, result.Error);
+        Assert.Null(previous.ActualEnd);
+        fixture.Attendance.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ClockIn_TodayIsAllowedWhileAnEarlierWorkDayIsStillOpen()
+    {
+        // Resolving the earlier day is a separate correction; it never blocks today's clock-in.
+        var fixture = CreateFixture();
+        fixture.Attendance
+            .Setup(x => x.GetTrackedRecordAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AttendanceRecord?)null);
+        fixture.Attendance
+            .Setup(x => x.GetOldestOpenRecordBeforeAsync(TenantId, EmployeeId, WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AttendanceRecord
+            {
+                Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = EmployeeId,
+                Date = WorkDate.AddDays(-1), ActualStart = UtcNow.AddDays(-1)
+            });
+
+        var result = await fixture.ClockIn.Handle(new ClockInCommand("web"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        fixture.Attendance.Verify(x => x.AddRecordAsync(
+            It.Is<AttendanceRecord>(r => r.Date == WorkDate), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

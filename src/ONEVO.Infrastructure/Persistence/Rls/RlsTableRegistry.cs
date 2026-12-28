@@ -34,6 +34,13 @@ public static class RlsTableRegistry
             ["user_notification_preferences"] = RlsPredicate.Tenant,
             // 20261215121550_AddWebPushSubscriptions (DEC-251)
             ["web_push_subscriptions"] = RlsPredicate.Tenant,
+            // 20261221094227_AddClockInRequired
+            ["clock_in_exemptions"] = RlsPredicate.Tenant,
+            // AddShifts
+            ["shifts"] = RlsPredicate.Tenant,
+            ["shift_times"] = RlsPredicate.Tenant,
+            ["employee_shift_overrides"] = RlsPredicate.Tenant,
+            ["shift_assignment_changes"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>

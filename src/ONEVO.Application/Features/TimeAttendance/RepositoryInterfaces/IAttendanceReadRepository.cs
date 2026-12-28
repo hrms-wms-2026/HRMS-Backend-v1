@@ -22,6 +22,15 @@ public interface IAttendanceReadRepository
         Guid employeeId,
         CancellationToken ct = default);
 
+    /// <summary>The oldest session dated before <paramref name="beforeDate"/> that was clocked in and
+    /// never clocked out - a forgotten clock-out from an earlier work day. Unlike
+    /// <see cref="GetAnyOpenRecordAsync"/>, a session opened today does not hide it.</summary>
+    Task<AttendanceRecord?> GetOldestOpenRecordBeforeAsync(
+        Guid tenantId,
+        Guid employeeId,
+        DateOnly beforeDate,
+        CancellationToken ct = default);
+
     Task<(IReadOnlyList<AttendanceRecord> Items, int TotalCount)> ListRecordsAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,
