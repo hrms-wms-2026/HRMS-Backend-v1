@@ -13,4 +13,5 @@ public record CreateWorkModeCommand(
     bool TrayEnabled,
     bool PhotoRequired,
     bool SelfRegistersLocation,
-    bool AllowsDailyLocationChoice) : IRequest<Result<WorkModeResponse>>, IWorkModeInput;
+    bool AllowsDailyLocationChoice,
+    bool ClockInRequired = true) : IRequest<Result<WorkModeResponse>>, IWorkModeInput;

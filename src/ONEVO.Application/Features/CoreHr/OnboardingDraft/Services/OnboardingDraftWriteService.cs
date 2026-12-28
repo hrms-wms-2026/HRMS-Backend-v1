@@ -22,6 +22,7 @@ using ONEVO.Application.Features.WorkManagement.Common.OutboxHandlers;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
@@ -69,6 +70,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
     private readonly IEmployeeChecklistWorkTaskProvisioner? _workTaskProvisioner;
     private readonly IOnboardingWizardLookupService? _wizardLookups;
     private readonly IOfficeProjectReconciler? _officeReconciler;
+    private readonly IClockInExemptionService? _exemptions;
     private readonly ISeatIncreaseRequestRepository? _seatIncreaseRequests;
 
     public OnboardingDraftWriteService(
@@ -97,9 +99,11 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         IEmployeeChecklistWorkTaskProvisioner? workTaskProvisioner = null,
         IOnboardingWizardLookupService? wizardLookups = null,
         IOfficeProjectReconciler? officeReconciler = null,
-        ISeatIncreaseRequestRepository? seatIncreaseRequests = null)
+        ISeatIncreaseRequestRepository? seatIncreaseRequests = null,
+        IClockInExemptionService? exemptions = null)
     {
         _seatIncreaseRequests = seatIncreaseRequests;
+        _exemptions = exemptions;
         _draftRepository = draftRepository;
         _employeeRepository = employeeRepository;
         _userRepository = userRepository;
@@ -660,6 +664,9 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         var employee = OnboardingFinalizeFactory.NewEmployee(
             draft, employeeId, user.Id, employmentTypeId, draft.StartDate.Value, actingUserId);
         await _employeeRepository.AddAsync(employee, ct);
+        if (_exemptions is not null)
+            await _exemptions.StartForNewEmployeeAsync(
+                draft.TenantId, employeeId, draft.WorkModeId, employee.HireDate, actingUserId, ct);
 
         // Adding yourself: the Office project needs the person finalizing to be an active employee,
         // and you only become one when this finalize commits, so your checklist's Work tasks are

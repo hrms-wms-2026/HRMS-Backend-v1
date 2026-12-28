@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Exceptions;
@@ -14,6 +15,7 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
 using ONEVO.Application.Features.TimeAttendance.DTOs.Responses;
 using ONEVO.Application.Features.TimeAttendance.Queries.AttendanceCorrections;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
@@ -38,7 +40,8 @@ public sealed class AttendanceCorrectionWorkflow(
     IEmployeeWorkScheduleProvider workSchedules,
     ILeaveRequestReadRepository? leaveRequests = null,
     IInboxChangeNotifier? inbox = null,
-    IAttendanceAlertRepository? alerts = null)
+    IAttendanceAlertRepository? alerts = null,
+    IClockInExemptionRepository? exemptions = null)
 {
     private const string ApprovalPermission = PermissionCatalog.Attendance.Approve;
     // The bell opens the Inbox item (inbox plan S4.2).
@@ -46,13 +49,14 @@ public sealed class AttendanceCorrectionWorkflow(
     private const string CreatedTemplate = "attendance_correction_request_created";
     private const string DecidedTemplate = "attendance_correction_request_decided";
     private const string CancelledTemplate = "attendance_correction_request_cancelled";
+    private const string ClockOutEnteredTemplate = "attendance_clock_out_entered";
 
     public async Task<Result<AttendanceCorrectionPreviewResponse>> PreviewAsync(
         PreviewAttendanceCorrectionCommand request, CancellationToken ct)
     {
         var prepared = await PrepareAsync(request.WorkDate, request.CorrectionType,
             request.RequestedClockInAt, request.RequestedClockOutAt, request.RequestedBreaks,
-            request.Reason, request.Notes, createRecord: false, ct);
+            request.Reason, createRecord: false, ct);
         if (!prepared.IsSuccess)
             return Result<AttendanceCorrectionPreviewResponse>.Failure(prepared.Error!, prepared.StatusCode ?? 400);
 
@@ -73,7 +77,7 @@ public sealed class AttendanceCorrectionWorkflow(
             {
                 var prepared = await PrepareAsync(request.WorkDate, request.CorrectionType,
                     request.RequestedClockInAt, request.RequestedClockOutAt, request.RequestedBreaks,
-                    request.Reason, request.Notes, createRecord: true, transactionCt);
+                    request.Reason, createRecord: true, transactionCt);
                 if (!prepared.IsSuccess)
                     return Result<AttendanceCorrectionResponse>.Failure(prepared.Error!, prepared.StatusCode ?? 400);
 
@@ -191,6 +195,35 @@ public sealed class AttendanceCorrectionWorkflow(
         }
     }
 
+    /// <summary>What the correction form starts with for the caller's <paramref name="request"/> day: their work hours
+    /// that day, moved past approved leave. A time still to come is left out, since it cannot have happened yet.</summary>
+    public async Task<Result<AttendanceCorrectionSuggestedTimesResponse>> GetSuggestedTimesAsync(
+        GetSuggestedCorrectionTimesQuery request, CancellationToken ct)
+    {
+        var context = await ResolveEmployeeContextAsync(ct);
+        if (!context.IsSuccess)
+            return Result<AttendanceCorrectionSuggestedTimesResponse>.Failure(context.Error!, context.StatusCode ?? 400);
+
+        var workDate = request.WorkDate;
+        var employeeId = context.Value!.Employee.Id;
+        var (resolution, _) = await ResolveScheduleAsync(context.Value.LegalEntity, employeeId, workDate, ct);
+        // Leave reads by UTC date; a day either side covers every timezone and the suggester keeps what touches the day.
+        var (first, last) = (workDate.AddDays(-1), workDate.AddDays(1));
+        var leave = leaveRequests is null
+            ? []
+            : (await leaveRequests.ListApprovedCoveringAsync(currentUser.TenantId, [employeeId], first, last, ct))
+                .Concat(await leaveRequests.ListPartiallyCancelledCoveringAsync(currentUser.TenantId, [employeeId], first, last, ct))
+                .ToList();
+        var suggested = CorrectionTimeSuggester.Suggest(
+            workDate, resolution.Schedule.Start, resolution.Schedule.End, resolution.TimeZone, leave);
+
+        string? Past(TimeOnly? time) => time is TimeOnly value && workDate.ToDateTime(value) <= resolution.LocalNow.DateTime
+            ? value.ToString("HH:mm", CultureInfo.InvariantCulture)
+            : null;
+        return Result<AttendanceCorrectionSuggestedTimesResponse>.Success(
+            new(workDate, Past(suggested.ClockIn), Past(suggested.ClockOut)));
+    }
+
     public async Task<Result<PagedResult<AttendanceCorrectionResponse>>> ListMyAsync(
         ListMyAttendanceCorrectionsQuery request, CancellationToken ct)
     {
@@ -233,6 +266,111 @@ public sealed class AttendanceCorrectionWorkflow(
             rows.Select(row => identities.TryGetValue(row.EmployeeId, out var identity)
                 ? ToResponse(row, null, ResolveTimezone(value.LegalEntity), null, identity.DisplayName)
                 : ToResponse(row, null, ResolveTimezone(value.LegalEntity))).ToArray());
+    }
+
+    /// <summary>A day before today with a clock-in and no clock-out: the only day an approver can fill in directly.</summary>
+    public static bool IsMissedClockOut(AttendanceRecord record, DateOnly localToday)
+        => record.ActualStart is not null && record.ActualEnd is null && record.Date < localToday;
+
+    /// <summary>An approver enters the clock-out a covered employee missed, without a request. It is kept as an approved
+    /// correction (entered and decided by the approver), applied by the same rules as any other, and the employee is told.</summary>
+    public async Task<Result<AttendanceCorrectionResponse>> EnterMissedClockOutAsync(
+        EnterMissedClockOutCommand request, CancellationToken ct)
+    {
+        if (!currentUser.IsAuthenticated)
+            return Result<AttendanceCorrectionResponse>.Forbidden("Authentication is required.");
+        if (!currentUser.HasPermission(ApprovalPermission))
+            return Result<AttendanceCorrectionResponse>.Forbidden("You do not have permission to approve attendance corrections.");
+        var context = await ResolveEmployeeContextAsync(ct);
+        if (!context.IsSuccess)
+            return Result<AttendanceCorrectionResponse>.Failure(context.Error!, context.StatusCode ?? 400);
+        var (actor, legalEntity) = context.Value!;
+        if (request.EmployeeId == actor.Id)
+            return Result<AttendanceCorrectionResponse>.Forbidden("Request a correction for your own attendance instead.");
+        var visibility = await authority.ResolveVisibilityAsync(new EmployeeAuthorityVisibilityRequest(
+            currentUser.UserId, legalEntity.Id, ApprovalPermission,
+            IncludeSelf: false, EmployeeAuthorityPurpose.AttendanceCorrectionApproval), ct);
+        if (!visibility.EmployeeIds.Contains(request.EmployeeId))
+            return Result<AttendanceCorrectionResponse>.Forbidden("You do not approve attendance corrections for this employee.");
+
+        try
+        {
+            return await unitOfWork.ExecuteInTransactionAsync(async transactionCt =>
+            {
+                var employee = await employees.GetByIdAsync(currentUser.TenantId, request.EmployeeId, transactionCt);
+                if (employee is null || employee.LegalEntityId != legalEntity.Id)
+                    return Result<AttendanceCorrectionResponse>.NotFound("The employee was not found.");
+                var (resolution, workSchedule) = await ResolveScheduleAsync(legalEntity, employee.Id, request.WorkDate, transactionCt);
+                var zone = resolution.TimeZone;
+                var record = await attendance.GetTrackedRecordAsync(currentUser.TenantId, employee.Id, request.WorkDate, transactionCt);
+                if (record is null || !IsMissedClockOut(record, DateOnly.FromDateTime(resolution.LocalNow.DateTime)))
+                    return Result<AttendanceCorrectionResponse>.Conflict("There is no missed clock-out on this day.");
+                var invalid = ValidateRequestedTimes(AttendanceCorrection.TypeClockOut, request.WorkDate, zone,
+                    record.ActualStart, request.ClockOutAt, null);
+                if (invalid is not null)
+                    return Result<AttendanceCorrectionResponse>.UnprocessableEntity(invalid);
+                foreach (var type in new[] { AttendanceCorrection.TypeClockOut, AttendanceCorrection.TypeFullDay })
+                    if (await corrections.HasPendingForRecordAsync(currentUser.TenantId, employee.Id, record.Id, type, transactionCt))
+                        return Result<AttendanceCorrectionResponse>.Conflict(
+                            "The employee already asked for a correction of this day. Review that request instead.");
+
+                var day = GetLocalDayWindow(request.WorkDate, zone);
+                var breaks = await attendance.ListBreaksAsync(currentUser.TenantId, employee.Id, day.Start, day.End, transactionCt);
+                // A break never ended (open, or closed by the system at the end of the day) stops at the clock-out.
+                bool NeverEnded(BreakRecord b) => b.BreakEnd is null || b.BreakEnd >= day.End;
+                if (breaks.Any(b => request.ClockOutAt < (NeverEnded(b) ? b.BreakStart : b.BreakEnd!.Value)))
+                    return Result<AttendanceCorrectionResponse>.UnprocessableEntity("The clock-out time must be after the last break.");
+
+                var now = dateTime.UtcNow;
+                var correction = new AttendanceCorrection
+                {
+                    Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = employee.Id,
+                    LegalEntityId = legalEntity.Id, AttendanceRecordId = record.Id, WorkDate = request.WorkDate,
+                    CorrectionType = AttendanceCorrection.TypeClockOut,
+                    OriginalClockInAt = record.ActualStart, OriginalClockOutAt = null,
+                    RequestedClockOutAt = request.ClockOutAt,
+                    OriginalBreakJson = JsonSerializer.Serialize(breaks.Where(b => b.BreakEnd is not null)
+                        .Select(b => new AttendanceCorrectionBreak(b.BreakStart, b.BreakEnd!.Value, b.BreakType ?? "other"))),
+                    Reason = request.Reason.Trim(), Status = AttendanceCorrection.StatusApproved, ApprovalRequired = true,
+                    RequestedById = currentUser.UserId, ReviewedById = currentUser.UserId, ReviewedAt = now,
+                    CreatedAt = now, UpdatedAt = now
+                };
+                await corrections.AddAsync(correction, transactionCt);
+
+                foreach (var item in breaks.Where(NeverEnded))
+                {
+                    await DeleteBreakAsync(item.Id, transactionCt);
+                    await attendance.AddBreakAsync(new BreakRecord
+                    {
+                        Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = employee.Id,
+                        BreakStart = item.BreakStart, BreakEnd = request.ClockOutAt, BreakType = item.BreakType,
+                        AutoDetected = item.AutoDetected, CreatedAt = item.CreatedAt
+                    }, transactionCt);
+                }
+                if (breaks.Any(NeverEnded))
+                    record.BreakMinutes = breaks.Sum(b =>
+                        Math.Max(0, (int)((NeverEnded(b) ? request.ClockOutAt : b.BreakEnd!.Value) - b.BreakStart).TotalMinutes));
+
+                await ApplyCorrectionAsync(correction, record, resolution.Schedule, zone, workSchedule.BreakMinutes, "configured", transactionCt);
+                await ResolveMissingClockOutAlertAsync(correction, actor.Id, transactionCt);
+                await notifications.SendTemplatedAsync(
+                    currentUser.TenantId, employee.UserId, ClockOutEnteredTemplate,
+                    new Dictionary<string, string>
+                    {
+                        ["enteredBy"] = DisplayName(actor),
+                        ["date"] = request.WorkDate.ToString("d MMM yyyy", CultureInfo.InvariantCulture),
+                        ["time"] = TimeZoneInfo.ConvertTime(request.ClockOutAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture)
+                    },
+                    RelatedType, correction.Id, transactionCt);
+                await corrections.SaveChangesAsync(transactionCt);
+                return Result<AttendanceCorrectionResponse>.Success(ToResponse(correction, employee, zone.Id));
+            }, ct);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return Result<AttendanceCorrectionResponse>.Conflict(
+                "This attendance correction was changed by another request. Please refresh and try again.");
+        }
     }
 
     private async Task<Result<AttendanceCorrectionResponse>> DecideAsync(
@@ -323,7 +461,7 @@ public sealed class AttendanceCorrectionWorkflow(
     private async Task<Result<PreparedCorrection>> PrepareAsync(
         DateOnly workDate, string correctionType, DateTimeOffset? requestedClockIn,
         DateTimeOffset? requestedClockOut, IReadOnlyList<AttendanceCorrectionInputBreak>? requestedBreaks,
-        string reason, string? notes, bool createRecord, CancellationToken ct)
+        string reason, bool createRecord, CancellationToken ct)
     {
         var context = await ResolveEmployeeContextAsync(ct);
         if (!context.IsSuccess)
@@ -339,8 +477,6 @@ public sealed class AttendanceCorrectionWorkflow(
             return Result<PreparedCorrection>.Failure("The correction type is not supported.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 255)
             return Result<PreparedCorrection>.Failure("A reason is required and must be 255 characters or fewer.");
-        if (notes?.Length > 2000)
-            return Result<PreparedCorrection>.Failure("Notes must be 2000 characters or fewer.");
         if (scheduleResolution.Schedule.Status != "configured")
             return Result<PreparedCorrection>.Conflict("The company work schedule is not configured.");
         var policyResult = await ResolvePolicyAsync(legalEntity.Id, workDate, ct);
@@ -353,6 +489,9 @@ public sealed class AttendanceCorrectionWorkflow(
             return Result<PreparedCorrection>.Failure(times);
 
         var record = await attendance.GetTrackedRecordAsync(currentUser.TenantId, employee.Id, workDate, ct);
+        if (record?.ActualStart is null && exemptions is not null
+            && (await exemptions.LoadAsync(currentUser.TenantId, [employee.Id], workDate, workDate, ct)).IsExempt(employee.Id, workDate))
+            return Result<PreparedCorrection>.Conflict("Clock-in wasn't required on this day, so there is nothing to correct.");
         if (record is null && createRecord)
         {
             record = NewAttendanceRecord(employee.Id, currentUser.TenantId, workDate, scheduleResolution, dateTime.UtcNow);
@@ -451,7 +590,7 @@ public sealed class AttendanceCorrectionWorkflow(
             RequestedClockInAt = request.RequestedClockInAt, RequestedClockOutAt = request.RequestedClockOutAt,
             OriginalBreakJson = JsonSerializer.Serialize(originalBreaks),
             RequestedBreakJson = requestedBreaks is null ? null : JsonSerializer.Serialize(requestedBreaks),
-            Reason = request.Reason.Trim(), Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+            Reason = request.Reason.Trim(),
             Status = value.Policy.CorrectionRequiresApproval ? AttendanceCorrection.StatusPending : AttendanceCorrection.StatusApproved,
             ApprovalRequired = value.Policy.CorrectionRequiresApproval,
             RequestedById = currentUser.UserId,
@@ -593,7 +732,7 @@ public sealed class AttendanceCorrectionWorkflow(
         return new(correction.Id, correction.EmployeeId, correction.LegalEntityId, timezone,
             correction.WorkDate,
             correction.CorrectionType, correction.RequestedClockInAt, correction.RequestedClockOutAt,
-            requestedBreaks, correction.Reason, correction.Notes, correction.Status,
+            requestedBreaks, correction.Reason, correction.Status,
             correction.ApprovalRequired,
             correction.RequestedById, correction.ReviewedById, correction.ReviewedAt,
             correction.ReviewComment, approver,
@@ -638,6 +777,13 @@ public sealed class RequestAttendanceCorrectionCommandHandler(AttendanceCorrecti
         => workflow.RequestAsync(request, ct);
 }
 
+public sealed class EnterMissedClockOutCommandHandler(AttendanceCorrectionWorkflow workflow)
+    : IRequestHandler<EnterMissedClockOutCommand, Result<AttendanceCorrectionResponse>>
+{
+    public Task<Result<AttendanceCorrectionResponse>> Handle(EnterMissedClockOutCommand request, CancellationToken ct)
+        => workflow.EnterMissedClockOutAsync(request, ct);
+}
+
 public sealed class ApproveAttendanceCorrectionCommandHandler(AttendanceCorrectionWorkflow workflow)
     : IRequestHandler<ApproveAttendanceCorrectionCommand, Result<AttendanceCorrectionResponse>>
 {
@@ -657,6 +803,13 @@ public sealed class CancelAttendanceCorrectionCommandHandler(AttendanceCorrectio
 {
     public Task<Result<AttendanceCorrectionResponse>> Handle(CancelAttendanceCorrectionCommand request, CancellationToken ct)
         => workflow.CancelAsync(request, ct);
+}
+
+public sealed class GetSuggestedCorrectionTimesQueryHandler(AttendanceCorrectionWorkflow workflow)
+    : IRequestHandler<GetSuggestedCorrectionTimesQuery, Result<AttendanceCorrectionSuggestedTimesResponse>>
+{
+    public Task<Result<AttendanceCorrectionSuggestedTimesResponse>> Handle(GetSuggestedCorrectionTimesQuery request, CancellationToken ct)
+        => workflow.GetSuggestedTimesAsync(request, ct);
 }
 
 public sealed class ListMyAttendanceCorrectionsQueryHandler(AttendanceCorrectionWorkflow workflow)

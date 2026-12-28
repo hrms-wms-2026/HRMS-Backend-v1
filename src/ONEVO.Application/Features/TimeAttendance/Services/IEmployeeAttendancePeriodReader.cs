@@ -24,8 +24,13 @@ public sealed record AttendancePeriodData(
     int LateEarlyThresholdMinutes = 0,
     // Per-date break allowance (the employee's effective schedule on that date). When null,
     // BreakAllowanceMinutes applies to every date.
-    Func<DateOnly, int?>? BreakAllowanceForDate = null)
+    Func<DateOnly, int?>? BreakAllowanceForDate = null,
+    // Dates on which the employee's work mode needed no clock-in. Null = clock-in always required.
+    Func<DateOnly, bool>? ClockInExemptOn = null)
 {
+    /// <summary>True when the employee did not have to clock in on <paramref name="date"/>.</summary>
+    public bool IsClockInExempt(DateOnly date) => ClockInExemptOn?.Invoke(date) == true;
+
     /// <summary>The break allowance that applied on <paramref name="date"/>; null = not configured.</summary>
     public int? BreakAllowanceOn(DateOnly date) =>
         BreakAllowanceForDate is null ? BreakAllowanceMinutes : BreakAllowanceForDate(date);

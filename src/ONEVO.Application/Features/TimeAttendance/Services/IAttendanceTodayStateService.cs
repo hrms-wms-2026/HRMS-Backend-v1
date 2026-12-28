@@ -40,7 +40,12 @@ public sealed record AttendanceTodayContext(
     AttendanceLocalDayWindow LocalDayWindow,
     // The employee's effective schedule for WorkDate (their own version, or the legal entity's hours).
     // Break allowance and working days come from here, never from LegalEntity directly.
-    EffectiveWorkSchedule WorkSchedule);
+    EffectiveWorkSchedule WorkSchedule,
+    // False when the employee's own work mode needs no clock-in. Read from their assigned mode, not from a one-day
+    // work-area change, so a daily change can't switch it.
+    bool ClockInRequired = true,
+    // The weekdays worked in WorkDate's week, one answer per date. WorkSchedule.WorkingDays answers for WorkDate only.
+    IReadOnlySet<int>? WeekDays = null);
 
 public sealed record AttendanceSchedule(
     string Status,

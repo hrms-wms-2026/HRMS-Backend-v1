@@ -31,9 +31,10 @@ public static class DailyRegisterStatuses
     public const string Absent = "absent";
     public const string Leave = "leave";
     public const string Pending = "pending";
+    public const string NotRequired = "not_required";
     public const string Off = "off";
 
-    public static readonly IReadOnlyList<string> All = [Present, Late, Absent, Leave, Pending, Off];
+    public static readonly IReadOnlyList<string> All = [Present, Late, Absent, Leave, Pending, NotRequired, Off];
 
     public static string Label(string status) => status switch
     {
@@ -42,6 +43,7 @@ public static class DailyRegisterStatuses
         Absent => "Absent",
         Leave => "Leave",
         Pending => "Not yet recorded",
+        NotRequired => "Not required",
         _ => "Day off",
     };
 }

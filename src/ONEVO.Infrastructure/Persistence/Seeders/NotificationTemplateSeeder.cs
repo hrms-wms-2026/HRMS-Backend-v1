@@ -247,6 +247,12 @@ public class NotificationTemplateSeeder : IHostedService
             },
             new()
             {
+                Id = SequentialGuid.NewId(), Code = "attendance_clock_out_entered",
+                InAppTitleTemplate = "Your clock-out was entered",
+                InAppBodyTemplate = "{{enteredBy}} entered {{time}} as your clock-out for {{date}}."
+            },
+            new()
+            {
                 Id = SequentialGuid.NewId(), Code = "work_area_change_request_created",
                 InAppTitleTemplate = "Work-area change requested",
                 InAppBodyTemplate = "{{employeeName}} requested {{requestedWorkArea}} work for {{date}}."

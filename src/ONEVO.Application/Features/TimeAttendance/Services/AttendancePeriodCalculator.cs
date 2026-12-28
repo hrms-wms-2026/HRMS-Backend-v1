@@ -82,13 +82,15 @@ public static class AttendancePeriodCalculator
 
     /// <summary>Classifies every date of the period against the expected-workday calendar. The
     /// single source for WorkingDays/Absent - never derive those from which records exist.
+    /// A day the employee didn't have to clock in is "not_required" (or "present" if they did): never a violation,
+    /// and without a clock-in or leave it isn't one of the working days either.
     /// Late and missing-clock-out are counted independently (as Count does); the day status
     /// shows missing_clock_out first.</summary>
     public static AttendancePeriodClassification Classify(AttendancePeriodData data)
     {
         var w = data.Workdays;
         var byDate = data.Records.GroupBy(r => r.Date).ToDictionary(g => g.Key, g => g.First());
-        int attended = 0, leave = 0;
+        int attended = 0, leave = 0, notRequired = 0;
         var absent = new List<DateOnly>();
         var late = new List<DateOnly>();
         var early = new List<DateOnly>();
@@ -107,7 +109,12 @@ public static class AttendancePeriodCalculator
             var onLeave = data.ApprovedLeaves.Any(l => CoversDate(l, d));
             byDate.TryGetValue(d, out var record);
 
-            if (record?.ActualStart is not null)
+            if (data.IsClockInExempt(d) && record?.ActualStart is not null)
+            {
+                attended++;
+                days.Add(new(d, "present"));
+            }
+            else if (record?.ActualStart is not null)
             {
                 attended++;
                 var isMissing = IsMissingClockOut(record, data.Now);
@@ -121,6 +128,7 @@ public static class AttendancePeriodCalculator
             }
             else if (!expected) days.Add(new(d, "off"));
             else if (onLeave) { leave++; days.Add(new(d, "leave")); }
+            else if (data.IsClockInExempt(d)) { notRequired++; days.Add(new(d, "not_required")); }
             else if (d < data.Today) { absent.Add(d); days.Add(new(d, "absent")); }
             else days.Add(new(d, "none"));
         }
@@ -133,7 +141,7 @@ public static class AttendancePeriodCalculator
         offDayWork = Keep(offDayWork, data, AttendanceAlertSignals.OffScheduleWork);
 
         return new AttendancePeriodClassification(
-            w.Count, attended, late.Count, early.Count, missing.Count, absent.Count, leave,
+            w.Count - notRequired, attended, late.Count, early.Count, missing.Count, absent.Count, leave,
             shortHours.Count, offDayWork.Count, leaveWork.Count, days,
             new AttendanceViolationDates(absent, late, early, missing, shortHours, offDayWork, leaveWork));
     }
@@ -210,7 +218,8 @@ public static class AttendancePeriodCalculator
 
     private static (TimeSpan Late, TimeSpan Early) MissingSpans(AttendanceRecord record, AttendancePeriodData data)
     {
-        if (record.ScheduledStart is not TimeOnly scheduledStart || record.ScheduledEnd is not TimeOnly scheduledEnd)
+        if (data.IsClockInExempt(record.Date)
+            || record.ScheduledStart is not TimeOnly scheduledStart || record.ScheduledEnd is not TimeOnly scheduledEnd)
             return (TimeSpan.Zero, TimeSpan.Zero);
         var start = LocalInstant(record.Date, scheduledStart, data.Timezone);
         // An overnight shift (22:00-06:00) ends on the next day.
@@ -246,7 +255,7 @@ public static class AttendancePeriodCalculator
     {
         // Each day against the allowance that applied on that day (an employee's schedule can change mid-period).
         return data.Records
-            .Where(r => data.BreakAllowanceOn(r.Date) is int allowance
+            .Where(r => !data.IsClockInExempt(r.Date) && data.BreakAllowanceOn(r.Date) is int allowance
                 && data.BreakMinutesByDate.TryGetValue(r.Date, out var used) && used > allowance)
             .Select(r => new OverBreakDay(r.Date, data.BreakMinutesByDate[r.Date] - data.BreakAllowanceOn(r.Date)!.Value))
             .OrderBy(o => o.Date)
