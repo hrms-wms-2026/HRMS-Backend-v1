@@ -96,6 +96,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "employee_work_schedules",
         // 20261221094227_AddClockInRequired
         "clock_in_exemptions",
+        // 20261223081741_AddShifts
+        "shifts", "shift_times", "employee_shift_overrides", "shift_assignment_changes",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
@@ -108,6 +110,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "permissions.retired_at",
         // 20261221094227_AddClockInRequired
         "tenant_work_modes.clock_in_required",
+        // 20261223081741_AddShifts
+        "employee_work_schedules.shift_id",
     ];
 
     [Fact]

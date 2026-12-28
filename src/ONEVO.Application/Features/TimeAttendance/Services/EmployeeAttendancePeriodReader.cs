@@ -68,8 +68,8 @@ public sealed class EmployeeAttendancePeriodReader(
         var workdays = ExpectedWorkdayCalendar.Build(
             d => legalEntity is not null && ScheduleOn(d) is var s
                 && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity, s)
-                && s.WorkingDays.Contains(ExpectedWorkdayCalendar.IsoWeekday(d)),
-            holidays, period.From, period.To,
+                && s.IsWorkingOn(d),
+            EffectiveWorkSchedule.HolidaysOff(holidays, ScheduleOn), period.From, period.To,
             employee?.HireDate ?? period.From, employee?.TerminationDate, clock.Today);
 
         // Days a reviewer excused (or converted to leave) as an attendance alert stop counting (plan E1).
