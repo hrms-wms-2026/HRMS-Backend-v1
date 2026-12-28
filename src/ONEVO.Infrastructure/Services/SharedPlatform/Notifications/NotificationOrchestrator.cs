@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Helpers;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Rendering;
 using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
@@ -121,6 +122,7 @@ public sealed class NotificationOrchestrator : INotificationOrchestrator
                         IsRead = false, CreatedAt = now
                     };
                     await _inbox.AddAsync(row, ct);
+                    await _outbox.EnqueueNotificationRealtimeAsync(row, ct);
                     delivery.NotificationId = row.Id;
                     delivery.Status = NotificationDeliveryStatus.AvailableInInbox;
                     delivery.AttemptCount = 1;

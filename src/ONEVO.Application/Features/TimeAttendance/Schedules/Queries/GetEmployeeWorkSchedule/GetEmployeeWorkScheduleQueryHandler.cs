@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.Access;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Shifts;
 using ONEVO.Application.Features.TimeAttendance.Schedules.DTOs;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using CommonEmployees = ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository;
@@ -21,7 +22,8 @@ public sealed class GetEmployeeWorkScheduleQueryHandler(
     CommonEmployees employees,
     ILegalEntityRepository legalEntities,
     IEmployeeWorkScheduleRepository schedules,
-    IDateTimeProvider clock) : IRequestHandler<GetEmployeeWorkScheduleQuery, Result<EmployeeWorkScheduleResponse>>
+    IDateTimeProvider clock,
+    ShiftScheduleReader? shiftReader = null) : IRequestHandler<GetEmployeeWorkScheduleQuery, Result<EmployeeWorkScheduleResponse>>
 {
     public async Task<Result<EmployeeWorkScheduleResponse>> Handle(GetEmployeeWorkScheduleQuery request, CancellationToken ct)
     {
@@ -39,21 +41,37 @@ public sealed class GetEmployeeWorkScheduleQueryHandler(
             .OrderBy(v => v.EffectiveFrom)
             .ToList();
 
-        var effective = EmployeeWorkScheduleSelector.Pick(versions, target.LegalEntity, today);
-        var applying = versions.LastOrDefault(v => v.EffectiveFrom <= today);
-        var current = Day(effective, applying?.EffectiveFrom);
+        // A temporary shift that runs today replaces the regular schedule on the card; one-day changes are only on the
+        // Shifts screen.
+        var set = shiftReader is null ? null : await shiftReader.LoadAsync(target.LegalEntity.Id, [request.EmployeeId], ct);
+        var temporary = set?.Of(request.EmployeeId).Overrides.FirstOrDefault(o => !o.IsDay && o.Covers(today));
+        var effective = set is null
+            ? EmployeeWorkScheduleSelector.Pick(versions, target.LegalEntity, today)
+            : EmployeeWorkScheduleSelector.Pick(versions, temporary is null ? [] : [temporary], target.LegalEntity, today, set.Shifts);
+        var applying = EmployeeWorkScheduleSelector.Applying(versions, today);
+        var current = Day(effective, temporary?.StartsOn ?? applying?.EffectiveFrom, temporary?.EndsOn);
         var companyDefault = Day(EffectiveWorkSchedule.FromLegalEntity(target.LegalEntity), null);
 
         var versionDtos = versions
-            .Select(v => new EmployeeWorkScheduleVersionDto(
-                v.Id,
-                v.EffectiveFrom,
-                v.UsesCompanyDefault,
-                v.Start,
-                v.End,
-                v.BreakMinutes,
-                v.UsesCompanyDefault ? [] : AttendanceScheduleResolver.ParseWorkingDays(v.WorkingDays).Order().ToList(),
-                v.EffectiveFrom >= today))
+            .Select((v, i) =>
+            {
+                // A shift's hours can change while the version runs: show the latest that applied to it, up to today.
+                var last = i + 1 < versions.Count ? versions[i + 1].EffectiveFrom.AddDays(-1) : DateOnly.MaxValue;
+                var shownOn = v.EffectiveFrom > today ? v.EffectiveFrom : last < today ? last : today;
+                var shift = v.ShiftId is Guid shiftId ? set?.Shifts.GetValueOrDefault(shiftId) : null;
+                var hours = shift?.On(shownOn);
+                return new EmployeeWorkScheduleVersionDto(
+                    v.Id,
+                    v.EffectiveFrom,
+                    v.UsesCompanyDefault,
+                    hours?.Start ?? v.Start,
+                    hours?.End ?? v.End,
+                    hours?.BreakMinutes ?? v.BreakMinutes,
+                    v.UsesCompanyDefault ? [] : AttendanceScheduleResolver.ParseWorkingDays(v.WorkingDays).Order().ToList(),
+                    v.EffectiveFrom >= today,
+                    shift?.Shift.Name,
+                    shift?.Shift.Colour);
+            })
             .ToList();
 
         var canEdit = await editAccess.CanEditAsync(request.EmployeeId, ct);
@@ -62,6 +80,7 @@ public sealed class GetEmployeeWorkScheduleQueryHandler(
             new EmployeeWorkScheduleResponse(current, versionDtos, companyDefault, today, canEdit));
     }
 
-    private static EmployeeWorkScheduleDay Day(EffectiveWorkSchedule schedule, DateOnly? effectiveFrom) =>
-        new(schedule.Start, schedule.End, schedule.BreakMinutes, schedule.WorkingDays.Order().ToList(), schedule.Source, effectiveFrom);
+    private static EmployeeWorkScheduleDay Day(EffectiveWorkSchedule schedule, DateOnly? effectiveFrom, DateOnly? endsOn = null) =>
+        new(schedule.Start, schedule.End, schedule.BreakMinutes, schedule.WorkingDays.Order().ToList(), schedule.Source, effectiveFrom,
+            schedule.ShiftName, schedule.ShiftColour, endsOn);
 }

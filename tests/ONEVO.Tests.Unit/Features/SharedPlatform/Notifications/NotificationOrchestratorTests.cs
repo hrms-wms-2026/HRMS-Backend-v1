@@ -5,6 +5,7 @@ using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 using Xunit;
@@ -25,6 +26,7 @@ public class NotificationOrchestratorTests
     private readonly List<Notification> _inboxRows = [];
     private readonly List<NotificationDeliveryPayload> _enqueued = [];
     private readonly List<NotificationTrayPushPayload> _trayPushes = [];
+    private readonly List<NotificationWebRealtimePayload> _webPushes = [];
     private readonly Guid _tenant = Guid.NewGuid();
     private readonly Guid _recipient = Guid.NewGuid();
     private readonly NotificationTemplate _template;
@@ -39,6 +41,9 @@ public class NotificationOrchestratorTests
             .Returns(Task.CompletedTask);
         _outbox.Setup(o => o.EnqueueAsync(OutboxMessageTypes.NotificationTrayPush, It.IsAny<NotificationTrayPushPayload>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .Callback<string, NotificationTrayPushPayload, Guid?, CancellationToken>((_, p, _, _) => _trayPushes.Add(p))
+            .Returns(Task.CompletedTask);
+        _outbox.Setup(o => o.EnqueueAsync(OutboxMessageTypes.NotificationWebRealtime, It.IsAny<NotificationWebRealtimePayload>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Callback<string, NotificationWebRealtimePayload, Guid?, CancellationToken>((_, p, _, _) => _webPushes.Add(p))
             .Returns(Task.CompletedTask);
         _template = Publish(new NotificationTemplate { Id = Guid.NewGuid(), Code = Event, EventKey = Event, Name = "Default" },
             "Approval needed", "{{actorName}} asked about \"{{targetTitle}}\"");
@@ -88,6 +93,8 @@ public class NotificationOrchestratorTests
         delivery.Status.Should().Be(NotificationDeliveryStatus.AvailableInInbox);
         delivery.NotificationId.Should().Be(row.Id);
         _enqueued.Should().BeEmpty();
+        // ...and the open web app is told after that commit, so the badge updates at once.
+        _webPushes.Should().ContainSingle().Which.Should().Be(new NotificationWebRealtimePayload(_tenant, _recipient, row.Id));
     }
 
     [Fact]
@@ -99,6 +106,7 @@ public class NotificationOrchestratorTests
 
         _inboxRows.Should().BeEmpty();
         _deliveries.Deliveries.Should().ContainSingle(d => d.Status == NotificationDeliveryStatus.Skipped && d.StatusReason == "in_app_disabled");
+        _webPushes.Should().BeEmpty();
     }
 
     [Fact]
@@ -155,6 +163,7 @@ public class NotificationOrchestratorTests
         _deliveries.Deliveries.Select(d => d.Channel).Should().OnlyHaveUniqueItems();
         _inboxRows.Should().ContainSingle();
         _enqueued.Should().ContainSingle(); // email only
+        _webPushes.Should().ContainSingle();
     }
 
     [Fact]

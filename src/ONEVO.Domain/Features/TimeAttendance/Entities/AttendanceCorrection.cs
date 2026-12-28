@@ -37,7 +37,6 @@ public sealed class AttendanceCorrection : ITenantOwnedEntity
     public DateTimeOffset? ApprovedClockOutAt { get; set; }
     public string? ApprovedBreakJson { get; set; }
     public string Reason { get; set; } = string.Empty;
-    public string? Notes { get; set; }
     public string Status { get; set; } = StatusPending;
     public bool ApprovalRequired { get; set; }
     public Guid RequestedById { get; set; }

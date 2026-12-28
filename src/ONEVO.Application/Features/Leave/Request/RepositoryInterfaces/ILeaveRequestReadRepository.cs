@@ -14,6 +14,16 @@ public interface ILeaveRequestReadRepository
         DateOnly to,
         CancellationToken ct = default);
 
+    /// <summary>Every request (any status) of the given employees submitted (CreatedAt) in [from, to), with its leave
+    /// type name, the approval mode of the policy version it was booked under (null when it has none) and all of its
+    /// approver rows. One batched read for the Leave approvals report.</summary>
+    Task<IReadOnlyList<LeaveApprovalReportRequest>> ListApprovalsForReportAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<LeaveRequest>> ListApprovedCoveringAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,
@@ -47,3 +57,9 @@ public sealed record LeaveReportRequestRow(
     bool LeaveTypeIsPaid,
     string? ApprovedByName,
     IReadOnlyList<LeaveRequestDayAllocation> Allocations);
+
+public sealed record LeaveApprovalReportRequest(
+    LeaveRequest Request,
+    string LeaveTypeName,
+    string? ApprovalMode,
+    IReadOnlyList<LeaveRequestApprover> Approvers);

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.DTOs;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Application.Features.WorkManagement.Objectives.Services;
 
 namespace ONEVO.Api.Hubs;
@@ -48,6 +49,20 @@ public sealed class SignalRInboxRealtimePublisher(
     public Task ParticipantRemovedAsync(
         Guid tenantId, IReadOnlyCollection<Guid> recipientEmployeeIds, Guid conversationId, Guid employeeId, CancellationToken ct = default)
         => SendAsync(tenantId, recipientEmployeeIds, InboxHub.ParticipantRemoved, new { conversationId, employeeId }, ct);
+
+    public async Task NotificationCreatedAsync(Guid tenantId, Guid userId, NotificationRealtimeDto notification, CancellationToken ct = default)
+    {
+        if (tenantId == Guid.Empty || userId == Guid.Empty)
+            return;
+        try
+        {
+            await hub.Clients.Group(InboxHub.UserGroup(tenantId, userId)).SendAsync(InboxHub.NotificationsChanged, notification, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Inbox realtime {Event} failed for tenant {TenantId}", InboxHub.NotificationsChanged, tenantId);
+        }
+    }
 
     private async Task SendAsync(Guid tenantId, IReadOnlyCollection<Guid> employeeIds, string eventName, object payload, CancellationToken ct)
     {

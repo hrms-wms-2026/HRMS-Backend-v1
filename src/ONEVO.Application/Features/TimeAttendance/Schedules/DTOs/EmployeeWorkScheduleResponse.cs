@@ -10,14 +10,18 @@ public sealed record EmployeeWorkScheduleResponse(
     bool CanEdit);
 
 /// <summary>Hours for one day. Source is "employee" or "legal_entity"; EffectiveFrom is the date of the
-/// change that applies (null when no change applies).</summary>
+/// change that applies (null when no change applies). The shift fields are set when the hours come from a shift; EndsOn
+/// only for a temporary one.</summary>
 public sealed record EmployeeWorkScheduleDay(
     TimeOnly? Start,
     TimeOnly? End,
     int? BreakMinutes,
     IReadOnlyList<int> WorkingDays,
     string Source,
-    DateOnly? EffectiveFrom);
+    DateOnly? EffectiveFrom,
+    string? ShiftName = null,
+    string? ShiftColour = null,
+    DateOnly? EndsOn = null);
 
 /// <summary>One stored change. IsEditable = EffectiveFrom is today or later (a change that started
 /// before today is history and can't be edited or deleted).</summary>
@@ -29,4 +33,6 @@ public sealed record EmployeeWorkScheduleVersionDto(
     TimeOnly? End,
     int? BreakMinutes,
     IReadOnlyList<int> WorkingDays,
-    bool IsEditable);
+    bool IsEditable,
+    string? ShiftName = null,
+    string? ShiftColour = null);

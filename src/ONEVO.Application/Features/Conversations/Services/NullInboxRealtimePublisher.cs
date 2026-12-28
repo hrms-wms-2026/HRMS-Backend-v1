@@ -1,5 +1,6 @@
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.DTOs;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 
 namespace ONEVO.Application.Features.Conversations.Services;
 
@@ -37,5 +38,8 @@ public sealed class NullInboxRealtimePublisher : IInboxRealtimePublisher
 
     public Task ParticipantRemovedAsync(
         Guid tenantId, IReadOnlyCollection<Guid> recipientEmployeeIds, Guid conversationId, Guid employeeId, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task NotificationCreatedAsync(Guid tenantId, Guid userId, NotificationRealtimeDto notification, CancellationToken ct = default)
         => Task.CompletedTask;
 }

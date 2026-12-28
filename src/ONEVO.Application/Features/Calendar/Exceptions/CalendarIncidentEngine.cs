@@ -94,14 +94,21 @@ public sealed class CalendarIncidentEngine(
             .Select(l => new CalendarInterval(l.StartAt, l.EndAt)).ToList();
         var legalEntity = employee.LegalEntityId is Guid le ? await legalEntities.GetByIdForTenantAsync(tenantId, le, ct) : null;
         var zone = AttendancePeriodCalculator.ResolveTimezone(legalEntity?.Timezone);
+        var first = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(from, zone).DateTime);
+        var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(to, zone).DateTime);
+        var schedules = legalEntity is null
+            ? EmployeeWorkScheduleLookup.Empty
+            : await workSchedules.LoadAsync(tenantId, [employeeId], last, ct);
         var holidays = (await events.ListHolidayDatesAsync(tenantId, DateOnly.FromDateTime(from.UtcDateTime), DateOnly.FromDateTime(to.UtcDateTime), ct))
+            // A one-day shift on a holiday is a normal working day.
+            .Where(d => !schedules.For(employeeId, legalEntity, d).WorksOnHoliday)
             .Select(d =>
             {
                 var local = d.ToDateTime(TimeOnly.MinValue);
                 var dayStart = new DateTimeOffset(local, zone.GetUtcOffset(local));
                 return new CalendarInterval(dayStart, dayStart.AddDays(1));
             }).ToList();
-        var hours = legalEntity is null ? null : await WorkingHoursAsync(tenantId, employeeId, legalEntity, zone, from, to, ct);
+        var hours = legalEntity is null ? null : WorkingHours(schedules, employeeId, legalEntity, zone, first, last);
 
         return new CalendarIncidentInput(employeeId, now, views, leaveIntervals, holidays, hours);
     }
@@ -109,13 +116,9 @@ public sealed class CalendarIncidentEngine(
     /// <summary>The employee's hours for each local date of the window: their own schedule version or the legal entity's
     /// hours, in the legal entity's zone. A date whose schedule is not set has no hours; null when no date in the window has
     /// any (as an unconfigured legal entity always gave).</summary>
-    private async Task<CalendarWorkingHours?> WorkingHoursAsync(Guid tenantId, Guid employeeId,
-        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, TimeZoneInfo zone, DateTimeOffset from, DateTimeOffset to,
-        CancellationToken ct)
+    private static CalendarWorkingHours? WorkingHours(EmployeeWorkScheduleLookup schedules, Guid employeeId,
+        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, TimeZoneInfo zone, DateOnly first, DateOnly last)
     {
-        var first = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(from, zone).DateTime);
-        var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(to, zone).DateTime);
-        var schedules = await workSchedules.LoadAsync(tenantId, [employeeId], last, ct);
         var byDate = new Dictionary<DateOnly, CalendarDayHours?>();
         for (var date = first; date <= last; date = date.AddDays(1))
         {

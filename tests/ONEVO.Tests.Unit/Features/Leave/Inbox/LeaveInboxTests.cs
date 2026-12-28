@@ -203,6 +203,8 @@ public class LeaveInboxTests
             Approvals.Setup(x => x.ListApprovalHistoryAsync(TenantId, It.IsAny<Guid>(), It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
             Approvals.Setup(x => x.ListSubmittedOnBehalfAsync(TenantId, It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+            Approvals.Setup(x => x.ListCurrentApproversAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<Guid, Guid>());
             Requests.Setup(x => x.ListOwnAsync(TenantId, It.IsAny<Guid>(), It.IsAny<LeaveRequestListFilter>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
             Conversations.Setup(x => x.ListAddedSubjectsAsync(TenantId, It.IsAny<Guid>(), "leave", It.IsAny<CancellationToken>())).ReturnsAsync([]);
         }
@@ -322,6 +324,29 @@ public class LeaveInboxTests
         var items = await f.Provider().ListAsync(f.TenantId, new InboxQuery(), f.First.Id, default);
 
         items.Should().ContainSingle(i => i.Id == request.Id && i.Direction == InboxDirections.Sent && i.Title == "Sick Leave - Bala");
+    }
+
+    [Fact]
+    public async Task A_pending_own_request_names_who_holds_it_so_the_requester_side_places_the_chat_card()
+    {
+        var f = new ProviderFixture();
+        LeaveRequest Own(string status) => new()
+        {
+            Id = Guid.NewGuid(), TenantId = f.TenantId, EmployeeId = f.Requester.Id, LeaveTypeId = f.LeaveTypeId, Status = status,
+            StartAt = At(20, 9), EndAt = At(20, 18), TotalHours = 8m
+        };
+        var pending = Own(LeaveRequestStatuses.Pending);
+        var approved = Own(LeaveRequestStatuses.Approved);
+        f.Requests.Setup(x => x.ListOwnAsync(f.TenantId, f.Requester.Id, It.IsAny<LeaveRequestListFilter>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new LeaveRequestListRow(pending, "Annual Leave", "AL"), new LeaveRequestListRow(approved, "Annual Leave", "AL")]);
+        f.Approvals.Setup(x => x.ListCurrentApproversAsync(f.TenantId,
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(pending.Id)), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Guid> { [pending.Id] = f.First.Id });
+
+        var items = await f.Provider().ListAsync(f.TenantId, new InboxQuery(), f.Requester.Id, default);
+
+        items.Single(i => i.Id == pending.Id).RequestedTo!.Id.Should().Be(f.First.Id);
+        items.Single(i => i.Id == approved.Id).RequestedTo.Should().BeNull();
     }
 
     [Fact]

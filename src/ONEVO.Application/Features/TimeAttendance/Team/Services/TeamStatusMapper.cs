@@ -4,7 +4,7 @@ using ONEVO.Domain.Features.TimeAttendance.Entities;
 namespace ONEVO.Application.Features.TimeAttendance.Team.Services;
 
 /// <summary>My Team's Team Status vocabulary (spec §8.1.2, §8.1.6): "working", "on_break",
-/// "clocked_out", "late" (overlay), "absent", "not_started", "on_leave", "not_scheduled". Pure:
+/// "clocked_out", "late" (overlay), "absent", "not_started", "on_leave", "not_scheduled", "not_required". Pure:
 /// maps the existing AttendanceDayStatusResolver output plus the record's persisted arrival
 /// punctuality (AttendanceRecord.Status == "late", set once at clock-in - a distinct concept from
 /// the resolver's own live day-state "Status") into that vocabulary, applying leave masking (spec
@@ -16,7 +16,7 @@ namespace ONEVO.Application.Features.TimeAttendance.Team.Services;
 public static class TeamStatusMapper
 {
     public static TeamStatusResult Map(
-        AttendanceDayStatusResolution resolution, bool arrivedLate, bool leaveAuthorizedForSubject)
+        AttendanceDayStatusResolution resolution, bool arrivedLate, bool leaveAuthorizedForSubject, bool clockInRequired = true)
     {
         var (teamStatus, showLeaveDetail) = resolution.Status switch
         {
@@ -27,7 +27,11 @@ public static class TeamStatusMapper
             AttendanceRecord.StatusMissingClockOut => ("working", false),
             AttendanceRecord.StatusWorkedDuringTimeOff => ("working", false),
             AttendanceRecord.StatusWorkedOnNonWorkingDay => ("working", false),
-            AttendanceRecord.StatusOnTimeOff => leaveAuthorizedForSubject ? ("on_leave", true) : ("absent", false),
+            AttendanceRecord.StatusOnTimeOff => leaveAuthorizedForSubject
+                ? ("on_leave", true)
+                // Masked leave looks like the subject's ordinary day: a no-show, or an exempt day.
+                : (clockInRequired ? "absent" : "not_required", false),
+            AttendanceDayStatusResolver.StatusNotRequired => ("not_required", false),
             AttendanceRecord.StatusNonWorkingDay => ("not_scheduled", false),
             AttendanceRecord.StatusNoSchedule => ("not_scheduled", false),
             AttendanceRecord.StatusPolicyNotConfigured => ("not_scheduled", false),
