@@ -108,7 +108,7 @@ public sealed class BulkOnboardingPositionCapacityValidationTests
         _rowValidator.Setup(v => v.ValidateRowAsync(
                 _tenantId, batch, It.IsAny<Dictionary<string, string>>(),
                 It.IsAny<IReadOnlyDictionary<string, string?>>(), It.IsAny<ISet<string>>(),
-                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>()))
+                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>(), It.IsAny<IReadOnlySet<string>?>()))
             .ReturnsAsync(ValidWithPosition(_positionId, _departmentId));
 
         var result = await CreateRunner().RunAsync(batch, new Dictionary<string, string?>(), CancellationToken.None);
@@ -148,7 +148,7 @@ public sealed class BulkOnboardingPositionCapacityValidationTests
         _rowValidator.Setup(v => v.ValidateRowAsync(
                 _tenantId, batch, It.IsAny<Dictionary<string, string>>(),
                 It.IsAny<IReadOnlyDictionary<string, string?>>(), It.IsAny<ISet<string>>(),
-                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>()))
+                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>(), It.IsAny<IReadOnlySet<string>?>()))
             .ReturnsAsync(() =>
             {
                 call++;
@@ -190,7 +190,7 @@ public sealed class BulkOnboardingPositionCapacityValidationTests
         _rowValidator.Setup(v => v.ValidateRowAsync(
                 _tenantId, batch, It.IsAny<Dictionary<string, string>>(),
                 It.IsAny<IReadOnlyDictionary<string, string?>>(), It.IsAny<ISet<string>>(),
-                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>()))
+                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>(), It.IsAny<IReadOnlySet<string>?>()))
             .ReturnsAsync(ValidWithPosition(_positionId, _departmentId));
 
         var result = await CreateRunner().RunAsync(batch, new Dictionary<string, string?>(), CancellationToken.None);
@@ -203,5 +203,41 @@ public sealed class BulkOnboardingPositionCapacityValidationTests
         _assignments.Verify(
             a => a.CountActiveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task RunAsync_ReportingManagersFormALoop_MarksOnlyTheLoopRowsInvalid()
+    {
+        var batch = CreateBatch(totalRows: 3);
+        BulkOnboardingBatchRow Row(int n, string email, string manager) => new()
+        {
+            Id = Guid.NewGuid(), BatchId = _batchId, RowNumber = n,
+            RawDataJson = JsonSerializer.Serialize(new Dictionary<string, string> { ["Email"] = email, ["Manager"] = manager }),
+            Status = BulkOnboardingBatchRowStatus.PendingMapping,
+        };
+        var rows = new List<BulkOnboardingBatchRow>
+        {
+            Row(1, "a@x.com", "b@x.com"),
+            Row(2, "b@x.com", "a@x.com"),
+            Row(3, "c@x.com", "a@x.com"),
+        };
+        _batches.Setup(b => b.ListTrackedRowsAsync(_tenantId, _batchId, It.IsAny<CancellationToken>())).ReturnsAsync(rows);
+        _positions.Setup(p => p.ListByLegalEntityAsync(_tenantId, _legalEntityId, false, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Position>());
+        _rowValidator.Setup(v => v.ValidateRowAsync(
+                _tenantId, batch, It.IsAny<Dictionary<string, string>>(),
+                It.IsAny<IReadOnlyDictionary<string, string?>>(), It.IsAny<ISet<string>>(),
+                It.IsAny<CancellationToken>(), It.IsAny<BulkOnboardingResolutionState?>(), It.IsAny<IReadOnlySet<string>?>()))
+            .ReturnsAsync(new RowValidationOutcome(
+                true, null, null, null, null, "A", "B", "x@x.com", DateOnly.FromDateTime(DateTime.UtcNow),
+                "full_time", Guid.NewGuid(), null, null));
+
+        var result = await CreateRunner().RunAsync(
+            batch, new Dictionary<string, string?> { ["workEmail"] = "Email", ["reportingManager"] = "Manager" },
+            CancellationToken.None);
+
+        Assert.Equal(1, result.ValidRows);
+        Assert.Equal(BulkOnboardingBatchRowStatus.Valid, rows[2].Status);
+        Assert.All(rows.Take(2), r => Assert.Contains("loop", r.ErrorMessage));
     }
 }

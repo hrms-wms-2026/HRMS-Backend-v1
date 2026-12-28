@@ -13,6 +13,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.Monitoring.Policy;
 
@@ -23,6 +24,7 @@ public class GetEffectiveTrayPolicyQueryHandlerTests
     private readonly Mock<ITenantContextSwitcher> _switcher = new();
     private readonly Mock<IMonitoringToggleResolver> _toggles = new();
     private readonly Mock<IAttendanceTodayStateService> _todayState = new();
+    private readonly Mock<ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces.IAttendanceReadRepository> _attendance = new();
     private readonly FrozenClock _clock = new(new DateTimeOffset(2026, 8, 17, 10, 0, 0, TimeSpan.Zero));
 
     private readonly Guid _tenantId = Guid.NewGuid();
@@ -58,7 +60,8 @@ public class GetEffectiveTrayPolicyQueryHandlerTests
         _switcher.Object,
         _toggles.Object,
         _clock,
-        _todayState.Object);
+        _todayState.Object,
+        _attendance.Object);
 
     private AttendanceTodayContext BuildContext(
         AllowedClockInMethods allowedMethods,
@@ -87,7 +90,8 @@ public class GetEffectiveTrayPolicyQueryHandlerTests
         null,
         "configured",
         allowedMethods,
-        new AttendanceLocalDayWindow(_clock.UtcNow, _clock.UtcNow.AddDays(1)));
+        new AttendanceLocalDayWindow(_clock.UtcNow, _clock.UtcNow.AddDays(1)),
+        EffectiveWorkSchedule.FromLegalEntity(null));
 
     private void Set(MonitoringCapability capability, bool enabled) =>
         _toggles.Setup(t => t.IsEnabledAsync(
@@ -394,5 +398,23 @@ public class GetEffectiveTrayPolicyQueryHandlerTests
         public FrozenClock(DateTimeOffset utcNow) => UtcNow = utcNow;
         public DateTimeOffset UtcNow { get; }
         public DateOnly Today => DateOnly.FromDateTime(UtcNow.UtcDateTime);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)] // still clocked in: the tray must keep its Clock Out button
+    public async Task Clock_in_not_required_turns_tray_clock_in_off_unless_a_session_is_open(bool sessionOpen, bool expected)
+    {
+        var context = BuildContext(new AllowedClockInMethods(true, true, false, false, false, null)) with { ClockInRequired = false };
+        _todayState.Setup(t => t.ResolveContextAsync(_tenantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AttendanceTodayContext>.Success(context));
+        _attendance.Setup(a => a.GetRecordAsync(_tenantId, context.Employee.Id, context.WorkDate, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sessionOpen
+                ? new ONEVO.Domain.Features.TimeAttendance.Entities.AttendanceRecord { ActualStart = _clock.UtcNow.AddHours(-1) }
+                : null);
+
+        var result = await CreateSut().Handle(new GetEffectiveTrayPolicyQuery(), CancellationToken.None);
+
+        result.Value!.TrayClockInEnabled.Should().Be(expected);
     }
 }

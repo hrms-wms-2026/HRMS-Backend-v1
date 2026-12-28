@@ -37,6 +37,7 @@ public class CreateTenantCommandHandlerTests
     private readonly Mock<ITenantOwnerInvitationService> _invitationService = new();
     private readonly Mock<IWritableTenantContext> _tenantContext = new();
     private readonly Mock<IWorkModeSeeder> _workModeSeeder = new();
+    private readonly Mock<ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces.IClockInPolicyRepository> _clockInPolicies = new();
 
     private CreateTenantCommandHandler BuildHandler() => new(
         _tenants.Object,
@@ -50,7 +51,8 @@ public class CreateTenantCommandHandlerTests
         _clock.Object,
         _invitationService.Object,
         _tenantContext.Object,
-        _workModeSeeder.Object);
+        _workModeSeeder.Object,
+        new ONEVO.Application.Features.OrgStructure.Services.LegalEntityDefaultsSeeder(_clockInPolicies.Object, _clock.Object));
 
     private static CreateTenantCommand BaseCommand(TenantOwnerInviteRequest? ownerInvite = null) =>
         new("Acme Corp", "acme-corp", "office_it", "51-200",
@@ -60,6 +62,8 @@ public class CreateTenantCommandHandlerTests
 
     public CreateTenantCommandHandlerTests()
     {
+        _clockInPolicies.Setup(r => r.ListByLegalEntityAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy>());
         _currentUser.Setup(u => u.IsAuthenticated).Returns(true);
         _currentUser.Setup(u => u.UserId).Returns(Guid.NewGuid());
         _clock.Setup(c => c.UtcNow).Returns(DateTimeOffset.UtcNow);
@@ -110,6 +114,36 @@ public class CreateTenantCommandHandlerTests
         _workModeSeeder.Verify(
             s => s.SeedDefaultsAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_ValidRequest_PrimaryLegalEntityGetsOfficeDefaultsAndWizardTimezone()
+    {
+        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity? added = null;
+        _legalEntities.Setup(r => r.AddAsync(It.IsAny<ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity>(), It.IsAny<CancellationToken>()))
+            .Callback<ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity, CancellationToken>((le, _) => added = le);
+
+        // The wizard's timezone wins over the country's single zone (LK -> Asia/Colombo).
+        var command = BaseCommand() with { Timezone = "Asia/Kolkata" };
+        var result = await BuildHandler().Handle(command, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        added.Should().NotBeNull();
+        added!.Timezone.Should().Be("Asia/Kolkata");
+        added.WorkStartTime.Should().Be(new TimeOnly(9, 0));
+        added.WorkEndTime.Should().Be(new TimeOnly(18, 0));
+        added.BreakDurationMinutes.Should().Be(60);
+        added.StandardWorkingDays.Should().Be("[1,2,3,4,5]");
+        _clockInPolicies.Verify(r => r.AddAsync(
+            It.Is<ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy>(p =>
+                p.LegalEntityId == added.Id
+                && p.ScopeType == ONEVO.Domain.Features.TimeAttendance.Entities.ClockInPolicy.ScopeFullCompany
+                && p.CorrectionRequiresApproval
+                && p.CreatedById == null),
+            It.IsAny<CancellationToken>()), Times.Once);
+        // Defaults and the policy ride on the single provisioning commit; nothing saves them separately.
+        _clockInPolicies.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

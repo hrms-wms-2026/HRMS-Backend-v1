@@ -15,4 +15,7 @@ public record ListEmployeesQuery(
     Guid? ReportingManagerId = null,
     string? SortBy = null,
     bool SortDescending = false,
-    bool ActiveOnly = false) : IRequest<Result<EmployeeListPageResponse>>;
+    bool ActiveOnly = false,
+    IReadOnlyList<Guid>? DepartmentIds = null,
+    IReadOnlyList<Guid>? PositionIds = null,
+    IReadOnlyList<Guid>? ReportingManagerIds = null) : IRequest<Result<EmployeeListPageResponse>>;

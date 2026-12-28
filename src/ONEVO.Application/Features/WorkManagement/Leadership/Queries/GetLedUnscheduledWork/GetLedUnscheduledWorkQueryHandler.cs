@@ -10,6 +10,7 @@ using ONEVO.Application.Features.WorkManagement.Leadership.DTOs;
 using ONEVO.Application.Features.WorkManagement.Leadership.Services;
 using ONEVO.Application.Features.WorkManagement.Planner;
 using ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Application.Features.WorkManagement.Leadership.Queries.GetLedUnscheduledWork;
 
@@ -25,7 +26,8 @@ public sealed class GetLedUnscheduledWorkQueryHandler(
     ILegalEntityRepository legalEntities,
     ICalendarEventRepository calendarEvents,
     ILeaveRequestReadRepository leaveRequests,
-    IOptions<PlannerOptions> plannerOptions)
+    IOptions<PlannerOptions> plannerOptions,
+    IEmployeeWorkScheduleProvider workSchedules)
     : IRequestHandler<GetLedUnscheduledWorkQuery, Result<LedUnscheduledPage>>
 {
     public async Task<Result<LedUnscheduledPage>> Handle(GetLedUnscheduledWorkQuery request, CancellationToken ct)
@@ -37,7 +39,7 @@ public sealed class GetLedUnscheduledWorkQueryHandler(
         var kind = LedProgressQueryOptions.Parse(request.Kind, GetLedUnscheduledWorkQueryValidator.Kinds, "all");
 
         var loader = new LedTimeInputsLoader(clock, employees, leadership, teamTime, legalEntities, calendarEvents, leaveRequests,
-            plannerOptions.Value);
+            plannerOptions.Value, workSchedules);
         var i = await loader.LoadAsync(currentUser.TenantId, currentUser.UserId, request.Period, request.ProjectId, request.ObjectiveId,
             includeExpected: false, ct);
 

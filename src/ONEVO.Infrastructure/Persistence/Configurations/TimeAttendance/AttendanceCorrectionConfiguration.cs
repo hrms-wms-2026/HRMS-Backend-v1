@@ -16,7 +16,6 @@ public sealed class AttendanceCorrectionConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Reason).HasMaxLength(255).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
         builder.Property(x => x.ApprovalRequired).HasColumnName("approval_required").IsRequired();
-        builder.Property(x => x.Notes);
         builder.Property(x => x.OriginalBreakJson).IsJsonColumn();
         builder.Property(x => x.RequestedBreakJson).IsJsonColumn();
         builder.Property(x => x.ReviewComment);

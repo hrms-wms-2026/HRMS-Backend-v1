@@ -41,7 +41,8 @@ public class LegalEntityWorkModesController : ControllerBase
             new CreateWorkModeCommand(
                 legalEntityId, request.Name, request.BiometricEnabled, request.WebEnabled,
                 request.TrayEnabled, request.PhotoRequired,
-                request.SelfRegistersLocation, request.AllowsDailyLocationChoice),
+                request.SelfRegistersLocation, request.AllowsDailyLocationChoice,
+                request.ClockInRequired ?? true),
             ct);
         return result.IsSuccess
             ? CreatedAtAction(nameof(List), new { legalEntityId }, result.Value)
@@ -57,7 +58,8 @@ public class LegalEntityWorkModesController : ControllerBase
             new UpdateWorkModeCommand(
                 id, request.Name, request.BiometricEnabled, request.WebEnabled,
                 request.TrayEnabled, request.PhotoRequired,
-                request.SelfRegistersLocation, request.AllowsDailyLocationChoice),
+                request.SelfRegistersLocation, request.AllowsDailyLocationChoice,
+                request.ClockInRequired),
             ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }

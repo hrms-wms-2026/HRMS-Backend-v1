@@ -14,13 +14,18 @@ public class CreateLegalEntityCommandHandler
     private readonly ILegalEntityRepository _legalEntities;
     private readonly ICurrentUser _currentUser;
     private readonly IWorkModeSeeder _workModeSeeder;
+    private readonly ILegalEntityDefaultsSeeder _legalEntityDefaults;
 
     public CreateLegalEntityCommandHandler(
-        ILegalEntityRepository legalEntities, ICurrentUser currentUser, IWorkModeSeeder workModeSeeder)
+        ILegalEntityRepository legalEntities,
+        ICurrentUser currentUser,
+        IWorkModeSeeder workModeSeeder,
+        ILegalEntityDefaultsSeeder legalEntityDefaults)
     {
         _legalEntities = legalEntities;
         _currentUser = currentUser;
         _workModeSeeder = workModeSeeder;
+        _legalEntityDefaults = legalEntityDefaults;
     }
 
     public async Task<Result<LegalEntityGeneralSettingsResponse>> Handle(
@@ -74,19 +79,20 @@ public class CreateLegalEntityCommandHandler
             IsPrimary = false,
             IsActive = true,
 
-            // Safe defaults per task instruction: no country-default helper
-            // exists yet (Part 1 audit - no countries table), so timezone is
-            // a fixed UTC default rather than guessed.
-            Timezone = "UTC",
+            // Timezone, working days, hours and break come from the office
+            // defaults seeder below; the timezone is the country's when it has a
+            // single zone, otherwise it stays empty for the admin to pick.
             FinancialYearStartMonth = 1,
             FirstDayOfWeek = 1,
-            StandardWorkingDays = LegalEntityMapper.SerializeStandardWorkingDays([1, 2, 3, 4, 5]),
             DefaultLanguage = "en-US",
             DateFormat = "DD MMM YYYY",
             TimeFormat = "12h"
         };
 
+        _legalEntityDefaults.ApplyOfficeDefaults(entity);
+
         await _legalEntities.AddAsync(entity, ct);
+        await _legalEntityDefaults.AddDefaultClockInPolicyAsync(entity, _currentUser.UserId, ct);
         await _legalEntities.SaveChangesAsync(ct);
 
         await _workModeSeeder.SeedDefaultsAsync(tenantId, entity.Id, ct);

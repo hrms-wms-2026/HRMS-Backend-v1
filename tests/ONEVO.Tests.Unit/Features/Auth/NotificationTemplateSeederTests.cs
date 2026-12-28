@@ -86,7 +86,7 @@ public sealed class NotificationTemplateSeederTests : IDisposable
         Assert.Contains("exception_alert_escalated", codes);
         Assert.Contains("conversation_member_added", codes);
         Assert.Contains("conversation_mentioned", codes);
-        Assert.Equal(61, codes.Count);
+        Assert.Equal(66, codes.Count);
         var expectedCodes = new[]
         {
             "work_task_creation_request_created",
@@ -119,6 +119,7 @@ public sealed class NotificationTemplateSeederTests : IDisposable
             "attendance_correction_request_created",
             "attendance_correction_request_decided",
             "attendance_correction_request_cancelled",
+            "attendance_clock_out_entered",
             "work_area_change_request_created",
             "work_area_change_request_decided",
             "work_area_change_request_cancelled",
@@ -149,7 +150,11 @@ public sealed class NotificationTemplateSeederTests : IDisposable
             "work_monitor_alert_escalated",
             "leave_request_decision_undone",
             "support_ticket_replied",
-            "support_ticket_status_changed"
+            "support_ticket_status_changed",
+            "leave_request_submitted",
+            "onboarding_position_approval_requested",
+            "onboarding_seat_increase_requested",
+            "employee_work_schedule_changed"
         };
 
         Assert.Equal(

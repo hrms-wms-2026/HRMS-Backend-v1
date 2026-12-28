@@ -14,4 +14,5 @@ public record WorkModeResponse(
     int DisplayOrder,
     bool IsActive,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool ClockInRequired = true);

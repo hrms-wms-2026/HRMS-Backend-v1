@@ -50,14 +50,52 @@ public sealed class ConfigurationTemplateManagerIntegrationTests : IAsyncLifetim
     }
 
     [Fact]
+    public async Task TimeOffTemplate_seed_creates_leave_types_and_policies_and_reapply_skips()
+    {
+        // MTG-02 on real SQL Server (constraints and RLS on): the executor as the admin apply resolves it.
+        using var scope = _factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IWritableTenantContext>().SetAdminMode();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Lanka Co", Slug = $"lanka-{Guid.NewGuid():N}", CompanySizeRange = "1-50" };
+        db.Tenants.Add(tenant);
+        var company = new ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity
+        {
+            Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Lanka Co (Pvt) Ltd", CountryCode = "LKA", CurrencyCode = "LKR",
+        };
+        db.LegalEntities.Add(company);
+        await db.SaveChangesAsync();
+
+        var executor = scope.ServiceProvider
+            .GetRequiredService<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.ConfigurationTemplateExecutorResolver>()
+            .For(ConfigurationTemplate.TypeTimeOffPolicy)!;
+        var payload = ONEVO.Infrastructure.Persistence.Seeders.SystemConfigurationTemplateSeeder.TimeOffLkStandardPayloadJson();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        var first = await unitOfWork.ExecuteInTransactionAsync(ct => executor.ExecuteAsync(tenant.Id, payload, ct));
+        var second = await unitOfWork.ExecuteInTransactionAsync(ct => executor.ExecuteAsync(tenant.Id, payload, ct));
+
+        Assert.Empty(first.Warnings);
+        Assert.Equal(10, first.Created.Count);
+        Assert.Empty(second.Created);
+        Assert.Equal(5, second.Warnings.Count);
+        var codes = await db.LeaveTypes.AsNoTracking().Where(t => t.TenantId == tenant.Id).Select(t => t.Code).ToListAsync();
+        Assert.Equal(new[] { "AL", "CL", "ML", "NP", "SL" }, codes.OrderBy(c => c).ToArray());
+        Assert.Equal(5, await db.LeavePolicies.AsNoTracking().CountAsync(p => p.TenantId == tenant.Id));
+        Assert.Equal(5, await db.LeavePolicyAssignments.AsNoTracking()
+            .CountAsync(a => a.TenantId == tenant.Id && a.TargetKind == "legal_entity" && a.TargetId == company.Id && a.EffectiveTo == null));
+    }
+
+    [Fact]
     public async Task Apply_writes_a_real_row_and_reapply_is_append_only()
     {
         using var scope = _factory.Services.CreateScope();
+        // Admin mode through the tenant context, as an admin request has it: the RLS interceptor writes
+        // SESSION_CONTEXT from it, so a value written behind its back would not survive a commit.
+        scope.ServiceProvider.GetRequiredService<IWritableTenantContext>().SetAdminMode();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Database.OpenConnectionAsync();
-        await db.Database.ExecuteSqlRawAsync(
-            "EXEC sp_MSforeachtable 'ALTER TABLE ? NOCHECK CONSTRAINT ALL'; " +
-            "EXEC sp_set_session_context N'app.tenant_context_mode', N'admin';");
+        await db.Database.ExecuteSqlRawAsync("EXEC sp_MSforeachtable 'ALTER TABLE ? NOCHECK CONSTRAINT ALL';");
 
         var platformUser = new PlatformUser { Id = Guid.NewGuid(), Email = "op@onevo.test", FullName = "Op" };
         db.PlatformUsers.Add(platformUser);
@@ -84,7 +122,8 @@ public sealed class ConfigurationTemplateManagerIntegrationTests : IAsyncLifetim
             new EfConfigurationTemplateRepository(db),
             new EfTenantConfigurationTemplateApplicationRepository(db),
             scope.ServiceProvider.GetRequiredService<IModuleEntitlementService>(),
-            scope.ServiceProvider.GetRequiredService<IUnitOfWork>());
+            scope.ServiceProvider.GetRequiredService<IUnitOfWork>(),
+            scope.ServiceProvider.GetRequiredService<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.ConfigurationTemplateExecutorResolver>());
 
         var first = await handler.Handle(
             new ApplyConfigurationTemplateToTenantCommand(tenant.Id, template.Id, false, platformUser.Id),

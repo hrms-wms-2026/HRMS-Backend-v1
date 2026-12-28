@@ -3,6 +3,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.DTOs.Responses;
+using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Helpers;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Mappers;
 using ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.RepositoryInterfaces;
@@ -14,24 +15,30 @@ namespace ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Commands
 public sealed class ApplyConfigurationTemplateToTenantCommandHandler
     : IRequestHandler<ApplyConfigurationTemplateToTenantCommand, Result<ApplyConfigurationTemplateResultDto>>
 {
+    private const string NoExecutorWarning =
+        "Applying this template type does not change tenant data yet; only the audit application row was written.";
+
     private readonly ITenantRepository _tenants;
     private readonly IConfigurationTemplateRepository _templates;
     private readonly ITenantConfigurationTemplateApplicationRepository _applications;
     private readonly IModuleEntitlementService _entitlements;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ConfigurationTemplateExecutorResolver _executors;
 
     public ApplyConfigurationTemplateToTenantCommandHandler(
         ITenantRepository tenants,
         IConfigurationTemplateRepository templates,
         ITenantConfigurationTemplateApplicationRepository applications,
         IModuleEntitlementService entitlements,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ConfigurationTemplateExecutorResolver executors)
     {
         _tenants = tenants;
         _templates = templates;
         _applications = applications;
         _entitlements = entitlements;
         _unitOfWork = unitOfWork;
+        _executors = executors;
     }
 
     public async Task<Result<ApplyConfigurationTemplateResultDto>> Handle(
@@ -66,34 +73,63 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandler
             }
         }
 
-        // Downstream module payload execution (tenant_settings, positions, time_off_types,
-        // monitoring_feature_toggles, app_allowlists, checklist_templates,
-        // data_import_mapping_templates) is deferred to a later step. This foundation
-        // writes only the immutable audit row below.
-        var warnings = new List<string>
+        var executor = _executors.For(template.TemplateType);
+        if (executor is not null)
         {
-            "Downstream module payload execution is deferred in this foundation step; only the audit application row was written."
-        };
+            var payloadErrors = await executor.ValidatePayloadAsync(template.PayloadJson, ct);
+            if (payloadErrors.Count > 0)
+            {
+                return Result<ApplyConfigurationTemplateResultDto>.Failure(
+                    "The template payload is not valid: " + string.Join(" ", payloadErrors));
+            }
+        }
 
-        var application = new TenantConfigurationTemplateApplication
+        // All-or-nothing: the tenant rows the executor creates and the audit row commit together.
+        // Anything that already exists is skipped (never overwritten) and listed in warnings_json.
+        try
         {
-            Id = Guid.NewGuid(),
-            TenantId = request.TenantId,
-            ConfigurationTemplateId = template.Id,
-            TemplateType = template.TemplateType,
-            AppliedVersion = template.Version,
-            AppliedPayloadJson = template.PayloadJson,
-            CustomPayloadJson = null,
-            WarningsJson = ConfigurationTemplateMapper.SerializeStringList(warnings),
-            Status = TenantConfigurationTemplateApplication.StatusApplied,
-            AppliedById = request.AppliedById,
-            AppliedAt = DateTimeOffset.UtcNow
-        };
+            var (application, warnings) = await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
+            {
+                var warnings = new List<string>();
+                if (executor is null)
+                {
+                    warnings.Add(NoExecutorWarning);
+                }
+                else
+                {
+                    var execution = await executor.ExecuteAsync(request.TenantId, template.PayloadJson, innerCt);
+                    warnings.AddRange(execution.Warnings);
+                    if (execution.Created.Count == 0)
+                        warnings.Add("Nothing new was created: everything in this template already exists for the tenant.");
+                }
 
-        await _applications.AddAsync(application, ct);
-        await _unitOfWork.SaveChangesAsync(ct);
+                var application = new TenantConfigurationTemplateApplication
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = request.TenantId,
+                    ConfigurationTemplateId = template.Id,
+                    TemplateType = template.TemplateType,
+                    AppliedVersion = template.Version,
+                    AppliedPayloadJson = template.PayloadJson,
+                    CustomPayloadJson = null,
+                    WarningsJson = ConfigurationTemplateMapper.SerializeStringList(warnings),
+                    Status = TenantConfigurationTemplateApplication.StatusApplied,
+                    AppliedById = request.AppliedById,
+                    AppliedAt = DateTimeOffset.UtcNow
+                };
 
-        return Result<ApplyConfigurationTemplateResultDto>.Success(
-            new ApplyConfigurationTemplateResultDto(application.Id, application.AppliedVersion, warnings));
+                await _applications.AddAsync(application, innerCt);
+                await _unitOfWork.SaveChangesAsync(innerCt);
+                return (application, (IReadOnlyList<string>)warnings);
+            }, ct);
+
+            return Result<ApplyConfigurationTemplateResultDto>.Success(
+                new ApplyConfigurationTemplateResultDto(application.Id, application.AppliedVersion, warnings));
+        }
+        catch (ConfigurationTemplateExecutionException ex)
+        {
+            _unitOfWork.ClearTracking();
+            return Result<ApplyConfigurationTemplateResultDto>.Failure(ex.Message, 422);
+        }
     }
 }

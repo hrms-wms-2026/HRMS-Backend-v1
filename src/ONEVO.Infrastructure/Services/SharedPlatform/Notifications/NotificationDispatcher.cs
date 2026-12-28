@@ -3,6 +3,7 @@ using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
@@ -15,11 +16,13 @@ namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 public class NotificationDispatcher : INotificationDispatcher
 {
     private readonly INotificationRepository _notifications;
+    private readonly IOutboxWriter _outbox;
     private readonly INotificationOrchestrator? _orchestrator;
 
-    public NotificationDispatcher(INotificationRepository notifications, INotificationOrchestrator? orchestrator = null)
+    public NotificationDispatcher(INotificationRepository notifications, IOutboxWriter outbox, INotificationOrchestrator? orchestrator = null)
     {
         _notifications = notifications;
+        _outbox = outbox;
         _orchestrator = orchestrator;
     }
 
@@ -75,6 +78,7 @@ public class NotificationDispatcher : INotificationDispatcher
         };
 
         await _notifications.AddAsync(notification, ct);
+        await _outbox.EnqueueNotificationRealtimeAsync(notification, ct);
         // Mail half intentionally omitted: template.MailEnabled is false by default in this
         // slice (spec §6.4) - wiring IOutboxWriter here is explicitly deferred, not forgotten.
     }

@@ -34,6 +34,7 @@ public class ListOnboardingWorkModesQueryHandler
 
         return Result<IReadOnlyList<OnboardingWorkModeResponse>>.Success(
             items.Select(w => new OnboardingWorkModeResponse(
-                w.Id, w.Name, w.PhotoRequired, w.SelfRegistersLocation, w.AllowsDailyLocationChoice)).ToList());
+                w.Id, w.Name, w.PhotoRequired, w.SelfRegistersLocation, w.AllowsDailyLocationChoice,
+                w.ClockInRequired)).ToList());
     }
 }

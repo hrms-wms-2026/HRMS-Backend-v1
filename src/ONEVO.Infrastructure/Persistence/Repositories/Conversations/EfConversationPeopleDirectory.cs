@@ -6,6 +6,9 @@ namespace ONEVO.Infrastructure.Persistence.Repositories.Conversations;
 
 public class EfConversationPeopleDirectory : IConversationPeopleDirectory
 {
+    /// <summary>Chat asks for a page of 21; the project member picker asks for the whole staff list (500).</summary>
+    private const int MaxTake = 500;
+
     private readonly ApplicationDbContext _db;
 
     public EfConversationPeopleDirectory(ApplicationDbContext db) => _db = db;
@@ -35,6 +38,6 @@ public class EfConversationPeopleDirectory : IConversationPeopleDirectory
             query = query.Where(e => (e.FirstName + " " + e.LastName).ToLower().Contains(term));
         }
         return await query.OrderBy(e => e.FirstName).ThenBy(e => e.LastName)
-            .Select(e => e.Id).Take(Math.Clamp(take, 1, 100)).ToListAsync(ct);
+            .Select(e => e.Id).Take(Math.Clamp(take, 1, MaxTake)).ToListAsync(ct);
     }
 }

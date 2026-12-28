@@ -38,7 +38,7 @@ public sealed class BreakAllowanceMonitor(
 
         var used = AttendanceTodayStateService.CalculateBreakUsage(breaks, context.LocalDayWindow, context.LocalNow);
         var completed = CompletedMinutes(breaks, context.LocalDayWindow);
-        var snapshot = Evaluate(context.LegalEntity.BreakDurationMinutes, completed, used);
+        var snapshot = Evaluate(context.WorkSchedule.BreakMinutes, completed, used);
 
         if (snapshot.Exceeded && notifications is not null)
             await NotifyOnceAsync(context, snapshot, ct);

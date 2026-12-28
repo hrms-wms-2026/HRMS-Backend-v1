@@ -43,4 +43,29 @@ public class EfBulkOnboardingBatchRepository : IBulkOnboardingBatchRepository
     }
 
     public Task<int> SaveChangesAsync(CancellationToken ct = default) => _db.SaveChangesAsync(ct);
+
+    public Task SaveRowOutcomeAsync(
+        Guid tenantId, Guid rowId, string status, Guid? onboardingDraftId, string? errorMessage,
+        DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        _db.Set<BulkOnboardingBatchRow>()
+            .Where(r => r.TenantId == tenantId && r.Id == rowId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(r => r.Status, status)
+                    .SetProperty(r => r.OnboardingDraftId, onboardingDraftId)
+                    .SetProperty(r => r.ErrorMessage, errorMessage)
+                    .SetProperty(r => r.UpdatedAt, (DateTimeOffset?)updatedAt),
+                ct);
+
+    public Task SetBatchStatusAsync(
+        Guid tenantId, Guid batchId, string status, DateTimeOffset? completedAt,
+        DateTimeOffset updatedAt, CancellationToken ct = default) =>
+        _db.Set<BulkOnboardingBatch>()
+            .Where(b => b.TenantId == tenantId && b.Id == batchId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(b => b.Status, status)
+                    .SetProperty(b => b.CompletedAt, completedAt)
+                    .SetProperty(b => b.UpdatedAt, (DateTimeOffset?)updatedAt),
+                ct);
 }

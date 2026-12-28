@@ -58,6 +58,8 @@ internal static class IdentityRegistration
         services.AddScoped<IPermissionRepository, EfPermissionRepository>();
         services.AddScoped<IUserPermissionOverrideRepository, EfUserPermissionOverrideRepository>();
         services.AddScoped<IUserRoleRepository, EfUserRoleRepository>();
+        services.AddScoped<IPositionRoleSyncRepository, EfPositionRoleSyncRepository>();
+        services.AddScoped<IPositionRoleSync, ONEVO.Application.Features.Auth.Permission.Services.PositionRoleSync>();
         services.AddScoped<IFeatureAccessGrantRepository, EfFeatureAccessGrantRepository>();
         services.AddScoped<IAuditLogRepository, EfAuditLogRepository>();
 

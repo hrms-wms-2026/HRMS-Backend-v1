@@ -98,6 +98,13 @@ public static class OvertimeForecast
     public static EmployeeWindowForecast? EmployeeWindows(
         IEnumerable<(DateOnly Due, decimal Remaining)> items, WorkCalendar calendar, DateOnly today, decimal? rate,
         decimal maxTaskRate = TaskRateLimit.Default)
+        => EmployeeWindows(items, (from, to) => calendar.Capacity(1, from, to), today, rate, maxTaskRate);
+
+    /// <summary>Same EDF, with the employee's capacity from..to (inclusive) given by <paramref name="capacity"/>, e.g. their
+    /// schedule for each date (<see cref="WorkCapacityCalculator.Capacity(ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleLookup, Guid, ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity?, DateOnly, DateOnly)"/>).</summary>
+    public static EmployeeWindowForecast? EmployeeWindows(
+        IEnumerable<(DateOnly Due, decimal Remaining)> items, Func<DateOnly, DateOnly, decimal> capacity, DateOnly today, decimal? rate,
+        decimal maxTaskRate = TaskRateLimit.Default)
     {
         var open = items.Where(x => x.Due >= today).OrderBy(x => x.Due).ToList();
         if (open.Count == 0)
@@ -105,7 +112,7 @@ public static class OvertimeForecast
 
         var windows = open.Select(x => x.Due).Distinct()
             .Select(deadline => (Deadline: deadline, Figures: Compute(
-                open.Where(x => x.Due <= deadline).Sum(x => x.Remaining), calendar.Capacity(1, today, deadline), rate, maxTaskRate)))
+                open.Where(x => x.Due <= deadline).Sum(x => x.Remaining), capacity(today, deadline), rate, maxTaskRate)))
             .ToList();
 
         // No capacity left with work due reads as an unbounded required rate, so such a window always binds.

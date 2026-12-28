@@ -46,6 +46,21 @@ public sealed class EfAttendanceReadRepository(ApplicationDbContext db) : IAtten
             .OrderByDescending(x => x.ActualStart)
             .FirstOrDefaultAsync(ct);
 
+    public Task<AttendanceRecord?> GetOldestOpenRecordBeforeAsync(
+        Guid tenantId,
+        Guid employeeId,
+        DateOnly beforeDate,
+        CancellationToken ct = default)
+        => db.AttendanceRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.EmployeeId == employeeId
+                && x.Date < beforeDate
+                && x.ActualStart != null
+                && x.ActualEnd == null)
+            .OrderBy(x => x.Date)
+            .FirstOrDefaultAsync(ct);
+
     public async Task<(IReadOnlyList<AttendanceRecord> Items, int TotalCount)> ListRecordsAsync(
         Guid tenantId,
         IReadOnlyCollection<Guid> employeeIds,
@@ -70,6 +85,22 @@ public sealed class EfAttendanceReadRepository(ApplicationDbContext db) : IAtten
             .ToListAsync(ct);
 
         return (items, totalCount);
+    }
+
+    public async Task<IReadOnlyList<AttendanceRecord>> ListRecordsForEmployeesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0)
+            return Array.Empty<AttendanceRecord>();
+
+        return await db.AttendanceRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && employeeIds.Contains(x.EmployeeId) && x.Date >= from && x.Date <= to)
+            .ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<AttendanceRecord>> ListRecordsForDateAsync(
@@ -130,6 +161,7 @@ public sealed class EfAttendanceReadRepository(ApplicationDbContext db) : IAtten
             .AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId
                 && x.EmployeeId == employeeId
+                && x.BreakStart >= from
                 && x.BreakStart < to
                 && x.BreakEnd == null,
                 ct);

@@ -24,9 +24,13 @@ public sealed class CalendarSyncService(
     ILogger<CalendarSyncService> logger,
     ICalendarNotificationSender? notifications = null,
     IEmployeeRepository? employees = null,
-    IMeetingRepository? meetings = null)
+    IMeetingRepository? meetings = null,
+    IDateTimeProvider? clock = null)
     : ICalendarSyncService
 {
+    /// <summary>"Now" for the sync windows, from the app clock when one is injected (tests pin it), else the system clock.</summary>
+    private DateTimeOffset WindowNow => clock?.UtcNow ?? DateTimeOffset.UtcNow;
+
     // Links that turned into a two-way conflict during the current run (plan C1 P1-6).
     private int _newConflicts;
     // Meeting-occurrence copies the pull of this run saw deleted remotely: the push creates them again.
@@ -121,8 +125,8 @@ public sealed class CalendarSyncService(
     private async Task PullAsync(ExternalCalendarConnection connection, string accessToken, CancellationToken ct)
     {
         var calendarId = connection.ExternalCalendarId ?? connection.ExternalAccountEmail;
-        var windowStart = DateTimeOffset.UtcNow.Subtract(SyncWindowPast);
-        var windowEnd = DateTimeOffset.UtcNow.Add(SyncWindowFuture);
+        var windowStart = WindowNow.Subtract(SyncWindowPast);
+        var windowEnd = WindowNow.Add(SyncWindowFuture);
         var syncToken = connection.SyncTokenEncrypted is not null ? encryption.DecryptBytes(connection.SyncTokenEncrypted) : null;
 
         if (connection.Provider == CalendarExternalSources.GoogleCalendar)
@@ -269,7 +273,7 @@ public sealed class CalendarSyncService(
         // skipping them on every future push. LastSyncedAt itself is left alone elsewhere - it
         // still means "last time we attempted a sync" for observability - only its use as a
         // watermark here (and in the conflict check above) is replaced.
-        var since = connection.LastSuccessfulSyncAt ?? DateTimeOffset.UtcNow.Subtract(SyncWindowPast);
+        var since = connection.LastSuccessfulSyncAt ?? WindowNow.Subtract(SyncWindowPast);
         // Ordered ascending by the repository (oldest-changed-first), so if more than
         // BatchLimitPerConnection events are pending, the batch we actually push is a contiguous
         // prefix and the last item's own UpdatedAt/CreatedAt is a safe cursor for the next run.
@@ -329,7 +333,7 @@ public sealed class CalendarSyncService(
         var organizer = await employees.GetDefaultForUserAsync(connection.TenantId, connection.UserId, ct);
         if (organizer is null)
             return;
-        var now = DateTimeOffset.UtcNow;
+        var now = WindowNow;
         var rows = await meetings.ListOrganizerOccurrencesAsync(connection.TenantId, organizer.Id, now.Subtract(SyncWindowPast), now.Add(SyncWindowFuture), ct);
         var linked = (await links.ListTrackedMeetingLinksAsync(connection.TenantId, connection.Id, ct)).ToDictionary(l => l.MeetingTaskId!.Value);
         var calendarId = connection.ExternalCalendarId ?? connection.ExternalAccountEmail;

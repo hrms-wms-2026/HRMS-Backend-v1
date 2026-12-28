@@ -7,7 +7,9 @@ using ONEVO.Application.Features.Leave.Calendar.Services;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
@@ -28,9 +30,11 @@ public sealed class TeamAttendancePeriodReader(
     IEmployeeRepository employees,
     ICalendarEventRepository calendarEvents,
     IPositionAssignmentRepository positionAssignments,
+    IEmployeeWorkScheduleProvider workSchedules,
     IAttendanceAlertResolutionLookup? alertResolutions = null,
     IEmployeeClockInPolicyResolver? policies = null,
-    ILeaveVisibilityScopeProvider? leaveVisibility = null) : ITeamAttendancePeriodReader
+    ILeaveVisibilityScopeProvider? leaveVisibility = null,
+    IClockInExemptionRepository? exemptions = null) : ITeamAttendancePeriodReader
 {
     public async Task<IReadOnlyList<TeamAttendanceEmployeeDays>> LoadAsync(
         Guid tenantId, IReadOnlyCollection<Guid> employeeIds, DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -65,6 +69,13 @@ public sealed class TeamAttendancePeriodReader(
             ? new Dictionary<Guid, PositionAssignment>()
             : await positionAssignments.GetActivePrimaryByEmployeeIdsAsync(tenantId, ids, ct);
 
+        // One query for every employee's schedule versions; each date then uses the version in effect on it.
+        var schedules = await workSchedules.LoadAsync(tenantId, ids, to, ct);
+
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(tenantId, ids, from, to, ct);
+
         var now = clock.UtcNow;
         var result = new List<TeamAttendanceEmployeeDays>(ids.Count);
         foreach (var id in ids)
@@ -76,18 +87,22 @@ public sealed class TeamAttendancePeriodReader(
             var employeeRecords = recordsByEmployee.GetValueOrDefault(id) ?? [];
             var timezone = AttendancePeriodCalculator.ResolveTimezone(entity?.Timezone ?? employeeRecords.FirstOrDefault()?.ScheduleTimezone);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timezone).DateTime);
-            // Same rule as EmployeeAttendancePeriodReader: no configured schedule means no expected days.
-            IReadOnlySet<int> weekdays = entity is not null && AttendanceScheduleResolver.IsScheduleConfigured(entity)
-                ? AttendanceScheduleResolver.ParseWorkingDays(entity.StandardWorkingDays)
-                : new HashSet<int>();
-            var workdays = ExpectedWorkdayCalendar.Build(weekdays, holidays, from, to, employee.HireDate, employee.TerminationDate, today);
+            // Same rule as EmployeeAttendancePeriodReader: no configured schedule on a date means it isn't expected.
+            EffectiveWorkSchedule ScheduleOn(DateOnly date) => schedules.For(id, entity, date);
+            var workdays = ExpectedWorkdayCalendar.Build(
+                d => entity is not null && ScheduleOn(d) is var s
+                    && AttendanceScheduleResolver.IsScheduleConfigured(entity, s)
+                    && s.IsWorkingOn(d),
+                EffectiveWorkSchedule.HolidaysOff(holidays, ScheduleOn), from, to, employee.HireDate, employee.TerminationDate, today);
 
             var data = new AttendancePeriodData(
-                employeeRecords, timezone, now, today, entity?.BreakDurationMinutes, new Dictionary<DateOnly, int>(),
+                employeeRecords, timezone, now, today, ScheduleOn(to).BreakMinutes, new Dictionary<DateOnly, int>(),
                 leavesByEmployee.GetValueOrDefault(id) ?? [],
                 AttendanceTodayStateService.GetLocalDayWindow(from, timezone).Start,
                 AttendanceTodayStateService.GetLocalDayWindow(to, timezone).End,
-                workdays, excused.GetValueOrDefault(id), thresholds.GetValueOrDefault(id));
+                workdays, excused.GetValueOrDefault(id), thresholds.GetValueOrDefault(id),
+                BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes,
+                ClockInExemptOn: d => exempt.IsExempt(id, d));
             var classification = AttendancePeriodCalculator.Classify(data);
 
             var late = classification.Dates.Late.ToHashSet();
@@ -110,6 +125,13 @@ public sealed class TeamAttendancePeriodReader(
                 if (day.Date == today && day.Status == "none")
                 {
                     buckets[day.Date] = TeamAttendanceBuckets.Pending;
+                    continue;
+                }
+
+                // Leave the viewer may not see must look like any other exempt day, not like an absence.
+                if (day.Status == "leave" && !leaveAuthorized && data.IsClockInExempt(day.Date))
+                {
+                    buckets[day.Date] = TeamAttendanceBuckets.NotRequired;
                     continue;
                 }
 

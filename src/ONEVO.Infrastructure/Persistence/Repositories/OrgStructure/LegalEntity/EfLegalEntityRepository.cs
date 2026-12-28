@@ -105,6 +105,13 @@ public class EfLegalEntityRepository : ILegalEntityRepository
         return result;
     }
 
+    public async Task<IReadOnlyList<LegalEntity>> ListAllActiveTrackedAsync(CancellationToken ct = default) =>
+        await _db.LegalEntities
+            .Where(entity => entity.IsActive)
+            .OrderBy(entity => entity.TenantId)
+            .ThenBy(entity => entity.CreatedAt)
+            .ToListAsync(ct);
+
     public async Task AddAsync(LegalEntity legalEntity, CancellationToken ct = default)
     {
         await _db.LegalEntities.AddAsync(legalEntity, ct);

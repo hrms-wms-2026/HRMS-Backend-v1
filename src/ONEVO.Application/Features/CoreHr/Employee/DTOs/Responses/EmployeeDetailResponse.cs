@@ -27,7 +27,10 @@ public record EmployeeDetailJobInformation(
 
 public record EmployeeDetailPersonalInformation(
     string FirstName, string LastName, string Email, string? Phone, DateOnly? DateOfBirth,
-    string? Gender, Guid? NationalityId, IReadOnlyList<EmployeeDetailAddress> Addresses);
+    string? Gender, Guid? NationalityId, IReadOnlyList<EmployeeDetailAddress> Addresses,
+    // The employee's own display timezone (no legal-entity fallback) and the concurrency token
+    // PUT /employees/{id}/personal-information must echo back.
+    string? DisplayTimezone = null, string? Version = null);
 
 public record EmployeeDetailAddress(Guid Id, string AddressType, string AddressJson, bool IsPrimary);
 

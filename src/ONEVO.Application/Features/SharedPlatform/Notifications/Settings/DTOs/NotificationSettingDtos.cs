@@ -17,7 +17,15 @@ public sealed record NotificationSettingResponse(
     bool IsOverridden,
     int? Revision,
     /// <summary>False while the event is still delivered by its legacy path, which ignores tenant routing.</summary>
-    bool Configurable);
+    bool Configurable,
+    /// <summary>Settings row this event belongs to; events of one group are shown and saved together.</summary>
+    string Group,
+    string GroupLabel,
+    /// <summary>The producer always emails this event itself, whatever the channels say.</summary>
+    bool EmailAlwaysSent);
+
+/// <summary>An email sent whatever the notification settings say (account, security and calendar mail).</summary>
+public sealed record AlwaysSentEmailResponse(string Key, string Name, string Description);
 
 public sealed record UpdateNotificationSettingRequest(
     IReadOnlyList<string> EnabledChannels,

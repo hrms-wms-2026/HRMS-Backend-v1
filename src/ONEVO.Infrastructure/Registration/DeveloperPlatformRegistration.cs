@@ -74,6 +74,10 @@ internal static class DeveloperPlatformRegistration
         // System Config - Platform Service Keys (Phase 1 canonical table)
         services.AddScoped<IPlatformServiceKeyRepository, EfPlatformServiceKeyRepository>();
         services.AddScoped<ITrayAppReleaseRepository, EfTrayAppReleaseRepository>();
+        // Task 47: rate limit overrides for the admin API.
+        services.AddScoped<
+            ONEVO.Application.Features.DevPlatform.SystemConfig.RateLimits.RepositoryInterfaces.IRateLimitSettingRepository,
+            EfRateLimitSettingRepository>();
         services.AddScoped<IPlatformServiceKeyVerificationService, PlatformServiceKeyVerificationService>();
         services.AddScoped<
             ONEVO.Infrastructure.Services.Monitoring.Biometrics.IAwsRekognitionConnectionProbe,
@@ -96,6 +100,12 @@ internal static class DeveloperPlatformRegistration
         // System Config - Configuration Templates (Phase 1 canonical tables)
         services.AddScoped<IConfigurationTemplateRepository, EfConfigurationTemplateRepository>();
         services.AddScoped<ITenantConfigurationTemplateApplicationRepository, EfTenantConfigurationTemplateApplicationRepository>();
+        // Apply executors, one per template type (MTG-02 / MTG-07), resolved by type.
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.IConfigurationTemplateExecutor,
+            ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.TimeOff.TimeOffPolicyTemplateExecutor>();
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.IConfigurationTemplateExecutor,
+            ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.Checklists.ChecklistTemplatePackExecutor>();
+        services.AddScoped<ONEVO.Application.Features.DevPlatform.ConfigurationTemplates.Execution.ConfigurationTemplateExecutorResolver>();
 
         // Tenant cache invalidation
         services.AddScoped<ITenantCacheInvalidator, TenantCacheInvalidator>();
@@ -136,11 +146,15 @@ internal static class DeveloperPlatformRegistration
         services.AddScoped<IPlatformUserSessionRepository, EfPlatformUserSessionRepository>();
         services.AddScoped<IPlatformAccessReadRepository, EfPlatformAccessReadRepository>();
         services.AddScoped<IPlatformAuthEventRepository, EfPlatformAuthEventRepository>();
+        services.AddScoped<
+            ONEVO.Application.Features.DevPlatform.Audit.RepositoryInterfaces.IPlatformAuditLogRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.DevPlatform.Audit.EfPlatformAuditLogRepository>();
         services.AddScoped<IPlatformUserInviteRepository, EfPlatformUserInviteRepository>();
         services.AddScoped<IPlatformPermissionResolver, PlatformPermissionResolver>();
         services.AddScoped<IPlatformAccessManagementService, PlatformAccessManagementService>();
         services.AddScoped<IUserExternalIdentityRepository, EfUserExternalIdentityRepository>();
         services.AddScoped<ITenantAuthPolicyRepository, EfTenantAuthPolicyRepository>();
+        services.AddScoped<IGoogleLoginCandidateRepository, EfGoogleLoginCandidateRepository>();
 
         return services;
     }

@@ -4,6 +4,7 @@ using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Calendar.Services;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 
@@ -29,7 +30,8 @@ public sealed class ParticipantAvailabilityChecker(
     ILegalEntityRepository legalEntities,
     ICalendarTimezoneResolver timezones,
     ILeaveVisibilityScopeProvider leaveScope,
-    IPositionAssignmentRepository positions) : IParticipantAvailabilityChecker
+    IPositionAssignmentRepository positions,
+    IEmployeeWorkScheduleProvider workSchedules) : IParticipantAvailabilityChecker
 {
     public async Task<IReadOnlyList<CalendarConflict>> CheckAsync(
         Guid tenantId, Guid? callerEmployeeId, IReadOnlyList<Employee> participants,
@@ -55,6 +57,8 @@ public sealed class ParticipantAvailabilityChecker(
             if (await legalEntities.GetByIdForTenantAsync(tenantId, id, ct) is { } entity)
                 entities[id] = entity;
         }
+        // Everyone's work schedule in one read; the working-hours warning uses the version in force on each local date.
+        var schedules = await workSchedules.LoadAsync(tenantId, ids, to, ct);
         var holidayRows = entityIds.Count == 0 ? [] : await holidays.ListHolidaysAsync(tenantId, entityIds, from, to, ct);
 
         var scope = approved.Count == 0 ? null : (await leaveScope.ResolveForCurrentUserAsync(ct)).Scope;
@@ -76,7 +80,8 @@ public sealed class ParticipantAvailabilityChecker(
                     scope, person.Id, primary?.PositionId, person.DepartmentId, person.LegalEntityId));
 
             rows.AddRange(ParticipantAvailabilityRules.Evaluate(
-                new AvailabilityParticipant(person.Id, $"{person.FirstName} {person.LastName}", zone, entity, leaveVisible),
+                new AvailabilityParticipant(person.Id, $"{person.FirstName} {person.LastName}", zone, entity, leaveVisible,
+                    date => schedules.For(person.Id, entity, date)),
                 start, end, isAllDay, approved, holidayRows));
         }
 

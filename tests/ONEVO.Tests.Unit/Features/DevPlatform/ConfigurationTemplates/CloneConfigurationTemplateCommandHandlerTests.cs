@@ -28,7 +28,7 @@ public sealed class CloneConfigurationTemplateCommandHandlerTests
             Name = "UK Standard Time Off",
             Version = 3,
             IsSystem = true,
-            ModuleKeysJson = """["time_off"]""",
+            ModuleKeysJson = """["leave"]""",
             PayloadJson = """{"rules":[]}"""
         };
         _templates.Setup(t => t.GetByIdAsync(TemplateId, It.IsAny<CancellationToken>())).ReturnsAsync(source);

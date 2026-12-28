@@ -27,6 +27,7 @@ internal static class SeedersRegistration
         services.AddBackgroundJob<Services.SharedPlatform.Notifications.NotificationTrayExpiryJob>(configuration);
         services.AddHostedService<PlatformAccessSeeder>();
         services.AddHostedService<PositionTemplatePackSeeder>();
+        services.AddHostedService<SystemConfigurationTemplateSeeder>();
         services.AddHostedService<ModuleCatalogSeeder>();
         services.AddHostedService<DevSmokeTestTenantSeeder>();
         services.AddHostedService<WorkManagementDapiDemoSeeder>();

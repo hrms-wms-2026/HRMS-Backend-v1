@@ -261,7 +261,13 @@ public class NotificationManagementApiTests
         setting.EnabledChannels.Should().Equal(NotificationChannelNames.InApp);
         setting.SupportedChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Email, NotificationChannelNames.Tray);
         setting.Configurable.Should().BeTrue();
-        result.Value!.Single(s => s.EventKey == "work_task_creation_request_created").Configurable.Should().BeFalse();
+        // Events nothing sends any more are hidden; the legacy monitoring tray alerts are listed but locked.
+        result.Value!.Should().NotContain(s => s.EventKey == "work_task_creation_request_created");
+        result.Value!.Single(s => s.EventKey == NotificationEventCatalog.MonitoringEventKey(
+            ONEVO.Domain.Features.Monitoring.Notifications.Entities.NotificationType.BreakReminder)).Configurable.Should().BeFalse();
+        setting.Group.Should().Be("work_approval_requests");
+        setting.GroupLabel.Should().Be("Approval requests");
+        setting.EmailAlwaysSent.Should().BeFalse();
         setting.IsOverridden.Should().BeFalse();
         setting.Templates.Should().ContainSingle(t => t.IsProductDefault);
     }

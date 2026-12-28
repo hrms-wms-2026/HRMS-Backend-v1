@@ -9,7 +9,20 @@ public sealed record WeeklyWorkProgressResponse(
     bool PlannerEnabled,
     WeekProgressDto ThisWeek,
     WeekProgressDto LastWeek,
-    WeekTaskWeightsDto Tasks);
+    WeekTaskWeightsDto Tasks,
+    WeeklyWorkScheduleDto Schedule);
+
+/// <summary>
+/// The caller's legal entity working schedule, so the widget can draw its day columns and hour axis from settings:
+/// <see cref="DailyMinutes"/> = work end - work start - break (0 when the times are not set), and
+/// <see cref="WorkingDays"/> = the standard working days (1=Monday..7=Sunday) ordered from <see cref="FirstDayOfWeek"/>.
+/// </summary>
+public sealed record WeeklyWorkScheduleDto(
+    bool Configured,
+    int DailyMinutes,
+    int BreakMinutes,
+    int FirstDayOfWeek,
+    IReadOnlyList<int> WorkingDays);
 
 /// <summary>One Monday-Sunday week. Minutes are whole minutes; percentages have one decimal.</summary>
 public sealed record WeekProgressDto(

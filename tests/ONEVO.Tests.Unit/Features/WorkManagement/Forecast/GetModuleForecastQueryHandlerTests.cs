@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.WorkManagement.Objectives.Entities;
 using ONEVO.Domain.Features.WorkManagement.ProjectMembers.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 using TaskRateSettingEntity = ONEVO.Domain.Features.WorkManagement.Monitoring.Entities.TaskRateSetting;
 
@@ -42,6 +43,8 @@ public class GetModuleForecastQueryHandlerTests
     private readonly Mock<IAttendanceReadRepository> _attendance = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
     private readonly Mock<ONEVO.Application.Features.WorkManagement.Monitoring.RepositoryInterfaces.ITaskRateSettingRepository> _rateSettings = new();
+
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
 
     private readonly Project _project;
     private readonly Objective _root;
@@ -102,7 +105,23 @@ public class GetModuleForecastQueryHandlerTests
     };
 
     private GetModuleForecastQueryHandler Handler() => new(_user.Object, _employees.Object, _legalEntities.Object, _projects.Object,
-        _objectives.Object, _members.Object, _rates.Object, _attendance.Object, _clock.Object, _rateSettings.Object);
+        _objectives.Object, _members.Object, _rates.Object, _attendance.Object, _clock.Object, _rateSettings.Object, _schedules);
+
+    [Fact]
+    public async Task Capacity_follows_each_members_schedule_for_each_date_in_the_window()
+    {
+        // From Mon 16 Nov Nila works 10:00-14:00 (4h). Checkout (Kaja + Nila, to Fri 20):
+        // Kaja 10 x 8h = 80h; Nila 5 x 8h + 5 x 4h = 60h -> 140h. Card form (Nila, to Fri 13) is before the change: 40h.
+        _schedules.Add(M1, Today.AddDays(7), new TimeOnly(10, 0), new TimeOnly(14, 0), 0, 1, 2, 3, 4, 5);
+
+        var r = (await Handler().Handle(new GetModuleForecastQuery(), default)).Value!;
+
+        Assert.Equal(140m, r.Items.Single(i => i.Title == "Checkout").CapacityHours);
+        Assert.Equal(40m, r.Items.Single(i => i.Title == "Card form").CapacityHours);
+        Assert.Equal(10, r.Items.Single(i => i.Title == "Checkout").WorkingDaysLeft);
+        Assert.Equal(1, _schedules.LoadCalls);
+        Assert.Equal(Fri20, _schedules.LastUpTo);
+    }
 
     [Fact]
     public async Task Unauthenticated_IsForbidden()

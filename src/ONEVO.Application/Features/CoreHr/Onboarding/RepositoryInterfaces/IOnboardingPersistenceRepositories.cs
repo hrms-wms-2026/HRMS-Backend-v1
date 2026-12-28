@@ -101,6 +101,11 @@ public interface IChecklistTemplateRepository
     Task<IReadOnlyList<ChecklistTemplateMatch>> ListOffboardingMatchesAsync(
         Guid tenantId, Guid legalEntityId, Guid? departmentId, Guid? positionId, CancellationToken ct = default);
 
+    /// <summary>True when the company already has a template (active or archived) with this name
+    /// and type, compared case-insensitively. Used by configuration templates to skip, never duplicate.</summary>
+    Task<bool> ExistsByNameAsync(
+        Guid tenantId, Guid legalEntityId, string templateType, string name, CancellationToken ct = default);
+
     Task AddAsync(ChecklistTemplate template, CancellationToken ct = default);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

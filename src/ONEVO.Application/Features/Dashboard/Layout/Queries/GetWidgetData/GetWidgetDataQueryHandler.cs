@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Dashboard.Layout.Data;
 using ONEVO.Application.Features.Dashboard.Layout.DTOs;
 using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
+using ONEVO.Application.Features.Dashboard.Layout.Services;
 
 namespace ONEVO.Application.Features.Dashboard.Layout.Queries.GetWidgetData;
 
@@ -37,6 +38,22 @@ public sealed class GetWidgetDataQueryHandler(
         var allowed = await access.GetAllowedKeysAsync(dashboard.DashboardKey, ct);
         if (!allowed.Contains(widget.WidgetKey))
             return Result<WidgetDataResponseDto>.Forbidden();
+
+        if (query.ManifestVersion is not null)
+        {
+            var capabilitiesUnavailable = await access.CapabilitiesUnavailableAsync(ct);
+            var current = Breakpoints.All.Any(breakpoint =>
+                DashboardManifestVersion.Create(
+                    dashboard.Id,
+                    dashboard.TenantId,
+                    dashboard.UserId,
+                    breakpoint,
+                    dashboard.LayoutVersion,
+                    allowed,
+                    capabilitiesUnavailable) == query.ManifestVersion);
+            if (!current)
+                return Result<WidgetDataResponseDto>.Conflict("MANIFEST_STALE");
+        }
 
         var outcome = await orchestrator.LoadOneAsync(widget.WidgetKey, ct);
         return outcome.State.Status switch

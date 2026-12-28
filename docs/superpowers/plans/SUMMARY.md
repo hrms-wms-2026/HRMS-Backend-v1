@@ -114,6 +114,7 @@ See `finished/SUMMARY.md` for the full file-by-file list, grouped by date folder
 | Tray App Employee Access Toggle (Phase A) Implementation Plan | `next/2026-08-25-tray-app-employee-access-toggle-backend.md` | pending | backend endpoint POST /employees/{id}/tray-app-access was never built (only this plan was committed) |
 | SQL Server Migration Implementation Plan | `next/2026-11-07-sqlserver-migration/` | pending | PostgreSQL to SQL Server, including RLS |
 | Single-Host Tenancy Test Mode Implementation Plan | `next/2026-11-19-single-host-tenancy-test-mode.md` | pending | Tenancy:Mode=SingleHost, tenant from X-Crownus-Tenant header, optional SPA hosting; backend tasks done on feature/single-host-tenancy |
+| MTG-12 Company Blackout Days (backend) | `next/2026-11-30-mtg-12-company-blackout-days.md` | pending | implemented on feat/mtg-12-company-blackouts (PR #292); migration not applied; frontend in its own repo |
 | Work Area Change Request Backend Part 1 — Final Hardening Implementation Plan | `finished/2026-08-25/2026-08-25-work-area-hardening-part1-final.md` | finished |  |
 | Calendar Invites, RSVP, and Conflict Detection — Backend Implementation Plan | `finished/2026-08-31/2026-08-31-calendar-invites-rsvp-conflicts-backend.md` | finished |  |
 | Calendar Recurrence Engine Implementation Plan | `finished/2026-08-31/2026-08-31-calendar-recurrence-engine.md` | finished |  |

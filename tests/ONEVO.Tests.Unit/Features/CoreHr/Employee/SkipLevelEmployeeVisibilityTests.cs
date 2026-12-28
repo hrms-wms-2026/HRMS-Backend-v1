@@ -91,6 +91,47 @@ public sealed class SkipLevelEmployeeVisibilityTests
     }
 
     [Fact]
+    public async Task Resolver_FollowsPositionTree_PastAPositionWithSeveralHolders()
+    {
+        // Coordinator covers Team lead (two holders, nobody picked as manager) which covers
+        // Developer: the closure has no rows, so only the position-tree walk reaches the devs.
+        await using var db = BuildInMemoryDb();
+        var coordinatorPositionId = Guid.NewGuid();
+        var leadPositionId = Guid.NewGuid();
+        var developerPositionId = Guid.NewGuid();
+        var elsewherePositionId = Guid.NewGuid();
+        var coordinator = NewEmployee("PC", _legalEntityId);
+        var leadA = NewEmployee("TL-A", _legalEntityId);
+        var leadB = NewEmployee("TL-B", _legalEntityId);
+        var developer = NewEmployee("DEV", _legalEntityId);
+        var elsewhere = NewEmployee("ELSE", _legalEntityId);
+
+        db.Employees.AddRange(coordinator, leadA, leadB, developer, elsewhere);
+        db.PositionAssignments.AddRange(
+            Primary(coordinator.Id, coordinatorPositionId),
+            Primary(leadA.Id, leadPositionId),
+            Primary(leadB.Id, leadPositionId),
+            Primary(developer.Id, developerPositionId),
+            Primary(elsewhere.Id, elsewherePositionId));
+        var manual = Coverage(leadPositionId, elsewherePositionId);
+        manual.Source = ManagementCoverageRecord.SourceManual;
+        db.Set<ManagementCoverageRecord>().AddRange(
+            Coverage(coordinatorPositionId, leadPositionId),
+            Coverage(leadPositionId, developerPositionId),
+            manual);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var scope = await new EmployeeVisibilityScopeResolver(db).ResolveAsync(_tenantId, coordinator.UserId);
+
+        Assert.Equal(new HashSet<Guid> { leadPositionId }, scope.CoveredPositionIds.ToHashSet());
+        Assert.Contains(leadA.Id, scope.CoveredEmployeeIds);
+        Assert.Contains(leadB.Id, scope.CoveredEmployeeIds);
+        Assert.Contains(developer.Id, scope.CoveredEmployeeIds);
+        Assert.DoesNotContain(elsewhere.Id, scope.CoveredEmployeeIds);
+    }
+
+    [Fact]
     public async Task Resolver_IgnoresInactiveCoverageRows()
     {
         await using var db = await SeedDapiShapeAsync();

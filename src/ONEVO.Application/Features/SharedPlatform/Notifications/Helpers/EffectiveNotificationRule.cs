@@ -17,7 +17,8 @@ public sealed record EffectiveNotificationRule(
 {
     public static EffectiveNotificationRule Resolve(NotificationEventDefinition definition, TenantNotificationRule? rule)
     {
-        if (rule is null)
+        // A hidden event is not shown in settings, so a rule saved before it was hidden could never be seen or reset.
+        if (rule is null || definition.Hidden)
             return new(definition.Key, definition.DefaultChannels | definition.RequiredChannels,
                 TemplateId: null, NotificationRecipientRules.Default, IsOverridden: false, Revision: null);
 

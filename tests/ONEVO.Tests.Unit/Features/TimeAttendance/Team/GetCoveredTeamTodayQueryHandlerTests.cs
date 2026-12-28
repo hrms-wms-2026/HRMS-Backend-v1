@@ -21,6 +21,7 @@ using ONEVO.Domain.Features.Leave.Type.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Xunit;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance.Team;
 
@@ -314,6 +315,40 @@ public sealed class GetCoveredTeamTodayQueryHandlerTests
     }
 
     [Fact]
+    public async Task Each_member_uses_their_own_schedule_loaded_once()
+    {
+        var own = Guid.NewGuid();
+        var standard = Guid.NewGuid();
+        // From yesterday, "own" works 10:00-14:00 with a 15-minute break; "standard" keeps the legal entity's hours.
+        var schedules = FakeWorkScheduleProvider.None()
+            .Add(own, new DateOnly(2026, 9, 29), new TimeOnly(10, 0), new TimeOnly(14, 0), 15, 1, 2, 3, 4, 5);
+        var f = CreateFixture(schedules);
+        f.Authority.Setup(x => x.ResolveVisibilityAsync(It.IsAny<EmployeeAuthorityVisibilityRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EmployeeAuthorityVisibilityScope(UserId, LegalEntityId, false, [own, standard]));
+        f.Attendance.Setup(x => x.ListRecordsForDateAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { own, standard }.Select(id => new AttendanceRecord
+            {
+                Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = id,
+                ActualStart = DateTimeOffset.Parse("2026-09-30T04:00:00+00:00"), Status = AttendanceRecord.StatusOnTime,
+            }).ToList());
+        f.Attendance.Setup(x => x.ListBreaksForEmployeesAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new BreakRecord { Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = own, BreakStart = UtcNow.AddMinutes(-10) },
+                new BreakRecord { Id = Guid.NewGuid(), TenantId = TenantId, EmployeeId = standard, BreakStart = UtcNow.AddMinutes(-10) },
+            ]);
+
+        var result = await f.Handler.Handle(new GetCoveredTeamTodayQuery(), CancellationToken.None);
+
+        var ownMember = result.Value!.Members.Single(m => m.EmployeeId == own);
+        var standardMember = result.Value.Members.Single(m => m.EmployeeId == standard);
+        Assert.Equal(240, ownMember.ExpectedMinutes);
+        Assert.Equal(5, ownMember.BreakRemainingMinutes);       // 15 allowed, 10 used
+        Assert.Equal(510, standardMember.ExpectedMinutes);
+        Assert.Equal(50, standardMember.BreakRemainingMinutes); // legal entity's 60
+        Assert.Equal(1, schedules.LoadCalls);
+    }
+
+    [Fact]
     public async Task As_of_is_now()
     {
         var f = CreateFixture();
@@ -384,7 +419,7 @@ public sealed class GetCoveredTeamTodayQueryHandlerTests
         Assert.Equal(5, result.Value.Summary.Working);
     }
 
-    private static Fixture CreateFixture()
+    private static Fixture CreateFixture(FakeWorkScheduleProvider? schedules = null)
     {
         var currentUser = new Mock<ICurrentUser>();
         currentUser.SetupGet(x => x.IsAuthenticated).Returns(true);
@@ -456,7 +491,8 @@ public sealed class GetCoveredTeamTodayQueryHandlerTests
             policies: policies.Object,
             positionAssignments: positionAssignments.Object,
             leaveTypes: leaveTypes.Object,
-            leaveVisibilityScope: leaveVisibilityScope.Object);
+            leaveVisibilityScope: leaveVisibilityScope.Object,
+            workSchedules: schedules ?? FakeWorkScheduleProvider.None());
 
         return new Fixture(
             handler, currentUser, employees, attendance, authority, leaveRequests, leaveTypes, leaveVisibilityScope);

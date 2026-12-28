@@ -8,8 +8,11 @@ using ONEVO.Application.Features.Leave.Approval.Mappers;
 using ONEVO.Application.Features.Leave.Approval.Options;
 using ONEVO.Application.Features.Leave.Approval.OutboxHandlers;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
+using ONEVO.Application.Features.Leave.Approval.Services;
+using ONEVO.Application.Features.Leave.Blackout.Services;
 using ONEVO.Application.Features.Leave.Inbox;
 using ONEVO.Application.Features.Leave.Request.Services;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
@@ -28,6 +31,7 @@ public sealed class LeaveApprovalDecisionService
     private readonly ILeaveRequestConflictProvider _conflicts;
     private readonly LeaveApprovalOptions _options;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ILeaveBlackoutWarningService _blackouts;
 
     public LeaveApprovalDecisionService(
         ICurrentUser currentUser,
@@ -38,7 +42,8 @@ public sealed class LeaveApprovalDecisionService
         INotificationDispatcher notifications,
         ILeaveRequestConflictProvider conflicts,
         IOptions<LeaveApprovalOptions> options,
-        LeaveInboxEntrySync inboxEntries)
+        LeaveInboxEntrySync inboxEntries,
+        ILeaveBlackoutWarningService blackouts)
     {
         _currentUser = currentUser;
         _clock = clock;
@@ -49,6 +54,7 @@ public sealed class LeaveApprovalDecisionService
         _conflicts = conflicts;
         _options = options.Value;
         _inboxEntries = inboxEntries;
+        _blackouts = blackouts;
     }
 
     public Task<Result<LeaveApprovalDecisionResponse>> ApproveAsync(Guid requestId, string? comment, CancellationToken ct) =>
@@ -532,7 +538,9 @@ public sealed class LeaveApprovalDecisionService
             DateOnly.FromDateTime(state.Request.StartAt.UtcDateTime),
             DateOnly.FromDateTime(state.Request.EndAt.UtcDateTime),
             ct);
-        return conflicts.Select(c => new LeaveApprovalWarningResponse("current_conflict", c.Title)).ToList();
+        var warnings = conflicts.Select(c => new LeaveApprovalWarningResponse("current_conflict", c.Title)).ToList();
+        warnings.AddRange(await LeaveApprovalBlackoutWarnings.BuildAsync(_blackouts, _currentUser.TenantId, state, ct));
+        return warnings;
     }
 
     private async Task NotifyEmployeeAsync(LeaveApprovalState state, string template, IReadOnlyDictionary<string, string> placeholders, CancellationToken ct)
@@ -544,13 +552,30 @@ public sealed class LeaveApprovalDecisionService
             ONEVO.Application.Features.Inbox.Contracts.InboxNotificationNavigation.RelatedEntityType("leave", "request"), state.Request.Id, ct);
     }
 
-    private async Task NotifyApproverAsync(Guid approverEmployeeId, LeaveApprovalState state, CancellationToken ct)
+    /// <summary>
+    /// Tells the approvers who can act on a just-submitted request now (the same rule the Inbox uses: everyone for
+    /// any_one/all_must_approve, the first in line for in_order). Later approvers get leave_request_next_approval_required
+    /// when their turn comes. The submitter is never notified about their own request. The caller saves.
+    /// </summary>
+    public async Task NotifySubmittedAsync(LeaveApprovalState state, CancellationToken ct)
+    {
+        foreach (var approverEmployeeId in state.Approvers.Select(a => a.ApproverEmployeeId).Distinct())
+        {
+            if (approverEmployeeId == state.Request.EmployeeId || !LeavePendingApprovals.IsActionable(state, approverEmployeeId))
+                continue;
+            await NotifyApproverAsync(approverEmployeeId, state, ct, NotificationEventCatalog.LeaveRequestSubmittedEventKey, skipCurrentUser: true);
+        }
+    }
+
+    private async Task NotifyApproverAsync(
+        Guid approverEmployeeId, LeaveApprovalState state, CancellationToken ct,
+        string template = "leave_request_next_approval_required", bool skipCurrentUser = false)
     {
         var approver = await _employees.GetByIdAsync(_currentUser.TenantId, approverEmployeeId, ct);
-        if (approver is null || approver.UserId == Guid.Empty)
+        if (approver is null || approver.UserId == Guid.Empty || (skipCurrentUser && approver.UserId == _currentUser.UserId))
             return;
         await _notifications.SendTemplatedAsync(
-            _currentUser.TenantId, approver.UserId, "leave_request_next_approval_required",
+            _currentUser.TenantId, approver.UserId, template,
             new Dictionary<string, string>
             {
                 ["employeeName"] = LeaveEntitlementName(state.Employee),

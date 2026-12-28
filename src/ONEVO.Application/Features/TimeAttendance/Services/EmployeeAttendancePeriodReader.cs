@@ -5,7 +5,9 @@ using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
 
@@ -16,8 +18,10 @@ public sealed class EmployeeAttendancePeriodReader(
     IDateTimeProvider clock,
     IEmployeeRepository employees,
     ICalendarEventRepository calendarEvents,
+    IEmployeeWorkScheduleProvider workSchedules,
     IAttendanceAlertResolutionLookup? alertResolutions = null,
-    IEmployeeClockInPolicyResolver? policies = null) : IEmployeeAttendancePeriodReader
+    IEmployeeClockInPolicyResolver? policies = null,
+    IClockInExemptionRepository? exemptions = null) : IEmployeeAttendancePeriodReader
 {
     // A 366-day period has at most 366 attendance rows.
     private const int MaxRecords = 400;
@@ -54,13 +58,18 @@ public sealed class EmployeeAttendancePeriodReader(
 
         var employee = await employees.GetByIdAsync(tenantId, employeeId, ct);
         var holidays = (await calendarEvents.ListHolidayDatesAsync(tenantId, period.From, period.To, ct)).ToHashSet();
-        // No legal entity, or General settings without working hours/timezone: clock-in treats every
-        // day as non-working, so nothing is "expected" - otherwise every such employee floods with absences.
-        IReadOnlySet<int> weekdays = legalEntity is not null && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity)
-            ? AttendanceScheduleResolver.ParseWorkingDays(legalEntity.StandardWorkingDays)
-            : new HashSet<int>();
+        // Each date uses the schedule in effect on that date (the employee's own version or the legal
+        // entity's hours), so a period crossing a schedule change counts both versions.
+        var schedules = await workSchedules.LoadAsync(tenantId, [employeeId], period.To, ct);
+        EffectiveWorkSchedule ScheduleOn(DateOnly date) => schedules.For(employeeId, legalEntity, date);
+
+        // No legal entity, or a schedule without working hours/timezone: clock-in treats the day as
+        // non-working, so nothing is "expected" - otherwise every such employee floods with absences.
         var workdays = ExpectedWorkdayCalendar.Build(
-            weekdays, holidays, period.From, period.To,
+            d => legalEntity is not null && ScheduleOn(d) is var s
+                && AttendanceScheduleResolver.IsScheduleConfigured(legalEntity, s)
+                && s.IsWorkingOn(d),
+            EffectiveWorkSchedule.HolidaysOff(holidays, ScheduleOn), period.From, period.To,
             employee?.HireDate ?? period.From, employee?.TerminationDate, clock.Today);
 
         // Days a reviewer excused (or converted to leave) as an attendance alert stop counting (plan E1).
@@ -72,8 +81,14 @@ public sealed class EmployeeAttendancePeriodReader(
             ? ClockInPolicyRules.ThresholdMinutes(await policies.ResolveAsync(tenantId, employeeId, policyEntityId, period.To, ct))
             : 0;
 
+        var exempt = exemptions is null
+            ? ClockInExemptionLookup.Empty
+            : await exemptions.LoadAsync(tenantId, [employeeId], period.From, period.To, ct);
+
         return new AttendancePeriodData(
-            records, timezone, now, clock.Today, legalEntity?.BreakDurationMinutes,
-            breakMinutesByDate, leaves, rangeStart, rangeEnd, workdays, excused, threshold);
+            records, timezone, now, clock.Today, ScheduleOn(period.To).BreakMinutes,
+            breakMinutesByDate, leaves, rangeStart, rangeEnd, workdays, excused, threshold,
+            BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes,
+            ClockInExemptOn: d => exempt.IsExempt(employeeId, d));
     }
 }
