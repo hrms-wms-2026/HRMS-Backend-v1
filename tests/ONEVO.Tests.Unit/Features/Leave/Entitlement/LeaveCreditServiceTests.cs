@@ -144,6 +144,37 @@ public sealed class LeaveCreditServiceTests
     }
 
     [Fact]
+    public async Task Monthly_policy_created_mid_month_credits_the_current_month_at_once()
+    {
+        var policy = Resolved(12m, LeaveAmountPeriods.Month, 1);
+        Resolve(date => date >= new DateOnly(2026, 12, 3) ? policy : null);
+        var sut = Create();
+
+        var first = await sut.CreditAsync(_tenantId, [_employeeId], 2026,
+            new DateOnly(2026, 12, 4), false, null, default);
+        var second = await sut.CreditAsync(_tenantId, [_employeeId], 2026,
+            new DateOnly(2026, 12, 5), false, null, default);
+
+        first.Single().HoursWritten.Should().Be(12m);
+        second.Single().HoursWritten.Should().Be(0m);
+        _balances.Single().TotalHours.Should().Be(12m);
+        _audits.Should().ContainSingle(a => a.CoversFromMonth == 12 && a.CoversToMonth == 12 && a.HoursChanged == 12m);
+    }
+
+    [Fact]
+    public async Task Monthly_policy_assigned_mid_october_and_first_credited_in_november_still_earns_october()
+    {
+        var policy = Resolved(8m, LeaveAmountPeriods.Month, 1);
+        Resolve(date => date >= new DateOnly(2026, 10, 15) ? policy : null);
+
+        var result = await Create().CreditAsync(_tenantId, [_employeeId], 2026,
+            new DateOnly(2026, 11, 1), false, null, default);
+
+        result.Single().HoursWritten.Should().Be(16m);
+        _audits.Should().ContainSingle(a => a.CoversFromMonth == 10 && a.CoversToMonth == 11 && a.HoursChanged == 16m);
+    }
+
+    [Fact]
     public async Task Dry_run_reports_credit_without_writing()
     {
         Resolve(_ => Resolved(8m, LeaveAmountPeriods.Month, 1));

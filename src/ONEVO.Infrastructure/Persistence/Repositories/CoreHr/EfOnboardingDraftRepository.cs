@@ -188,6 +188,25 @@ public class EfOnboardingDraftRepository : IOnboardingDraftRepository
         _db.Entry(draft).Property("xmin").OriginalValue = expectedXmin;
     }
 
+    public async Task<Guid?> FindOpenDraftIdAsync(
+        Guid tenantId, Guid legalEntityId, Guid startedById, string workEmail, DateTimeOffset createdSince,
+        IReadOnlyCollection<Guid> excludeIds, CancellationToken ct = default)
+    {
+        var email = workEmail.Trim();
+        return await _db.OnboardingDrafts.AsNoTracking()
+            .Where(d => d.TenantId == tenantId
+                && d.LegalEntityId == legalEntityId
+                && d.StartedById == startedById
+                && d.WorkEmail == email
+                && d.CreatedAt >= createdSince
+                && d.Status != OnboardingDraftStatus.Cancelled
+                && d.Status != OnboardingDraftStatus.Finalized
+                && !excludeIds.Contains(d.Id))
+            .OrderBy(d => d.CreatedAt)
+            .Select(d => (Guid?)d.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         try

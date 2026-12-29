@@ -19,6 +19,7 @@ using ONEVO.Infrastructure.Persistence.Repositories.CoreHr;
 using ONEVO.Infrastructure.Persistence.Repositories.Monitoring.CheckIn;
 using ONEVO.Infrastructure.Persistence.Repositories.Monitoring.Notifications;
 using ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using EmployeeEntity = ONEVO.Domain.Features.CoreHr.Entities.Employee;
 
 namespace ONEVO.Tests.Unit.Features.CoreHr.Employee;
@@ -472,6 +473,44 @@ public sealed class EfEmployeeRepositoryTests
             new EmployeeListAttendanceOptions(new DateTimeOffset(2026, 8, 21, 3, 0, 0, TimeSpan.Zero)));
 
         Assert.False(Assert.Single(items).AttendanceSummary!.ShowNotClockedInWarning);
+    }
+
+    [Fact]
+    public async Task ListVisibleAsync_EmployeeScheduleStartingAtTen_IsNotMarkedAtNineThirty()
+    {
+        await using var db = BuildInMemoryDb();
+        var tenantId = Guid.NewGuid();
+        var legalEntityId = Guid.NewGuid();
+        var own = NewEmployee(tenantId, "E-001");
+        own.LegalEntityId = legalEntityId;
+        var colleague = NewEmployee(tenantId, "E-002");
+        colleague.LegalEntityId = legalEntityId;
+        db.Employees.AddRange(own, colleague);
+        db.EmploymentStatuses.Add(new EmploymentStatus { Id = 1, Code = "active", Label = "Active" });
+        db.LegalEntities.Add(WorkingLegalEntity(tenantId, legalEntityId));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        // From 1 Aug this employee works 10:00-18:00 with a 30-minute break; the colleague keeps the legal entity's 09:00 start.
+        var schedules = FakeWorkScheduleProvider.None()
+            .Add(own.Id, new DateOnly(2026, 8, 1), new TimeOnly(10, 0), new TimeOnly(18, 0), 30, 1, 2, 3, 4, 5);
+
+        // 04:00 UTC = 09:30 in Colombo.
+        var (items, _) = await new EfEmployeeRepository(db, workSchedules: schedules).ListVisibleAsync(
+            tenantId,
+            EmployeeVisibilityScope.Unrestricted(),
+            new EmployeeListFilter(null, null, legalEntityId, new[] { own.Id, colleague.Id }),
+            1,
+            25,
+            CancellationToken.None,
+            new EmployeeListAttendanceOptions(new DateTimeOffset(2026, 8, 21, 4, 0, 0, TimeSpan.Zero)));
+
+        var ownSummary = items.Single(i => i.Id == own.Id).AttendanceSummary!;
+        Assert.False(ownSummary.ShouldHaveClockedIn);
+        Assert.False(ownSummary.ShowNotClockedInWarning);
+        Assert.Equal(30, ownSummary.BreakAllowanceMinutes);
+        Assert.True(items.Single(i => i.Id == colleague.Id).AttendanceSummary!.ShouldHaveClockedIn);
+        Assert.Equal(1, schedules.LoadCalls);
+        Assert.Equal(new DateOnly(2026, 8, 21), schedules.LastUpTo);
     }
 
     [Fact]

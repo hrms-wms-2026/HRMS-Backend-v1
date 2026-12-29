@@ -15,9 +15,14 @@ using ONEVO.Application.Features.CoreHr.OnboardingDrafts.DTOs.Responses;
 using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Onboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Onboarding.Services;
+using ONEVO.Application.Features.CoreHr.Onboarding.Inbox;
+using ONEVO.Application.Features.Inbox.Contracts;
+using ONEVO.Application.Features.SharedPlatform.Notifications.Catalog;
+using ONEVO.Application.Features.WorkManagement.Common.OutboxHandlers;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
@@ -64,6 +69,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
     private readonly IEmployeeChecklistWorkTaskProvisioner? _workTaskProvisioner;
     private readonly IOnboardingWizardLookupService? _wizardLookups;
     private readonly IOfficeProjectReconciler? _officeReconciler;
+    private readonly IClockInExemptionService? _exemptions;
     private readonly ISeatIncreaseRequestRepository? _seatIncreaseRequests;
 
     public OnboardingDraftWriteService(
@@ -92,9 +98,11 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         IEmployeeChecklistWorkTaskProvisioner? workTaskProvisioner = null,
         IOnboardingWizardLookupService? wizardLookups = null,
         IOfficeProjectReconciler? officeReconciler = null,
-        ISeatIncreaseRequestRepository? seatIncreaseRequests = null)
+        ISeatIncreaseRequestRepository? seatIncreaseRequests = null,
+        IClockInExemptionService? exemptions = null)
     {
         _seatIncreaseRequests = seatIncreaseRequests;
+        _exemptions = exemptions;
         _draftRepository = draftRepository;
         _employeeRepository = employeeRepository;
         _userRepository = userRepository;
@@ -158,7 +166,8 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
             if (position is null || !position.IsActive || (request.DepartmentId is not null && position.DepartmentId != request.DepartmentId))
                 return Result<OnboardingDraftResponse>.Failure("The selected position does not exist, is inactive, or does not match the selected legal entity and department.");
 
-            if (position.ReportsToPositionId is { } reportsToPositionId && request.ReportsToEmployeeId is null)
+            if (position.ReportsToPositionId is { } reportsToPositionId && request.ReportsToEmployeeId is null
+                && !request.ReportingManagerSetAtFinalize)
             {
                 var activeHolders = await _positionAssignmentRepository.GetActiveHoldersAsync(tenantId, reportsToPositionId, ct);
                 if (activeHolders.Count > 1)
@@ -327,6 +336,19 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
     /// <summary>A draft waiting for a seat asks the billing managers for one (seat increase request in their Inbox). One
     /// pending request covers everyone waiting (wizard and bulk alike), so a second waiting draft adds nothing here - the
     /// request counts the waiting people when it is shown and approved. Best effort: the draft is already saved.</summary>
+    /// <summary>A bell notification about an onboarding approval, opening its Inbox item. Through the outbox, so it is
+    /// written with the request and delivered per the tenant's notification settings.</summary>
+    private Task EnqueueApprovalNotificationAsync(
+        Guid tenantId, Guid recipientUserId, string eventKey, Dictionary<string, string> placeholders,
+        string inboxKind, Guid requestId, CancellationToken ct)
+        => _outboxWriter.EnqueueAsync(
+            OutboxMessageTypes.WorkNotification,
+            new WorkNotificationPayload(
+                tenantId, recipientUserId, eventKey, placeholders,
+                InboxNotificationNavigation.RelatedEntityType(OnboardingInboxKinds.Source, inboxKind), requestId,
+                EventId: Guid.NewGuid()),
+            tenantId, ct);
+
     private async Task RequestSeatIncreaseAsync(OnboardingDraftEntity draft, Guid actingUserId, CancellationToken ct)
     {
         if (_seatIncreaseRequests is null)
@@ -336,9 +358,10 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
             if (await _seatIncreaseRequests.AnyPendingAsync(draft.TenantId, ct))
                 return;
             var seats = await _seatEntitlementService.EvaluateAsync(draft.TenantId, ct);
+            var seatRequestId = Guid.NewGuid();
             await _seatIncreaseRequests.AddAsync(new SeatIncreaseRequest
             {
-                Id = Guid.NewGuid(),
+                Id = seatRequestId,
                 TenantId = draft.TenantId,
                 OnboardingDraftId = draft.Id,
                 RequestedSeats = 1,
@@ -348,6 +371,22 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
                 RequestedByUserId = actingUserId,
                 RequestedAt = _clock.UtcNow,
             }, ct);
+
+            // The billing managers see the request in their Inbox; the bell says so too (saved with the request).
+            var requester = await _userRepository.GetByIdAsync(actingUserId, ct);
+            var requesterName = requester is null ? "A teammate" : $"{requester.FirstName} {requester.LastName}".Trim();
+            var billingManagers = await _permissionRepository.ListUserIdsWithPermissionCodeAsync(
+                draft.TenantId, OnboardingApprovers.SeatIncreasePermission, _clock.UtcNow, ct);
+            foreach (var billingManagerId in billingManagers.Distinct())
+                await EnqueueApprovalNotificationAsync(
+                    draft.TenantId, billingManagerId, NotificationEventCatalog.OnboardingSeatIncreaseRequestedEventKey,
+                    new Dictionary<string, string>
+                    {
+                        ["requesterName"] = string.IsNullOrEmpty(requesterName) ? "A teammate" : requesterName,
+                        ["requestedSeats"] = "1"
+                    },
+                    OnboardingInboxKinds.SeatIncrease, seatRequestId, ct);
+
             await _seatIncreaseRequests.SaveChangesAsync(ct);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
@@ -516,6 +555,17 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
                         $"{draft.FirstName} {draft.LastName}".Trim(), position.Name, grantRequest.ChangeReason,
                         tenantSlug),
                     draft.TenantId, ct);
+
+                // The request is in their Inbox; the bell says so too. Not for the requester (the Inbox hides it from them).
+                if (approverUserId != actingUserId)
+                    await EnqueueApprovalNotificationAsync(
+                        draft.TenantId, approverUserId, NotificationEventCatalog.OnboardingPositionApprovalRequestedEventKey,
+                        new Dictionary<string, string>
+                        {
+                            ["employeeName"] = $"{draft.FirstName} {draft.LastName}".Trim(),
+                            ["positionName"] = position.Name
+                        },
+                        OnboardingInboxKinds.PositionApproval, grantRequest.Id, ct);
             }
         }
 
@@ -613,6 +663,9 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         var employee = OnboardingFinalizeFactory.NewEmployee(
             draft, employeeId, user.Id, employmentTypeId, draft.StartDate.Value, actingUserId);
         await _employeeRepository.AddAsync(employee, ct);
+        if (_exemptions is not null)
+            await _exemptions.StartForNewEmployeeAsync(
+                draft.TenantId, employeeId, draft.WorkModeId, employee.HireDate, actingUserId, ct);
 
         // Adding yourself: the Office project needs the person finalizing to be an active employee,
         // and you only become one when this finalize commits, so your checklist's Work tasks are

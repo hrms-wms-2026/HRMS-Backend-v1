@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.Auth.Permission.Services;
 using ONEVO.Tests.Integration.TestDoubles;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -257,7 +258,8 @@ public sealed class OffboardingExecutionIntegrationTests : IAsyncLifetime
             new EfUserRepository(db),
             new EfTenantRepository(db),
             new EmployeeOffboardingLockGuard(employees),
-            new AllowAllManageScopeGuard()).Handle(
+            new AllowAllManageScopeGuard(),
+            new PositionRoleSync(new EfPositionRoleSyncRepository(db), _clock)).Handle(
             new ChangeEmployeePositionCommand(employee.Id, Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow), "LateralMove"),
             CancellationToken.None);
 

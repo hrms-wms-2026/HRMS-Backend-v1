@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Dashboard.Layout.DTOs;
 using ONEVO.Application.Features.Dashboard.Layout.Queries.GetWidgetData;
 using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
+using ONEVO.Application.Features.Dashboard.Layout.Services;
 using ONEVO.Domain.Features.Dashboard.Entities;
 using Xunit;
 
@@ -76,9 +77,10 @@ public sealed class GetWidgetDataQueryHandlerTests
         var widget = Seed(DashboardKeys.MyTeam, "team-status");
         Allow(DashboardKeys.MyTeam, "team-quick-actions");
 
-        var result = await Handler().Handle(new GetWidgetDataQuery(widget.Id), default);
+        var result = await Handler().Handle(new GetWidgetDataQuery(widget.Id, "stale-version"), default);
 
         Assert.Equal(403, result.StatusCode);
+        _access.Verify(a => a.CapabilitiesUnavailableAsync(It.IsAny<CancellationToken>()), Times.Never);
         _orchestrator.Verify(o => o.LoadOneAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -135,6 +137,44 @@ public sealed class GetWidgetDataQueryHandlerTests
         Assert.Equal(WidgetDataStatus.Success, result.Value.Status);
         Assert.Equal(Now, result.Value.FetchedAt);
         Assert.Same(payload, result.Value.Payload);
+        _access.Verify(a => a.CapabilitiesUnavailableAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Matching_manifest_version_returns_payload()
+    {
+        var widget = Seed(DashboardKeys.MyWork, "active-projects");
+        Allow(DashboardKeys.MyWork, "active-projects");
+        var payload = new object();
+        Outcome("active-projects", new WidgetDataOutcome(
+            new WidgetDataStateDto(WidgetDataStatus.Success, Now, null), payload, null));
+        var version = DashboardManifestVersion.Create(
+            widget.DashboardId,
+            TenantId,
+            UserId,
+            Breakpoints.Tablet,
+            1,
+            ["active-projects"],
+            capabilitiesUnavailable: false);
+
+        var result = await Handler().Handle(new GetWidgetDataQuery(widget.Id, version), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Same(payload, result.Value!.Payload);
+    }
+
+    [Fact]
+    public async Task Stale_manifest_version_returns_conflict_without_loading_provider()
+    {
+        var widget = Seed(DashboardKeys.MyWork, "active-projects");
+        Allow(DashboardKeys.MyWork, "active-projects");
+
+        var result = await Handler().Handle(new GetWidgetDataQuery(widget.Id, "stale-version"), default);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Equal("MANIFEST_STALE", result.Error);
+        _orchestrator.Verify(o => o.LoadOneAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]

@@ -16,6 +16,7 @@ using ONEVO.Application.Features.WorkManagement.Planner.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.WorkManagement.Planner.Entities;
 using ONEVO.Domain.Lookups;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.WorkManagement.Planner;
@@ -90,8 +91,8 @@ public sealed class PlannerDelegateWriteTests
     private PlannerRequestHandler Sut()
     {
         var planner = new PlannerService(_repo.Object, _meetings.Object, _timezones.Object, _employees.Object,
-            _unitOfWork.Object, _clock.Object, Options.Create(new PlannerOptions { Enabled = true }), _notifier.Object,
-            _audit.Object);
+            _unitOfWork.Object, _clock.Object, Options.Create(new PlannerOptions { Enabled = true }), FakeWorkScheduleProvider.None(),
+            _notifier.Object, _audit.Object);
         return new PlannerRequestHandler(_user.Object, _identity.Object, planner, Mock.Of<IMeetingDelegateRepository>(), _clock.Object,
             _access.Object);
     }

@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Leave.Calendar.Services;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Application.Features.TimeAttendance.Exemptions;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Application.Features.TimeAttendance.Team.Services;
@@ -17,6 +18,7 @@ using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -37,6 +39,9 @@ public sealed class TeamAttendancePeriodReaderTests
     private readonly Mock<IAttendanceAlertResolutionLookup> _alerts = new();
     private readonly Mock<IEmployeeClockInPolicyResolver> _policies = new();
     private readonly Mock<ILeaveVisibilityScopeProvider> _leaveVisibility = new();
+    private readonly Mock<IClockInExemptionRepository> _exemptions = new();
+    private readonly List<ClockInExemption> _exemptionRows = [];
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
 
     private readonly List<AttendanceRecord> _records = [];
     private readonly List<LeaveRequest> _approvedLeaves = [];
@@ -47,6 +52,8 @@ public sealed class TeamAttendancePeriodReaderTests
     public TeamAttendancePeriodReaderTests()
     {
         _clock.SetupGet(c => c.Today).Returns(Today);
+        _exemptions.Setup(e => e.LoadAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), From, To, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new ClockInExemptionLookup(_exemptionRows));
         _clock.SetupGet(c => c.UtcNow).Returns(DateTimeOffset.Parse("2026-10-30T12:00:00+00:00"));
         _attendance.Setup(a => a.ListRecordsAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), From, To, 0, It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => (_records.ToList(), _records.Count));
@@ -74,7 +81,7 @@ public sealed class TeamAttendancePeriodReaderTests
 
     private TeamAttendancePeriodReader Reader() => new(
         _attendance.Object, _leaves.Object, _legalEntities.Object, _clock.Object, _employees.Object, _calendar.Object,
-        _positions.Object, _alerts.Object, _policies.Object, _leaveVisibility.Object);
+        _positions.Object, _schedules, _alerts.Object, _policies.Object, _leaveVisibility.Object, _exemptions.Object);
 
     private Guid AddEmployee()
     {
@@ -226,6 +233,28 @@ public sealed class TeamAttendancePeriodReaderTests
     }
 
     [Fact]
+    public async Task Reader_EmployeeOverride_OnlyChangesThatEmployee_LoadsSchedulesOnce()
+    {
+        var a = AddEmployee();
+        var b = AddEmployee();
+        // From Wednesday 28 Oct, a works Wednesday and Thursday only; b keeps the legal entity's Mon-Fri.
+        _schedules.Add(a, new DateOnly(2026, 10, 28), new TimeOnly(10, 0), new TimeOnly(14, 0), 30, 3, 4);
+
+        var result = await Reader().LoadAsync(TenantId, [a, b], From, To);
+
+        var aDays = result.Single(r => r.EmployeeId == a).BucketByDate;
+        aDays[new DateOnly(2026, 10, 26)].Should().Be(TeamAttendanceBuckets.Absent); // Monday, before the change
+        aDays[new DateOnly(2026, 10, 28)].Should().Be(TeamAttendanceBuckets.Absent);
+        aDays[new DateOnly(2026, 10, 29)].Should().Be(TeamAttendanceBuckets.Absent);
+        aDays[Today].Should().Be(TeamAttendanceBuckets.Off); // Friday dropped by the override
+        var bDays = result.Single(r => r.EmployeeId == b).BucketByDate;
+        bDays[Today].Should().Be(TeamAttendanceBuckets.Pending);
+        _schedules.LoadCalls.Should().Be(1);
+        _schedules.LastEmployeeIds.Should().BeEquivalentTo(new[] { a, b });
+        _schedules.LastUpTo.Should().Be(To);
+    }
+
+    [Fact]
     public async Task Reader_EmptyIds_ReturnsEmpty_NoQueries()
     {
         var result = await Reader().LoadAsync(TenantId, [], From, To);
@@ -233,5 +262,22 @@ public sealed class TeamAttendancePeriodReaderTests
         result.Should().BeEmpty();
         _attendance.VerifyNoOtherCalls();
         _employees.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExemptEmployee_IsNotRequired_FromTheExemptionOnly_AndHiddenLeaveIsNotRevealed()
+    {
+        var a = AddEmployee();
+        _exemptionRows.Add(new ClockInExemption { EmployeeId = a, StartsOn = new DateOnly(2026, 10, 28) });
+        Leave(a, new DateOnly(2026, 10, 29));
+        _leaveScope = null; // the viewer may not see leave
+
+        var days = (await Reader().LoadAsync(TenantId, [a], From, To)).Single().BucketByDate;
+
+        days[new DateOnly(2026, 10, 27)].Should().Be(TeamAttendanceBuckets.Absent);
+        days[new DateOnly(2026, 10, 28)].Should().Be(TeamAttendanceBuckets.NotRequired);
+        days[new DateOnly(2026, 10, 29)].Should().Be(TeamAttendanceBuckets.NotRequired);
+        days[Today].Should().Be(TeamAttendanceBuckets.NotRequired);
+        days[new DateOnly(2026, 10, 31)].Should().Be(TeamAttendanceBuckets.Off);
     }
 }

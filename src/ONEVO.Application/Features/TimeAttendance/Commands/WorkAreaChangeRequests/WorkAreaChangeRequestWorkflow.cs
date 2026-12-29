@@ -32,6 +32,8 @@ public sealed class WorkAreaChangeRequestWorkflow(
     INotificationDispatcher notifications,
     IUnitOfWork unitOfWork)
 {
+    private const string ClockInNotRequiredMessage =
+        "This work mode doesn't need clock-in, so it can't be used for a one-day change.";
     private const string ApprovalPermission = PermissionCatalog.Attendance.Approve;
     // The bell opens the Inbox item (inbox plan S4.2).
     private static readonly string RelatedType = ONEVO.Application.Features.Inbox.Contracts.InboxNotificationNavigation.RelatedEntityType("attendance", "work_mode_change");
@@ -203,7 +205,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
             currentUser.TenantId, context.Value!.Employee.Id, query.From, query.To,
             query.Status, (pageNumber - 1) * pageSize, pageSize, ct);
         var items = rows.Select(row => ToResponse(row, context.Value.Employee,
-            ResolveTimezone(context.Value.LegalEntity, row.Date))).ToArray();
+            ResolveTimezone(context.Value.LegalEntity))).ToArray();
         return Result<PagedResult<WorkAreaChangeRequestResponse>>.Success(
             new PagedResult<WorkAreaChangeRequestResponse>(items, pageNumber, pageSize, totalCount));
     }
@@ -239,7 +241,7 @@ public sealed class WorkAreaChangeRequestWorkflow(
         var items = rows.Select(row =>
         {
             identities.TryGetValue(row.EmployeeId, out var requester);
-            return ToResponse(row, null, ResolveTimezone(value.LegalEntity, row.Date), null, requester?.DisplayName);
+            return ToResponse(row, null, ResolveTimezone(value.LegalEntity), null, requester?.DisplayName);
         }).ToArray();
         return Result<PagedResult<WorkAreaChangeRequestResponse>>.Success(
             new PagedResult<WorkAreaChangeRequestResponse>(items, pageNumber, pageSize, totalCount));
@@ -294,6 +296,8 @@ public sealed class WorkAreaChangeRequestWorkflow(
                     var mode = await workModes.GetByIdAsync(currentUser.TenantId, modeId, transactionCt);
                     if (mode is null || !mode.IsActive)
                         return Result<WorkAreaChangeRequestResponse>.Conflict("The selected work mode is not available.");
+                    if (!mode.ClockInRequired)
+                        return Result<WorkAreaChangeRequestResponse>.Conflict(ClockInNotRequiredMessage);
                     if (mode.LegalEntityId != request.LegalEntityId)
                         return Result<WorkAreaChangeRequestResponse>.Conflict("The selected work mode does not belong to this employee's company.");
                     if (expected.Value.WorkModeId == modeId)
@@ -377,6 +381,8 @@ public sealed class WorkAreaChangeRequestWorkflow(
         var requestedWorkMode = await workModes.GetByIdAsync(currentUser.TenantId, requestedWorkModeId, ct);
         if (requestedWorkMode is null || !requestedWorkMode.IsActive)
             return Result<PreparedRequest>.Conflict("The selected work mode is not available.");
+        if (!requestedWorkMode.ClockInRequired)
+            return Result<PreparedRequest>.Conflict(ClockInNotRequiredMessage);
         if (requestedWorkMode.LegalEntityId != value.LegalEntity.Id)
             return Result<PreparedRequest>.Conflict("The selected work mode does not belong to this employee's company.");
         if (expected.Value.WorkModeId == requestedWorkModeId)
@@ -490,9 +496,8 @@ public sealed class WorkAreaChangeRequestWorkflow(
             request.ReviewComment,
             receiver);
 
-    private string ResolveTimezone(
-        ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity, DateOnly date)
-        => AttendanceScheduleResolver.ResolveForDate(legalEntity, date, dateTime.UtcNow).Timezone;
+    private string ResolveTimezone(ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity legalEntity)
+        => AttendanceScheduleResolver.LocalClock(legalEntity, dateTime.UtcNow).Timezone;
 
     private sealed record EmployeeContext(
         ONEVO.Domain.Features.CoreHr.Entities.Employee Employee,

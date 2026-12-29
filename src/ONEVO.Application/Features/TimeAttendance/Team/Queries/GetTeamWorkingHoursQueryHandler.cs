@@ -45,7 +45,8 @@ public sealed class GetTeamWorkingHoursQueryHandler(
             return Result<TeamWorkingHoursResponse>.NotFound("Current employee record was not found.");
 
         var utcNow = clock.UtcNow;
-        var schedule = AttendanceScheduleResolver.Resolve(legalEntity, utcNow);
+        // Only the legal entity's clock matters here (worked minutes come from attendance rows).
+        var schedule = AttendanceScheduleResolver.LocalClock(legalEntity, utcNow);
         var today = schedule.WorkDate;
         var weekStart = query.WeekStart ?? today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var weekEnd = weekStart.AddDays(6);

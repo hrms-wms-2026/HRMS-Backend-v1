@@ -12,6 +12,7 @@ using ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Tests.Unit.Fakes;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.WorkManagement.Leadership;
@@ -26,6 +27,7 @@ public sealed class GetLedTimeProgressQueryHandlerTests
     private readonly Mock<ILegalEntityRepository> _legalEntities = new();
     private readonly Mock<ICalendarEventRepository> _calendar = new();
     private readonly Mock<ILeaveRequestReadRepository> _leave = new();
+    private readonly FakeWorkScheduleProvider _schedules = FakeWorkScheduleProvider.None();
     // Wednesday 2026-10-21 18:00 UTC.
     private readonly FakeDateTimeProvider _clock = new() { UtcNow = new DateTimeOffset(2026, 10, 21, 18, 0, 0, TimeSpan.Zero) };
     private readonly Guid _tenantId = Guid.NewGuid();
@@ -87,7 +89,20 @@ public sealed class GetLedTimeProgressQueryHandlerTests
 
     private GetLedTimeProgressQueryHandler Handler(bool plannerEnabled = true) => new(_user.Object, _clock, _employees.Object,
         _leadership.Object, _teamTime.Object, _legalEntities.Object, _calendar.Object, _leave.Object,
-        Options.Create(new PlannerOptions { Enabled = plannerEnabled }));
+        Options.Create(new PlannerOptions { Enabled = plannerEnabled }), _schedules);
+
+    [Fact]
+    public async Task Expected_minutes_follow_each_persons_schedule_for_each_date()
+    {
+        // From Wed 21 Oct Ada works 10:00-14:00: Mon + Tue at the legal entity's 8h, Wed-Fri at 4h.
+        _schedules.Add(_worker, new DateOnly(2026, 10, 21), new TimeOnly(10, 0), new TimeOnly(14, 0), 0, 1, 2, 3, 4, 5);
+
+        var r = (await Handler().Handle(new GetLedTimeProgressQuery("week"), default)).Value!;
+
+        Assert.Equal(2 * 480 + 3 * 240, Assert.Single(r.Workload).ExpectedMinutes);
+        Assert.Equal(1, _schedules.LoadCalls);
+        Assert.Equal(new DateOnly(2026, 10, 25), _schedules.LastUpTo);
+    }
 
     [Fact]
     public async Task Planned_worked_and_workload_for_the_led_scope()

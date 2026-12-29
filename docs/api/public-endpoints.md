@@ -42,6 +42,7 @@ Both limiters only cover `/api/v1` and `/admin/v1`. Paths outside them (health, 
 |---|---|---|---|
 | `POST /api/v1/auth/login` | Base host only. Password check gives a generic failure. | Auth limiter: 20 per 5 min per IP, 5 per 5 min per email | Same generic 401 |
 | `POST /api/v1/auth/login/select-workspace` | Needs the short-lived `login_challenge` issued by a proven login. | Auth limiter: IP + challenge | Not applicable (needs a challenge) |
+| `GET  /api/v1/auth/google-config` | Base host only. Returns only whether Google sign-in is on and the public client id. | General per-IP limit | Not applicable |
 | `POST /api/v1/auth/login/google` | Base host only. Google ID token is verified server-side. | Auth limiter: IP + token | Same generic 401 |
 | `POST /api/v1/auth/mfa/verify` | Needs the `crownus_mfa` challenge cookie and a TOTP code. | Auth limiter: IP + challenge cookie | Not applicable |
 | `POST /api/v1/auth/forgot-password` | Always returns the same 200 message. | Auth limiter: 10 per 15 min per IP, 3 per 15 min per email | Same 200 |

@@ -81,6 +81,12 @@ public interface IPositionRepository
     Task<IReadOnlyList<ManagementCoverageRecord>> ListCoverageByOwnerPositionAsync(
         Guid tenantId, Guid legalEntityId, Guid ownerPositionId, CancellationToken ct = default);
 
+    // Every ACTIVE coverage record in one legal entity, whatever the owner. One query lets the
+    // visibility resolver walk the reporting-structure position tree in memory instead of one
+    // lookup per level.
+    Task<IReadOnlyList<ManagementCoverageRecord>> ListActiveCoverageByLegalEntityAsync(
+        Guid tenantId, Guid legalEntityId, CancellationToken ct = default);
+
     Task<ManagementCoverageRecord?> GetCoverageRecordByIdAsync(
         Guid tenantId, Guid id, CancellationToken ct = default);
 

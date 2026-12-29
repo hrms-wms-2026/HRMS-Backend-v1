@@ -165,7 +165,9 @@ public class GetEmployeeDetailQueryHandler : IRequestHandler<GetEmployeeDetailQu
         var personalInformation = new EmployeeDetailPersonalInformation(
             existing.FirstName, existing.LastName, existing.Email, existing.Phone, existing.DateOfBirth,
             existing.Gender, existing.NationalityId,
-            addresses.Select(a => new EmployeeDetailAddress(a.Id, a.AddressType, a.AddressJson, a.IsPrimary)).ToList());
+            addresses.Select(a => new EmployeeDetailAddress(a.Id, a.AddressType, a.AddressJson, a.IsPrimary)).ToList(),
+            existing.DisplayTimezone,
+            (await _employeeRepository.GetVersionTokenAsync(tenantId, request.EmployeeId, ct))?.ToString());
 
         var isOnline = _onlineStatus is not null
             && (await _onlineStatus.GetOnlineEmployeeIdsAsync(_currentUser.TenantId, [request.EmployeeId], ct))

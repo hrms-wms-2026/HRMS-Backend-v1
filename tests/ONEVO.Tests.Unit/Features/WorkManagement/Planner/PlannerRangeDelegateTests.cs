@@ -10,6 +10,7 @@ using ONEVO.Application.Features.WorkManagement.Planner;
 using ONEVO.Application.Features.WorkManagement.Planner.Commands;
 using ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Planner.Services;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.WorkManagement.Planner;
@@ -47,7 +48,7 @@ public sealed class PlannerRangeDelegateTests
     private PlannerRequestHandler Sut()
     {
         var planner = new PlannerService(Mock.Of<IPlannerRepository>(), Mock.Of<IMeetingRepository>(), _timezones.Object, _employees.Object,
-            Mock.Of<IUnitOfWork>(), _clock.Object, Options.Create(new PlannerOptions { Enabled = true }));
+            Mock.Of<IUnitOfWork>(), _clock.Object, Options.Create(new PlannerOptions { Enabled = true }), FakeWorkScheduleProvider.None());
         return new PlannerRequestHandler(_user.Object, _identity.Object, planner, _delegates.Object, _clock.Object);
     }
 

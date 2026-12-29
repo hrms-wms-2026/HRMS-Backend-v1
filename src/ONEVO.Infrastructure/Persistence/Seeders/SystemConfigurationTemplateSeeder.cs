@@ -93,7 +93,7 @@ public sealed class SystemConfigurationTemplateSeeder : IHostedService
                 Name = "Sri Lanka standard leave",
                 Description = "Annual, Casual, Sick, Maternity and No-pay leave with one policy each, for all employees. Amounts are hours at 8 hours a day.",
                 Version = 1,
-                ModuleKeysJson = """["time_off"]""",
+                ModuleKeysJson = """["leave"]""",
                 PayloadJson = TimeOffLkStandardPayloadJson(),
                 IsSystem = true,
                 IsActive = true,

@@ -8,6 +8,7 @@ using ONEVO.Application.Features.CoreHr.PositionAssignment.Models;
 using ONEVO.Application.Features.CoreHr.PositionAssignment.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
+using ONEVO.Application.Features.OrgStructure.Services;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 
 namespace ONEVO.Application.Features.CoreHr.EmployeeAuthority.Services;
@@ -178,18 +179,17 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
     private async Task AddManagedVisibilityAsync(
         Guid tenantId, Guid legalEntityId, Guid ownerPositionId, HashSet<Guid> candidateIds, CancellationToken ct)
     {
-        // ListCoverageByOwnerPositionAsync returns every coverage record owned by this position
-        // regardless of status (it backs the coverage-management UI, which needs to show
-        // inactive rows too) - the resolver must filter to active itself.
-        var coverageRows = (await _positionRepository.ListCoverageByOwnerPositionAsync(
-                tenantId, legalEntityId, ownerPositionId, ct))
-            .Where(c => c.Status == ManagementCoverageRecord.StatusActive)
-            .ToList();
+        // One load of the legal entity's active coverage: the actor's own rows, plus the
+        // reporting-structure rows the position-tree walk below follows.
+        var activeCoverage = await _positionRepository.ListActiveCoverageByLegalEntityAsync(
+            tenantId, legalEntityId, ct);
+        var coverageRows = activeCoverage.Where(c => c.OwnerPositionId == ownerPositionId).ToList();
 
-        var coveredPositionIds = coverageRows
+        var directlyCoveredPositionIds = coverageRows
             .Where(c => c.CoveredTargetType == ManagementCoverageRecord.TargetPosition && c.CoveredPositionId is not null)
-            .Select(c => c.CoveredPositionId!.Value)
-            .ToList();
+            .Select(c => c.CoveredPositionId!.Value);
+        var coveredPositionIds = ManagementCoverageTree.ExpandReportingStructure(
+            activeCoverage, directlyCoveredPositionIds, ownerPositionId).ToList();
 
         var coveredDepartmentIds = coverageRows
             .Where(c => c.CoveredTargetType == ManagementCoverageRecord.TargetDepartment && c.CoveredDepartmentId is not null)
@@ -277,28 +277,26 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
         var subjectAssignment = await _positionAssignmentRepository.GetActivePrimaryAsync(
             tenantId, subject.Id, cancellationToken);
 
+        IReadOnlyList<ManagementCoverageRecord> positionCoverage = Array.Empty<ManagementCoverageRecord>();
         if (subjectAssignment is not null)
         {
-            var positionCoverage = await _positionRepository.ListActiveCoverageByCoveredTargetAsync(
+            positionCoverage = await _positionRepository.ListActiveCoverageByCoveredTargetAsync(
                 tenantId, request.LegalEntityId, ManagementCoverageRecord.TargetPosition,
                 subjectAssignment.PositionId, null, null, cancellationToken);
-
-            var route = await TryResolveFromCoverageAsync(
-                tenantId, request, positionCoverage, subject.Id, descendantSet,
-                EmployeeApprovalRouteSource.PositionCoverage, now, cancellationToken);
-            if (route is not null)
-                return Result<EmployeeApprovalRoute>.Success(route);
         }
 
+        IReadOnlyList<ManagementCoverageRecord> departmentCoverage = Array.Empty<ManagementCoverageRecord>();
         if (subject.DepartmentId is { } subjectDepartmentId)
         {
-            var departmentCoverage = await _positionRepository.ListActiveCoverageByCoveredTargetAsync(
+            departmentCoverage = await _positionRepository.ListActiveCoverageByCoveredTargetAsync(
                 tenantId, request.LegalEntityId, ManagementCoverageRecord.TargetDepartment,
                 null, subjectDepartmentId, null, cancellationToken);
+        }
 
+        foreach (var (records, source) in OrderCoverageTiers(positionCoverage, departmentCoverage))
+        {
             var route = await TryResolveFromCoverageAsync(
-                tenantId, request, departmentCoverage, subject.Id, descendantSet,
-                EmployeeApprovalRouteSource.DepartmentCoverage, now, cancellationToken);
+                tenantId, request, records, subject.Id, descendantSet, source, now, cancellationToken);
             if (route is not null)
                 return Result<EmployeeApprovalRoute>.Success(route);
         }
@@ -418,22 +416,23 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
         {
             Guid? approverUserId = null;
 
-            if (subjectPrimaryByEmployeeId.TryGetValue(subject.Id, out var primary)
-                && positionCoverageByCoveredPositionId.TryGetValue(primary.PositionId, out var positionCoverage))
-            {
-                approverUserId = TryResolveFromCoverageInMemory(
-                    positionCoverage, subject.Id, ownerPositionsById, holdersByOwnerPositionId,
-                    ancestorChainsByEmployeeId, activeHolderIdsInLegalEntity, resolvableEmployeesById,
-                    userIdsWithPermission);
-            }
+            var positionCoverage = subjectPrimaryByEmployeeId.TryGetValue(subject.Id, out var primary)
+                && positionCoverageByCoveredPositionId.TryGetValue(primary.PositionId, out var positionRows)
+                    ? positionRows
+                    : Array.Empty<ManagementCoverageRecord>();
+            var departmentCoverage = subject.DepartmentId is { } departmentId
+                && departmentCoverageByCoveredDepartmentId.TryGetValue(departmentId, out var departmentRows)
+                    ? departmentRows
+                    : Array.Empty<ManagementCoverageRecord>();
 
-            if (approverUserId is null && subject.DepartmentId is { } departmentId
-                && departmentCoverageByCoveredDepartmentId.TryGetValue(departmentId, out var departmentCoverage))
+            foreach (var (records, _) in OrderCoverageTiers(positionCoverage, departmentCoverage))
             {
                 approverUserId = TryResolveFromCoverageInMemory(
-                    departmentCoverage, subject.Id, ownerPositionsById, holdersByOwnerPositionId,
+                    records, subject.Id, ownerPositionsById, holdersByOwnerPositionId,
                     ancestorChainsByEmployeeId, activeHolderIdsInLegalEntity, resolvableEmployeesById,
                     userIdsWithPermission);
+                if (approverUserId is not null)
+                    break;
             }
 
             if (approverUserId is null && ancestorChainsByEmployeeId.TryGetValue(subject.Id, out var ownAncestors))
@@ -456,6 +455,26 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
         }
 
         return eligible;
+    }
+
+    /// <summary>The coverage tiers an approver is looked up in, in order. Coverage someone set up by
+    /// hand outranks the coverage generated from the reporting structure: an admin who names an
+    /// owner for a position or department means that owner, even when the position also reports
+    /// to someone. So manual position coverage, then manual department coverage, then the
+    /// reporting-structure rows (position, then department). Each tier keeps its rows' OwnerOrder.
+    /// ResolveApproverAsync and ResolveApprovalInboxScopeAsync must both walk this same order.</summary>
+    private static IEnumerable<(IReadOnlyList<ManagementCoverageRecord> Records, EmployeeApprovalRouteSource Source)>
+        OrderCoverageTiers(
+            IReadOnlyList<ManagementCoverageRecord> positionCoverage,
+            IReadOnlyList<ManagementCoverageRecord> departmentCoverage)
+    {
+        static bool IsManual(ManagementCoverageRecord r) =>
+            string.Equals(r.Source, ManagementCoverageRecord.SourceManual, StringComparison.OrdinalIgnoreCase);
+
+        yield return (positionCoverage.Where(IsManual).ToList(), EmployeeApprovalRouteSource.PositionCoverage);
+        yield return (departmentCoverage.Where(IsManual).ToList(), EmployeeApprovalRouteSource.DepartmentCoverage);
+        yield return (positionCoverage.Where(r => !IsManual(r)).ToList(), EmployeeApprovalRouteSource.PositionCoverage);
+        yield return (departmentCoverage.Where(r => !IsManual(r)).ToList(), EmployeeApprovalRouteSource.DepartmentCoverage);
     }
 
     private static Guid? TryResolveFromCoverageInMemory(

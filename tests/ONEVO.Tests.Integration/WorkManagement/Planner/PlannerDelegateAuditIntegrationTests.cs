@@ -52,7 +52,11 @@ public sealed class PlannerDelegateAuditIntegrationTests
         var audit = new MeetingDelegateAudit(new EfAuditLogRepository(db), new CalendarNotificationDb.StubCurrentUser(h.TenantId, actingUserId), clock);
         return new PlannerService(new EfPlannerRepository(db), new EfMeetingRepository(db),
             new CalendarTimezoneResolver(new ONEVO.Infrastructure.Persistence.Repositories.CoreHr.EfEmployeeRepository(db), new EfLegalEntityRepository(db)),
-            employees, new UnitOfWork(db), clock, Options.Create(new PlannerOptions { Enabled = true }), delegateAudit: audit);
+            employees, new UnitOfWork(db), clock, Options.Create(new PlannerOptions { Enabled = true }),
+            new ONEVO.Application.Features.TimeAttendance.Schedules.EmployeeWorkScheduleProvider(
+                new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfEmployeeWorkScheduleRepository(db),
+                new ONEVO.Infrastructure.Persistence.Repositories.TimeAttendance.EfShiftRepository(db)),
+            delegateAudit: audit);
     }
 
     private static async Task<List<AuditLog>> AuditRowsAsync(World w)

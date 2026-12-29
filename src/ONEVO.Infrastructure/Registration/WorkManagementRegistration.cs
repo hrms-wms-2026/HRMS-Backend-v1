@@ -98,6 +98,12 @@ internal static class WorkManagementRegistration
             ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Planner.EfTeamTimeReadRepository>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.IPlannerDelegateNotifier,
             ONEVO.Application.Features.WorkManagement.Planner.Services.PlannerDelegateNotifier>();
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces.ITaskHoursReadRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Tasks.EfTaskHoursReadRepository>();
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces.ITaskDeliveryReadRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.Tasks.EfTaskDeliveryReadRepository>();
+        services.AddScoped<ONEVO.Application.Features.WorkManagement.Sprints.RepositoryInterfaces.IMilestoneProgressReadRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.WorkManagement.EfMilestoneProgressReadRepository>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.PlannerService>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.TeamPlannerService>();
         services.AddScoped<ONEVO.Application.Features.WorkManagement.Planner.Services.IPlannerBlockWriter>(

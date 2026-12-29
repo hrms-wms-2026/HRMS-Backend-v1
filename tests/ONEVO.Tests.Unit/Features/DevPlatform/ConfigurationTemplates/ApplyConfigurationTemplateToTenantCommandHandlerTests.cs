@@ -194,13 +194,13 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandlerTests
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>())).ReturnsAsync(new Tenant { Id = TenantId });
         _templates.Setup(t => t.GetByIdAsync(TemplateId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveTemplate(ConfigurationTemplate.TypeTimeOffPolicy));
-        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "time_off", It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "leave", It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
         var result = await BuildSut().Handle(
             new ApplyConfigurationTemplateToTenantCommand(TenantId, TemplateId, false, ActorId), CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
-        result.Error.Should().Contain("time_off");
+        result.Error.Should().Contain("leave");
         executor.ExecuteCalls.Should().Be(0);
         _applications.Verify(a => a.AddAsync(It.IsAny<TenantConfigurationTemplateApplication>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -216,7 +216,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandlerTests
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>())).ReturnsAsync(new Tenant { Id = TenantId });
         _templates.Setup(t => t.GetByIdAsync(TemplateId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveTemplate(ConfigurationTemplate.TypeTimeOffPolicy));
-        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "time_off", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "leave", It.IsAny<CancellationToken>())).ReturnsAsync(true);
         TenantConfigurationTemplateApplication? captured = null;
         _applications.Setup(a => a.AddAsync(It.IsAny<TenantConfigurationTemplateApplication>(), It.IsAny<CancellationToken>()))
             .Callback<TenantConfigurationTemplateApplication, CancellationToken>((a, _) => captured = a);
@@ -243,7 +243,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandlerTests
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>())).ReturnsAsync(new Tenant { Id = TenantId });
         _templates.Setup(t => t.GetByIdAsync(TemplateId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveTemplate(ConfigurationTemplate.TypeTimeOffPolicy));
-        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "time_off", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "leave", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await BuildSut().Handle(
             new ApplyConfigurationTemplateToTenantCommand(TenantId, TemplateId, false, ActorId), CancellationToken.None);
@@ -260,7 +260,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandlerTests
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>())).ReturnsAsync(new Tenant { Id = TenantId });
         _templates.Setup(t => t.GetByIdAsync(TemplateId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveTemplate(ConfigurationTemplate.TypeTimeOffPolicy));
-        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "time_off", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "leave", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await BuildSut().Handle(
             new ApplyConfigurationTemplateToTenantCommand(TenantId, TemplateId, false, ActorId), CancellationToken.None);
@@ -278,7 +278,7 @@ public sealed class ApplyConfigurationTemplateToTenantCommandHandlerTests
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>())).ReturnsAsync(new Tenant { Id = TenantId });
         _templates.Setup(t => t.GetByIdAsync(TemplateId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveTemplate(ConfigurationTemplate.TypeTimeOffPolicy));
-        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "time_off", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _entitlements.Setup(e => e.IsModuleEnabledAsync(TenantId, "leave", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await BuildSut().Handle(
             new ApplyConfigurationTemplateToTenantCommand(TenantId, TemplateId, false, ActorId), CancellationToken.None);

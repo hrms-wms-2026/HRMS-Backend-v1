@@ -11,6 +11,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Tests.Unit.Features.TimeAttendance;
 
@@ -232,7 +233,7 @@ public sealed class AttendanceTodayWorkAreaOverrideTests
         var service = new AttendanceTodayStateService(
             currentUser.Object, dateTime.Object, employees.Object, legalEntities.Object,
             policies.Object, attendance.Object, authority.Object, expectedWorkAreas,
-            workModeRepository.Object, monitoringToggles.Object);
+            workModeRepository.Object, monitoringToggles.Object, FakeWorkScheduleProvider.None());
 
         return new Fixture(service, policy, workModes, monitoringToggles);
     }
@@ -252,5 +253,29 @@ public sealed class AttendanceTodayWorkAreaOverrideTests
                 .Setup(x => x.GetAllowedRadiusMetersAsync(TenantId, UserId, LegalEntityId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(allowedRadiusMeters);
         }
+    }
+
+    [Fact]
+    public async Task Today_WorkModeWithoutClockIn_HidesClockInAndNeedsNoAttention()
+    {
+        var fixture = CreateFixture(
+            permanentWorkModeId: OnsiteWorkModeId,
+            approvedOverrideWorkModeId: null,
+            approvedOverrideWorkModeName: null);
+        fixture.WorkModes[OnsiteWorkModeId].WebEnabled = true;
+        fixture.WorkModes[OnsiteWorkModeId].TrayEnabled = true;
+        fixture.WorkModes[OnsiteWorkModeId].ClockInRequired = false;
+
+        var result = await fixture.Service.GetTodayAsync();
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.ClockInRequired.Should().BeFalse();
+        result.Value.CanClockIn.Should().BeFalse();
+        result.Value.AttendanceStatus.Should().Be("not_required");
+        result.Value.AttentionType.Should().BeNull();
+        result.Value.ShouldHaveClockedIn.Should().BeFalse();
+        // The methods stay as set: Clock Out for a session opened before the switch depends on them.
+        result.Value.AllowedClockInMethods.Web.Should().BeTrue();
+        result.Value.Messages.Should().BeEmpty();
     }
 }

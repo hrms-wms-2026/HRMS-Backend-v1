@@ -154,6 +154,7 @@ internal static class DeveloperPlatformRegistration
         services.AddScoped<IPlatformAccessManagementService, PlatformAccessManagementService>();
         services.AddScoped<IUserExternalIdentityRepository, EfUserExternalIdentityRepository>();
         services.AddScoped<ITenantAuthPolicyRepository, EfTenantAuthPolicyRepository>();
+        services.AddScoped<IGoogleLoginCandidateRepository, EfGoogleLoginCandidateRepository>();
 
         return services;
     }

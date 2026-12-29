@@ -1,6 +1,7 @@
 using MediatR;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Application.Features.Leave.Entitlement.Services;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Services;
@@ -11,12 +12,15 @@ public sealed class CreateLeavePolicyCommandHandler : IRequestHandler<CreateLeav
 {
     private readonly ICurrentUser _currentUser;
     private readonly LeavePolicyCreationService _creation;
+    private readonly LeaveCreditRefresher? _credits;
 
     public CreateLeavePolicyCommandHandler(
-        ILeavePolicyRepository policies, ICurrentUser currentUser, IDateTimeProvider clock, LeavePolicyAssignmentService assignments)
+        ILeavePolicyRepository policies, ICurrentUser currentUser, IDateTimeProvider clock, LeavePolicyAssignmentService assignments,
+        LeaveCreditRefresher? credits = null)
     {
         _currentUser = currentUser;
         _creation = new LeavePolicyCreationService(policies, clock, assignments);
+        _credits = credits;
     }
 
     public async Task<Result<LeavePolicyWriteResult>> Handle(CreateLeavePolicyCommand request, CancellationToken ct)
@@ -24,6 +28,9 @@ public sealed class CreateLeavePolicyCommandHandler : IRequestHandler<CreateLeav
         if (!_currentUser.IsAuthenticated)
             return Result<LeavePolicyWriteResult>.Forbidden("Authentication required.");
 
-        return await _creation.CreateAsync(_currentUser.TenantId, _currentUser.UserId, request, ct);
+        var result = await _creation.CreateAsync(_currentUser.TenantId, _currentUser.UserId, request, ct);
+        if (result.IsSuccess && result.Value?.PolicyId is not null && _credits is not null)
+            await _credits.RefreshAsync(_currentUser.TenantId, null, _currentUser.UserId, ct);
+        return result;
     }
 }

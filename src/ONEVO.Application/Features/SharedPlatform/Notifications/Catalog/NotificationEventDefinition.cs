@@ -11,6 +11,13 @@ public sealed record NotificationVariableDefinition(string Key, string Type = "s
 /// </summary>
 /// <param name="OrchestratorOwned">True once this event's producer goes through INotificationOrchestrator
 /// (per-event cutover). While false the legacy dispatcher remains the single owner of in-app delivery.</param>
+/// <param name="Group">Settings row this event is shown in. Events in one group share one row and are saved together,
+/// so a group's events must agree on supported, required and built-in channels (NotificationEventCatalogTests).</param>
+/// <param name="GroupLabel">The row's label in Settings &gt; Notification Settings.</param>
+/// <param name="Hidden">Not shown in tenant settings and always delivered with the catalog defaults: technical faults
+/// and events nothing sends.</param>
+/// <param name="SendsOwnEmail">The producer always emails the recipient itself (leave decisions, calendar invites), so
+/// email is on for this event whatever the settings say; the orchestrator never sends a second one.</param>
 public sealed record NotificationEventDefinition(
     string Key,
     string Module,
@@ -21,10 +28,17 @@ public sealed record NotificationEventDefinition(
     IReadOnlyList<NotificationVariableDefinition> AllowedVariables,
     IReadOnlyList<string> AllowedRecipientRules,
     IReadOnlyList<string> AllowedActionKeys,
-    bool OrchestratorOwned = false)
+    bool OrchestratorOwned = false,
+    string Group = "",
+    string GroupLabel = "",
+    bool Hidden = false,
+    bool SendsOwnEmail = false)
 {
     public bool Supports(NotificationChannels channels) => (channels & ~SupportedChannels) == NotificationChannels.None;
 }
+
+/// <summary>An email sent outside tenant routing, listed read-only in Notification Settings.</summary>
+public sealed record AlwaysSentEmail(string Key, string Name, string Description);
 
 public static class NotificationRecipientRules
 {

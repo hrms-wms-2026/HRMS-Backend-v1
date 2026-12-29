@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Features.CoreHr.Employee.Models;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
+using ONEVO.Application.Features.OrgStructure.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 
@@ -70,11 +71,58 @@ public class EmployeeVisibilityScopeResolver : IEmployeeVisibilityScopeResolver
             .Select(c => c.LegalEntityId)
             .ToHashSet();
 
+        var expansionRows = await AddReportingStructureDescendantsAsync(
+            tenantId, ownPositionId.Value, coverageRows, ct);
+
         return new EmployeeVisibilityScope(
             false, ownEmployeeId, coveredPositionIds, coveredDepartmentIds, companyWideLegalEntityIds)
         {
-            CoveredEmployeeIds = await ExpandCoveredEmployeesAsync(tenantId, coverageRows, ct),
+            CoveredEmployeeIds = await ExpandCoveredEmployeesAsync(tenantId, expansionRows, ct),
         };
+    }
+
+    /// <summary>
+    /// Mirrors EmployeeAuthorityResolver: each directly covered position is followed down the
+    /// reporting-structure position tree (ManagementCoverageTree), within that row's legal entity.
+    /// The descendants only feed CoveredEmployeeIds; CoveredPositionIds stays the direct set.
+    /// </summary>
+    private async Task<IReadOnlyCollection<ManagementCoverageRecord>> AddReportingStructureDescendantsAsync(
+        Guid tenantId, Guid ownPositionId, IReadOnlyCollection<ManagementCoverageRecord> coverageRows, CancellationToken ct)
+    {
+        var positionRows = coverageRows
+            .Where(c => c.CoveredTargetType == ManagementCoverageRecord.TargetPosition && c.CoveredPositionId is not null)
+            .ToList();
+        if (positionRows.Count == 0)
+            return coverageRows;
+
+        var legalEntityIds = positionRows.Select(c => c.LegalEntityId).Distinct().ToList();
+        var treeRows = await _db.Set<ManagementCoverageRecord>()
+            .AsNoTracking()
+            .Where(c => c.TenantId == tenantId
+                && legalEntityIds.Contains(c.LegalEntityId)
+                && c.Status == ManagementCoverageRecord.StatusActive
+                && c.CoveredTargetType == ManagementCoverageRecord.TargetPosition
+                && c.Source == ManagementCoverageRecord.SourceReportingStructure)
+            .ToListAsync(ct);
+
+        var result = new List<ManagementCoverageRecord>(coverageRows);
+        foreach (var group in positionRows.GroupBy(c => c.LegalEntityId))
+        {
+            var direct = group.Select(c => c.CoveredPositionId!.Value).ToHashSet();
+            var reached = ManagementCoverageTree.ExpandReportingStructure(
+                treeRows.Where(c => c.LegalEntityId == group.Key), direct, ownPositionId);
+            result.AddRange(reached.Where(id => !direct.Contains(id)).Select(id => new ManagementCoverageRecord
+            {
+                TenantId = tenantId,
+                LegalEntityId = group.Key,
+                OwnerPositionId = ownPositionId,
+                CoveredTargetType = ManagementCoverageRecord.TargetPosition,
+                CoveredPositionId = id,
+                Status = ManagementCoverageRecord.StatusActive,
+            }));
+        }
+
+        return result;
     }
 
     /// <summary>

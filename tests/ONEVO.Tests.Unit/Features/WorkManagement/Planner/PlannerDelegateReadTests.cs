@@ -15,6 +15,7 @@ using ONEVO.Application.Features.WorkManagement.Planner.Services;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.WorkManagement.Planner.Entities;
 using ONEVO.Domain.Lookups;
+using ONEVO.Tests.Unit.Features.TimeAttendance.Schedules;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.WorkManagement.Planner;
@@ -73,7 +74,7 @@ public sealed class PlannerDelegateReadTests
     private PlannerRequestHandler Sut()
     {
         var planner = new PlannerService(_repo.Object, Mock.Of<IMeetingRepository>(), _timezones.Object, _employees.Object,
-            Mock.Of<IUnitOfWork>(), _clock.Object, Options.Create(new PlannerOptions { Enabled = true }));
+            Mock.Of<IUnitOfWork>(), _clock.Object, Options.Create(new PlannerOptions { Enabled = true }), FakeWorkScheduleProvider.None());
         return new PlannerRequestHandler(_user.Object, _identity.Object, planner, _delegates.Object, _clock.Object, _access.Object);
     }
 
@@ -105,6 +106,36 @@ public sealed class PlannerDelegateReadTests
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.All(result.Value!.Days, d => Assert.False(d.Editable));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Range_NamesThePrincipalsTasks_OnlyToAPlanningDelegate(bool planning)
+    {
+        SecretaryIs(meetingDelegate: true, planning);
+        var block = Block(_ceo.UserId);
+        CeoHasBlocks(block);
+        var projectId = Guid.NewGuid();
+        _repo.Setup(r => r.GetTasksAsync(Tenant, _ceo.Id, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, PlannerTaskInfo>
+            {
+                [block.TaskId] = new(block.TaskId, "Acquire Contoso", null, null, false, true, projectId, "Secret merger", "Legal", "task", "scale"),
+            });
+
+        var result = await Sut().Handle(new GetMyPlannerRangeQuery(From, To, _ceo.Id), CancellationToken.None);
+
+        var view = Assert.Single(result.Value!.Days.SelectMany(d => d.Blocks));
+        Assert.Equal((block.Id, block.StartAt, block.EndAt, 60), (view.Id, view.StartAt, view.EndAt, view.PlannedMinutes));
+        if (planning)
+        {
+            Assert.Equal(("Acquire Contoso", "Secret merger", "Legal"), (view.TaskTitle, view.ProjectName, view.CategoryName));
+            Assert.Equal((block.TaskId, projectId), (view.TaskId, view.ProjectId));
+            return;
+        }
+        Assert.Equal(("Planned time", "", ""), (view.TaskTitle, view.ProjectName, view.CategoryName));
+        Assert.Equal((Guid.Empty, Guid.Empty), (view.TaskId, view.ProjectId));
+        Assert.Null(view.CategoryIcon);
     }
 
     [Fact]

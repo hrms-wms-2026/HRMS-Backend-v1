@@ -27,6 +27,28 @@
         }
       }
     },
+    "/admin/v1/maintenance/position-roles/backfill": {
+      "post": {
+        "tags": [
+          "AdminPositionRoles"
+        ],
+        "parameters": [
+          {
+            "name": "apply",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/admin/v1/tenants/{tenantId}/audit-log": {
       "get": {
         "tags": [
@@ -7348,6 +7370,9 @@
   "tags": [
     {
       "name": "AdminLegalEntityOfficeDefaults"
+    },
+    {
+      "name": "AdminPositionRoles"
     },
     {
       "name": "AdminTenantAuditLog"

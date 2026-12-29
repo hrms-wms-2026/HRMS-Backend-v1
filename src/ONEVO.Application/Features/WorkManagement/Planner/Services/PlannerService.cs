@@ -4,6 +4,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Meetings.Services;
 using ONEVO.Application.Features.WorkManagement.Planner.Contracts;
@@ -27,6 +28,8 @@ public sealed class PlannerService : IPlannerBlockWriter
     /// <summary>The longest range one read returns: a month grid (spec section 5.2).</summary>
     public const int MaxRangeDays = 42;
     private const string PrivateMeetingTitle = "Private meeting";
+    /// <summary>What a meeting-only delegate sees instead of the principal's task.</summary>
+    private const string HiddenTaskTitle = "Planned time";
     private const string NotFoundMessage = "Planner day not found.";
 
     private readonly IPlannerRepository _planner;
@@ -36,13 +39,15 @@ public sealed class PlannerService : IPlannerBlockWriter
     private readonly IUnitOfWork _unitOfWork;
     private readonly IDateTimeProvider _clock;
     private readonly IOptions<PlannerOptions> _options;
+    private readonly IEmployeeWorkScheduleProvider _workSchedules;
     private readonly IPlannerDelegateNotifier? _delegateNotifier;
     private readonly IMeetingDelegateAudit? _delegateAudit;
 
     public PlannerService(IPlannerRepository planner, IMeetingRepository meetings, ICalendarTimezoneResolver timezones,
         IEmployeeRepository employees, IUnitOfWork unitOfWork, IDateTimeProvider clock, IOptions<PlannerOptions> options,
-        IPlannerDelegateNotifier? delegateNotifier = null, IMeetingDelegateAudit? delegateAudit = null)
+        IEmployeeWorkScheduleProvider workSchedules, IPlannerDelegateNotifier? delegateNotifier = null, IMeetingDelegateAudit? delegateAudit = null)
     {
+        _workSchedules = workSchedules;
         _delegateNotifier = delegateNotifier;
         _delegateAudit = delegateAudit;
         _planner = planner;
@@ -77,7 +82,8 @@ public sealed class PlannerService : IPlannerBlockWriter
 
     /// <summary>The caller's own days from <paramref name="from"/> to <paramref name="to"/> for the calendar grid: blocks, the
     /// work window and whether each day can still change. One read per concern for the whole range.</summary>
-    /// <param name="readOnly">A meeting-only delegate's view of the principal's days: no day is editable.</param>
+    /// <param name="readOnly">A meeting-only delegate's view of the principal's days: no day is editable, and blocks show only
+    /// their time. Which task or project they are for needs "Can also plan my tasks".</param>
     public async Task<Result<PlannerRangeResponse>> GetRangeAsync(Guid tenantId, Guid callerEmployeeId, DateOnly from, DateOnly to,
         CancellationToken ct, bool readOnly = false)
     {
@@ -97,6 +103,8 @@ public sealed class PlannerService : IPlannerBlockWriter
         var tasks = await _planner.GetTasksAsync(tenantId, callerEmployeeId, blocks.Select(b => b.TaskId).Distinct().ToList(), ct);
         var sessions = await _planner.ListSessionsAsync(tenantId, callerEmployeeId, start, end, ct);
         var legalEntity = await _planner.GetEmployeeLegalEntityAsync(tenantId, callerEmployeeId, ct);
+        // Each day's window follows the schedule in force that day (the employee's own version or the legal entity's hours).
+        var schedules = await _workSchedules.LoadAsync(tenantId, [callerEmployeeId], to, ct);
         var blocksByDay = blocks.ToLookup(b => DayOf(b.StartAt, zone.Value.Info));
         var plannedBy = await PlannedByNamesAsync(tenantId, callerEmployeeId, blocks, ct);
 
@@ -109,12 +117,16 @@ public sealed class PlannerService : IPlannerBlockWriter
                 var task = tasks.GetValueOrDefault(b.TaskId);
                 var actual = PlannerActuals.TaskMinutes(sessions.Where(s => s.TaskId == b.TaskId).Select(s => (s.ClockInAt, s.ClockOutAt)),
                     dayStart, dayEnd, now);
+                if (readOnly)
+                    return new PlannerRangeBlockView(b.Id, Guid.Empty, Guid.Empty, string.Empty, HiddenTaskTitle, b.StartAt, b.EndAt,
+                        (int)(b.EndAt - b.StartAt).TotalMinutes, actual, task?.AssignedToEmployee ?? false, string.Empty,
+                        TaskCategoryKinds.Task, Version: VersionOf(b));
                 return new PlannerRangeBlockView(b.Id, b.TaskId, task?.ProjectId ?? Guid.Empty, task?.ProjectName ?? string.Empty, task?.Title ?? string.Empty,
                     b.StartAt, b.EndAt, (int)(b.EndAt - b.StartAt).TotalMinutes, actual, task?.AssignedToEmployee ?? false,
                     task?.CategoryName ?? string.Empty, task?.CategoryKind ?? TaskCategoryKinds.Task, task?.CategoryIcon,
                     b.CreatedById is Guid writer ? plannedBy.GetValueOrDefault(writer) : null, VersionOf(b));
             }).ToList();
-            var window = PlannerWorkWindows.For(legalEntity, day);
+            var window = PlannerWorkWindows.For(legalEntity, schedules.For(callerEmployeeId, legalEntity, day), day);
             days.Add(new PlannerRangeDay(day, !readOnly && DayCheck(day, today) is null, window, views, views.Sum(v => v.PlannedMinutes),
                 window?.WorkingMinutes ?? 0));
         }

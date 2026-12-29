@@ -29,7 +29,7 @@ public class NotificationDispatcherAdapterTests
             .ReturnsAsync((string code, CancellationToken _) => new NotificationTemplate { Code = code, InAppTitleTemplate = "t", InAppBodyTemplate = "b" });
     }
 
-    private NotificationDispatcher Build() => new(_repo.Object, _orchestrator.Object);
+    private NotificationDispatcher Build() => new(_repo.Object, new Mock<ONEVO.Application.Common.ServiceInterfaces.IOutboxWriter>().Object, _orchestrator.Object);
 
     private static readonly string OwnedEvent = NotificationEventCatalog.FirstSliceEventKey;
     private const string ProducerlessEvent = "work_task_creation_request_created";

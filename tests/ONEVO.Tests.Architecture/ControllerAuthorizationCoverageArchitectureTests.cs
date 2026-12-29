@@ -36,6 +36,7 @@ public sealed class ControllerAuthorizationCoverageArchitectureTests
         "AuthInvitationController.AcceptInvitationGoogle",
         "AuthInvitationController.AcceptInvitationPassword",
         "AuthInvitationController.GetInvitation",
+        "AuthLoginController.GoogleConfig",
         "AuthLoginController.Login",
         "AuthLoginController.LoginWithGoogle",
         "AuthLoginController.SelectWorkspace",

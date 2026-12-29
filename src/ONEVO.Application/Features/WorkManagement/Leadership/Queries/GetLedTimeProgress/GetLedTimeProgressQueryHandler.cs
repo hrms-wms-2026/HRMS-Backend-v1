@@ -10,6 +10,7 @@ using ONEVO.Application.Features.WorkManagement.Leadership.DTOs;
 using ONEVO.Application.Features.WorkManagement.Leadership.Services;
 using ONEVO.Application.Features.WorkManagement.Planner;
 using ONEVO.Application.Features.WorkManagement.Planner.RepositoryInterfaces;
+using ONEVO.Application.Features.TimeAttendance.Schedules;
 
 namespace ONEVO.Application.Features.WorkManagement.Leadership.Queries.GetLedTimeProgress;
 
@@ -25,7 +26,8 @@ public sealed class GetLedTimeProgressQueryHandler(
     ILegalEntityRepository legalEntities,
     ICalendarEventRepository calendarEvents,
     ILeaveRequestReadRepository leaveRequests,
-    IOptions<PlannerOptions> plannerOptions)
+    IOptions<PlannerOptions> plannerOptions,
+    IEmployeeWorkScheduleProvider workSchedules)
     : IRequestHandler<GetLedTimeProgressQuery, Result<LedTimeProgressResponse>>
 {
     public async Task<Result<LedTimeProgressResponse>> Handle(GetLedTimeProgressQuery request, CancellationToken ct)
@@ -34,7 +36,7 @@ public sealed class GetLedTimeProgressQueryHandler(
             return Result<LedTimeProgressResponse>.Forbidden("Authentication required.");
 
         var loader = new LedTimeInputsLoader(clock, employees, leadership, teamTime, legalEntities, calendarEvents, leaveRequests,
-            plannerOptions.Value);
+            plannerOptions.Value, workSchedules);
         var i = await loader.LoadAsync(currentUser.TenantId, currentUser.UserId, request.Period, request.ProjectId, request.ObjectiveId,
             includeExpected: true, ct);
 

@@ -5,4 +5,5 @@ public record OnboardingWorkModeResponse(
     string Label,
     bool PhotoRequired = false,
     bool SelfRegistersLocation = false,
-    bool AllowsDailyLocationChoice = false);
+    bool AllowsDailyLocationChoice = false,
+    bool ClockInRequired = true);
