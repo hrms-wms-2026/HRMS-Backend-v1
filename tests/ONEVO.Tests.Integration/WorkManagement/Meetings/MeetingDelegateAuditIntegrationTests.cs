@@ -31,10 +31,12 @@ public sealed class MeetingDelegateAuditIntegrationTests
         h.AddOccurrence(db, series, at);
         var secretary = h.AddEmployee(db);
         var invitee = h.AddEmployee(db);
+        await db.SaveChangesAsync();
+        var principalUserId = (await db.Employees.AsNoTracking().SingleAsync(e => e.Id == at.OrganizerEmployeeId)).UserId;
         db.MeetingDelegates.Add(new MeetingDelegate
         {
             Id = Guid.NewGuid(), TenantId = h.TenantId, PrincipalEmployeeId = at.OrganizerEmployeeId, DelegateEmployeeId = secretary.Id,
-            CreatedByUserId = Guid.NewGuid(), CreatedAt = Now.AddDays(-1),
+            CreatedByUserId = principalUserId, CreatedAt = Now.AddDays(-1),
         });
         await db.SaveChangesAsync();
         return new World(h, at, series, secretary, invitee);
