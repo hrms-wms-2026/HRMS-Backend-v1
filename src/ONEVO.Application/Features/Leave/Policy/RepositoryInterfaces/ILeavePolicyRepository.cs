@@ -24,6 +24,10 @@ public interface ILeavePolicyRepository
     Task<IReadOnlyList<LeavePolicyBlackoutPeriod>> ListBlackoutsAsync(
         Guid tenantId, IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default);
 
+    /// <summary>The approver steps of the given versions, in order. A version without any uses the usual approver.</summary>
+    Task<IReadOnlyList<LeavePolicyVersionApprover>> ListApproversAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default);
+
     /// <summary>Open (EffectiveTo null) assignments of every policy for one leave type.</summary>
     Task<IReadOnlyList<LeavePolicyAssignment>> ListOpenAssignmentsForLeaveTypeTrackedAsync(
         Guid tenantId, Guid leaveTypeId, CancellationToken ct = default);
@@ -50,7 +54,7 @@ public interface ILeavePolicyRepository
 
     void AddPolicy(LeavePolicy policy);
 
-    void AddVersion(LeavePolicyVersion version, IReadOnlyList<LeavePolicyBlackoutPeriod> blackouts);
+    void AddVersion(LeavePolicyVersionDraft draft);
 
     void RemoveVersion(LeavePolicyVersion version);
 

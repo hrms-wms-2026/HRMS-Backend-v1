@@ -294,6 +294,10 @@ public class CancelLeaveRequestCommandHandlerTests
         harness.Notifications.Verify(x => x.SendTemplatedAsync(
             harness.TenantId, harness.ApproverUserId, "leave_request_cancelled_by_employee",
             It.IsAny<IReadOnlyDictionary<string, string>>(), "inbox:leave:request", harness.Request.Id, It.IsAny<CancellationToken>()), Times.Once);
+        // Their "your approval is needed" bells are settled in the same save.
+        harness.ApproverUpdates.Verify(x => x.ChangedAsync(
+            harness.Request, It.IsAny<Employee>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<LeaveRequestApprover>>(), harness.Request.EmployeeId,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -545,9 +549,10 @@ public class CancelLeaveRequestCommandHandlerTests
                 clock.Object,
                 Options.Create(new LeaveCancellationOptions { FallbackTimezone = "UTC" }),
                 InboxSync(),
-                Informed.Object);
+                Informed.Object, ApproverUpdates.Object);
         }
 
+        public Mock<ONEVO.Application.Features.Leave.Approval.Services.ILeaveApproverUpdates> ApproverUpdates { get; } = new();
         public Mock<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier> Informed { get; } = new();
 
         /// <summary>Gives the subject their own Mon-Fri work schedule (no break) from <paramref name="from"/>.</summary>

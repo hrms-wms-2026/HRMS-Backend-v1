@@ -14655,6 +14655,40 @@
         }
       }
     },
+    "/api/v1/leave/policies/approver-options": {
+      "get": {
+        "tags": [
+          "LeavePolicies"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/leave/policies/approver-map": {
+      "get": {
+        "tags": [
+          "LeavePolicies"
+        ],
+        "parameters": [
+          {
+            "name": "leaveTypeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/leave/policies/{leavePolicyId}": {
       "get": {
         "tags": [
@@ -28669,6 +28703,25 @@
           }
         }
       },
+      "LeavePolicyApproverRequest": {
+        "required": [
+          "kind",
+          "employeeId"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "LeavePolicyAssignmentRequest": {
         "required": [
           "targetKind",
@@ -28811,6 +28864,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/LeavePolicyBlackoutRequest"
+            }
+          },
+          "approvers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LeavePolicyApproverRequest"
             }
           }
         }

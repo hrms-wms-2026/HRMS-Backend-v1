@@ -5,6 +5,7 @@ using ONEVO.Application.Features.Leave.Entitlement.Services;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Services;
+using ONEVO.Application.Features.Leave.Request.Services;
 
 namespace ONEVO.Application.Features.Leave.Policy.Commands.CreateLeavePolicy;
 
@@ -16,10 +17,10 @@ public sealed class CreateLeavePolicyCommandHandler : IRequestHandler<CreateLeav
 
     public CreateLeavePolicyCommandHandler(
         ILeavePolicyRepository policies, ICurrentUser currentUser, IDateTimeProvider clock, LeavePolicyAssignmentService assignments,
-        LeaveCreditRefresher? credits = null)
+        ILeaveApproverDirectory approvers, LeaveCreditRefresher? credits = null)
     {
         _currentUser = currentUser;
-        _creation = new LeavePolicyCreationService(policies, clock, assignments);
+        _creation = new LeavePolicyCreationService(policies, clock, assignments, approvers);
         _credits = credits;
     }
 

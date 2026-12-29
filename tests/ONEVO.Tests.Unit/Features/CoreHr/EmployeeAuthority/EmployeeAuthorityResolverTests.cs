@@ -1247,6 +1247,56 @@ public sealed class EmployeeAuthorityResolverTests
         Assert.Equal(expected.OrderBy(x => x).ToList(), actual.OrderBy(x => x).ToList());
     }
 
+    [Fact] // The batch lookup gives every subject the same full route as asking one by one.
+    public async Task ResolveApprovers_MatchesResolveApproverAsync_ForEveryTier()
+    {
+        var graph = new EmployeeAuthorityTestGraph();
+        var legalEntityId = Guid.NewGuid();
+        ONEVO.Domain.Features.CoreHr.Entities.Employee Approver(Guid positionId)
+        {
+            var person = graph.AddEmployee(legalEntityId);
+            graph.AddPrimaryAssignment(person.Id, positionId);
+            graph.GrantPermission(person.UserId, AttendanceApprove);
+            return person;
+        }
+        var ownerPosition = graph.AddPosition(legalEntityId);
+        var owner = Approver(ownerPosition.Id);
+        var manager = Approver(graph.AddPosition(legalEntityId).Id);
+        var department = graph.AddDepartment();
+        graph.AddCoverage(legalEntityId, ownerPosition.Id, "Department", null, department, ownerOrder: 1);
+
+        var covered = graph.AddEmployee(legalEntityId);
+        var coveredPosition = graph.AddPosition(legalEntityId);
+        graph.AddPrimaryAssignment(covered.Id, coveredPosition.Id);
+        graph.AddCoverage(legalEntityId, ownerPosition.Id, "Position", coveredPosition.Id, null, ownerOrder: 1);
+        graph.SetManager(covered.Id, manager.Id); // manual coverage beats the reporting line
+        var inDepartment = graph.AddEmployee(legalEntityId, departmentId: department);
+        var reporting = graph.AddEmployee(legalEntityId);
+        graph.SetManager(reporting.Id, manager.Id);
+        var alone = graph.AddEmployee(legalEntityId);
+        var elsewhere = graph.AddEmployee(Guid.NewGuid());
+        var subjects = new[] { covered, inDepartment, reporting, alone, elsewhere, owner, manager }.Select(e => e.Id).ToList();
+        var resolver = graph.BuildResolver();
+
+        var expected = new Dictionary<Guid, EmployeeApprovalRoute>();
+        foreach (var id in subjects)
+        {
+            var route = await resolver.ResolveApproverAsync(new EmployeeApprovalRouteRequest(
+                id, legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval), CancellationToken.None);
+            if (route.IsSuccess)
+                expected[id] = route.Value!;
+        }
+        var actual = await resolver.ResolveApproversAsync(new EmployeeApprovalRoutesRequest(
+            legalEntityId, AttendanceApprove, EmployeeAuthorityPurpose.TimeOffApproval, subjects), CancellationToken.None);
+
+        Assert.Equal(expected.OrderBy(r => r.Key), actual.OrderBy(r => r.Key));
+        Assert.Equal(owner.Id, actual[covered.Id].ApproverEmployeeId);
+        Assert.Equal(EmployeeApprovalRouteSource.DepartmentCoverage, actual[inDepartment.Id].Source);
+        Assert.Equal(EmployeeApprovalRouteSource.ReportingLine, actual[reporting.Id].Source);
+        Assert.DoesNotContain(alone.Id, actual.Keys);
+        Assert.DoesNotContain(elsewhere.Id, actual.Keys);
+    }
+
     [Fact] // Inbox scope: empty candidate set returns empty without a matching route.
     public async Task InboxScope_EmptyCandidateSet_ReturnsEmpty()
     {

@@ -204,7 +204,9 @@ public sealed class TimeOffPolicyTemplateExecutor : IConfigurationTemplateExecut
             policy.MaxRequestHours,
             policy.MaxTeamAbsencePercent,
             policy.ApprovalMode,
-            Blackouts: []),
+            Blackouts: [],
+            // A platform template knows no people: requests go to each employee's usual approver.
+            Approvers: []),
         Assignments: assignments,
         ReplaceConflicts: false);
 }

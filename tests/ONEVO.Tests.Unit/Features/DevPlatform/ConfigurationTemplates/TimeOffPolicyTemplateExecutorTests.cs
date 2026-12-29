@@ -74,7 +74,7 @@ public sealed class TimeOffPolicyTemplateExecutorTests
         var assignments = new LeavePolicyAssignmentService(_h.Repository, _h.UnitOfWork, _h.Clock.Object);
         return new TimeOffPolicyTemplateExecutor(
             new LeaveTypeCreationService(_leaveTypes.Object, _h.Clock.Object),
-            new LeavePolicyCreationService(_h.Repository, _h.Clock.Object, assignments),
+            new LeavePolicyCreationService(_h.Repository, _h.Clock.Object, assignments, _h.Approvers.Object),
             _leaveTypes.Object,
             _legalEntities.Object);
     }

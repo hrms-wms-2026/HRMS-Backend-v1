@@ -175,11 +175,8 @@ public sealed class LeaveRequestSubmissionEvaluator
         if (leaveType is null || !leaveType.IsActive)
             return Result<LeaveRequestEvaluation>.NotFound("The selected time off type no longer exists.");
 
-        if (leaveType.ApplicableGender is LeaveGenderRestrictions.Male or LeaveGenderRestrictions.Female
-            && !string.Equals(target.Gender, leaveType.ApplicableGender, StringComparison.OrdinalIgnoreCase))
-        {
+        if (!LeaveGenderRestrictions.Allows(leaveType.ApplicableGender, target.Gender))
             return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.GenderRestricted);
-        }
 
         var policy = await _resolver.ResolveAsync(tenantId, target.Id, leaveTypeId, startDate, ct);
         if (policy is null)
@@ -265,7 +262,7 @@ public sealed class LeaveRequestSubmissionEvaluator
         if (noticeMissed)
             warnings.Add(new LeaveRequestWarningResponse("notice_period_missed", LeaveRequestMessages.NoticeMissed(noticeDays)));
 
-        var approvers = await _approvers.ResolveAsync(tenantId, target.Id, startDate, endDate, ct);
+        var approvers = await _approvers.ResolveAsync(tenantId, target.Id, startDate, endDate, policy.Approvers, ct);
         if (rules.ApprovalMode != LeaveApprovalModes.None && approvers.Approvers.Count == 0)
             return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.NoApprover);
 

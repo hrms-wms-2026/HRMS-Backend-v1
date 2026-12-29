@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 using ONEVO.Domain.Features.Leave.Type.Entities;
 using ONEVO.Infrastructure.Persistence.SqlServer;
@@ -58,6 +59,21 @@ public class LeavePolicyBlackoutPeriodConfiguration : IEntityTypeConfiguration<L
         builder.HasIndex(x => new { x.TenantId, x.LeavePolicyVersionId })
             .HasDatabaseName("ix_leave_policy_blackout_periods_tenant_version");
         builder.HasOne<LeavePolicyVersion>().WithMany().HasForeignKey(x => x.LeavePolicyVersionId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class LeavePolicyVersionApproverConfiguration : IEntityTypeConfiguration<LeavePolicyVersionApprover>
+{
+    public void Configure(EntityTypeBuilder<LeavePolicyVersionApprover> builder)
+    {
+        builder.ToTable("leave_policy_version_approvers");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+        builder.HasIndex(x => new { x.TenantId, x.LeavePolicyVersionId, x.SequenceOrder })
+            .IsUnique()
+            .HasDatabaseName("ux_leave_policy_version_approvers_version_order");
+        builder.HasOne<LeavePolicyVersion>().WithMany().HasForeignKey(x => x.LeavePolicyVersionId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

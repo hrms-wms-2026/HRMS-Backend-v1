@@ -8376,6 +8376,54 @@ namespace ONEVO.Infrastructure.Migrations
                     b.ToTable("leave_policy_versions", (string)null);
                 });
 
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersionApprover", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("EmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("LeavePolicyVersionId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("leave_policy_version_id");
+
+                    b.Property<int>("SequenceOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("sequence_order");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_leave_policy_version_approvers");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_leave_policy_version_approvers_employee_id");
+
+                    b.HasIndex("LeavePolicyVersionId")
+                        .HasDatabaseName("ix_leave_policy_version_approvers_leave_policy_version_id");
+
+                    b.HasIndex("TenantId", "LeavePolicyVersionId", "SequenceOrder")
+                        .IsUnique()
+                        .HasDatabaseName("ux_leave_policy_version_approvers_version_order");
+
+                    b.ToTable("leave_policy_version_approvers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_leave_policy_version_approvers_kind", "kind IN ('usual', 'person')");
+                        });
+                });
+
             modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveApprovalDelegate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -21547,6 +21595,29 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_leave_policy_versions_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersionApprover", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_leave_policy_version_approvers_employees_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersion", null)
+                        .WithMany()
+                        .HasForeignKey("LeavePolicyVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_policy_version_approvers_leave_policy_versions_leave_policy_version_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_policy_version_approvers_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveApprovalDelegate", b =>

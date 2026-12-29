@@ -17,6 +17,8 @@ using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
+using ONEVO.Application.Features.Conversations.Contracts;
 using Xunit;
 
 namespace ONEVO.Tests.Unit.Features.Leave.Approval;
@@ -292,6 +294,79 @@ public class LeaveApprovalDecisionServiceTests
     }
 
     [Fact]
+    public async Task One_approval_settles_the_others_bells_and_refreshes_their_screens_without_a_new_notification()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending);
+        var other = harness.AddApprover(2);
+
+        (await harness.Sut.ApproveAsync(harness.Request.Id, null, CancellationToken.None)).IsSuccess.Should().BeTrue();
+
+        other.Status.Should().Be(LeaveRequestApproverStatuses.Skipped);
+        var bell = harness.Bell(other);
+        (bell.Title, bell.IsRead).Should().Be(("Approved by Mgr One", true));
+        bell.Body.Should().Be("Priya Nair's Annual Leave, 2026-09-14 to 2026-09-14. No action needed.");
+        harness.Refreshed.Should().BeEquivalentTo([harness.Employee.Id, other.ApproverEmployeeId, harness.Request.EmployeeId]);
+        harness.VerifyAsked(0);
+    }
+
+    [Fact]
+    public async Task A_rejection_settles_the_others_bells_too()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending, approvalMode: LeaveApprovalModes.AllMustApprove);
+        var other = harness.AddApprover(2);
+
+        await harness.Sut.RejectAsync(harness.Request.Id, "No cover", CancellationToken.None);
+
+        harness.Bell(other).Title.Should().Be("Rejected by Mgr One");
+    }
+
+    [Fact]
+    public async Task All_must_approve_leaves_the_others_waiting_does_not_ask_them_twice_and_marks_the_request_changed()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending, approvalMode: LeaveApprovalModes.AllMustApprove);
+        var other = harness.AddApprover(2);
+
+        await harness.Sut.ApproveAsync(harness.Request.Id, null, CancellationToken.None);
+
+        harness.Request.Status.Should().Be(LeaveRequestStatuses.Pending);
+        harness.Request.UpdatedAt.Should().NotBeNull("a simultaneous approval has to collide with this one");
+        harness.Bell(other).IsRead.Should().BeFalse();
+        harness.Refreshed.Should().Contain(other.ApproverEmployeeId);
+        harness.VerifyAsked(0);
+    }
+
+    [Fact]
+    public async Task In_order_asks_the_next_approver_when_it_is_their_turn()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Pending, approvalMode: LeaveApprovalModes.InOrder);
+        harness.AddApprover(2);
+        harness.AddApprover(3);
+
+        await harness.Sut.ApproveAsync(harness.Request.Id, null, CancellationToken.None);
+
+        harness.VerifyAsked(1);
+    }
+
+    [Fact]
+    public async Task Changing_a_rejection_asks_the_waiting_approvers_again_but_not_someone_who_passed_it_on()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Rejected, approvalMode: LeaveApprovalModes.AllMustApprove);
+        var rejectedAt = new DateTimeOffset(2026, 8, 22, 9, 0, 0, TimeSpan.Zero);
+        harness.Approver.Status = LeaveRequestApproverStatuses.Rejected;
+        harness.Approver.DecidedAt = rejectedAt;
+        var passedOn = harness.AddApprover(1, LeaveRequestApproverStatuses.Skipped, rejectedAt.AddHours(-1));
+        var waiting = harness.AddApprover(2, LeaveRequestApproverStatuses.Skipped, rejectedAt);
+
+        var result = await harness.Sut.ChangeDecisionAsync(harness.Request.Id, "approve", null, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        harness.Request.Status.Should().Be(LeaveRequestStatuses.Pending);
+        passedOn.Status.Should().Be(LeaveRequestApproverStatuses.Skipped);
+        waiting.Status.Should().Be(LeaveRequestApproverStatuses.Pending);
+        harness.VerifyAsked(1);
+    }
+
+    [Fact]
     public async Task NotifySubmitted_tells_every_actionable_approver_but_not_later_in_order_ones()
     {
         var harness = Harness.Create(LeaveRequestStatuses.Pending, otherApprover: true);
@@ -423,6 +498,9 @@ public class LeaveApprovalDecisionServiceTests
             var clock = new Mock<IDateTimeProvider>();
             clock.SetupGet(x => x.UtcNow).Returns(new DateTimeOffset(2026, 8, 22, 10, 0, 0, TimeSpan.Zero));
             var employees = new Mock<IEmployeeRepository>();
+            employees.Setup(x => x.ListByIdsAsync(tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Guid _, IReadOnlyCollection<Guid> ids, CancellationToken _) => ids.ToDictionary(
+                    id => id, id => id == Employee.Id ? Employee : new Employee { Id = id, UserId = id, FirstName = "Other" }));
             employees.Setup(x => x.GetByUserIdAsync(tenantId, userId, It.IsAny<CancellationToken>())).ReturnsAsync(Employee);
             employees.Setup(x => x.GetByIdAsync(tenantId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .Returns((Guid _, Guid id, CancellationToken _) => Task.FromResult<Employee?>(new Employee
@@ -449,7 +527,7 @@ public class LeaveApprovalDecisionServiceTests
                         HireDate = new DateOnly(2024, 1, 1)
                     },
                     "Annual Leave", "AL", approvalMode,
-                    approvalMode == LeaveApprovalModes.None ? [] : [Approver]));
+                    approvalMode == LeaveApprovalModes.None ? [] : [Approver, .. Others]));
             repo.Setup(x => x.AddBalanceAuditAsync(It.IsAny<LeaveBalanceAudit>(), It.IsAny<CancellationToken>()))
                 .Callback<LeaveBalanceAudit, CancellationToken>((a, _) => Audits.Add(a))
                 .Returns(Task.CompletedTask);
@@ -482,14 +560,50 @@ public class LeaveApprovalDecisionServiceTests
             Blackouts.Setup(x => x.FindMatchingAsync(It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
 
+            var bells = new Mock<INotificationRepository>();
+            bells.Setup(x => x.ListTrackedForItemAsync(tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<IReadOnlyCollection<string>>(),
+                    "inbox:leave:request", Request.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Guid _, IReadOnlyCollection<Guid> users, IReadOnlyCollection<string> _, string _, Guid _, CancellationToken _) =>
+                    Bells.Where(b => users.Contains(b.RecipientUserId)).ToList());
+            var refresh = new Mock<ONEVO.Application.Features.Inbox.Services.IInboxChangeNotifier>();
+            refresh.Setup(x => x.EnqueueAsync(tenantId, It.IsAny<IEnumerable<Guid>>(), new ItemRef("leave", "request", Request.Id), It.IsAny<CancellationToken>()))
+                .Callback((Guid _, IEnumerable<Guid> people, ItemRef _, CancellationToken _) => Refreshed.AddRange(people))
+                .Returns(Task.CompletedTask);
+            var updates = new LeaveApproverUpdates(
+                notifications.Object, bells.Object, outbox.Object, refresh.Object, employees.Object, currentUser.Object, clock.Object);
+
             Sut = new LeaveApprovalDecisionService(
                 currentUser.Object, clock.Object, employees.Object, repo.Object,
                 outbox.Object, notifications.Object, conflicts.Object,
                 Options.Create(new LeaveApprovalOptions { AllowSelfApproval = false }),
                 new LeaveInboxEntrySync(InboxStore(), repo.Object),
                 Blackouts.Object,
-                Informed.Object);
+                Informed.Object, updates);
         }
+
+        /// <summary>The request's other approvers.</summary>
+        public List<LeaveRequestApprover> Others { get; } = [];
+        /// <summary>The "your approval is needed" bells already sent about the request. Here an approver's user id is their employee id.</summary>
+        public List<Notification> Bells { get; } = [];
+        public List<Guid> Refreshed { get; } = [];
+
+        public LeaveRequestApprover AddApprover(int order, string status = LeaveRequestApproverStatuses.Pending, DateTimeOffset? decidedAt = null)
+        {
+            var row = new LeaveRequestApprover
+            {
+                Id = Guid.NewGuid(), TenantId = Request.TenantId, LeaveRequestId = Request.Id, ApproverEmployeeId = Guid.NewGuid(),
+                SequenceOrder = order, Status = status, DecidedAt = decidedAt,
+            };
+            Others.Add(row);
+            Bells.Add(new Notification { RecipientUserId = row.ApproverEmployeeId, Title = "Your approval is needed" });
+            return row;
+        }
+
+        public Notification Bell(LeaveRequestApprover row) => Bells.Single(b => b.RecipientUserId == row.ApproverEmployeeId);
+
+        public void VerifyAsked(int times) => Notifications.Verify(x => x.SendTemplatedAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), LeaveApproverUpdates.NextApprovalTemplate, It.IsAny<IReadOnlyDictionary<string, string>>(),
+            It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Exactly(times));
 
         public Mock<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier> Informed { get; } = new();
 

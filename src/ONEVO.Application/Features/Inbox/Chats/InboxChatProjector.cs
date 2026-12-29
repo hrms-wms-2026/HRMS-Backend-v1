@@ -129,6 +129,9 @@ public sealed class InboxChatProjector : IInboxChatProjector
                 continue;
             }
 
+            if (c.Item.SettledByOthers)
+                continue;
+
             if (c.Item.IsPending)
             {
                 var cards = await _conversations.ListCaseCardsAsync(tenantId, c.Ref, ct);

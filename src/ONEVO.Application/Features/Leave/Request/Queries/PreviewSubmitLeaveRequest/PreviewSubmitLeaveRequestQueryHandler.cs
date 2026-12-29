@@ -85,6 +85,7 @@ public sealed class PreviewSubmitLeaveRequestQueryHandler
                 a.DelegatedFromApproverId)).ToList(),
             snapshot,
             _clock.UtcNow,
-            draft.ExceedsBalanceByHours));
+            draft.ExceedsBalanceByHours,
+            draft.ApprovalMode));
     }
 }

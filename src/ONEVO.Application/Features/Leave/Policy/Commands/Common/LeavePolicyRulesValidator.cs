@@ -8,6 +8,8 @@ public class LeavePolicyRulesValidator : AbstractValidator<LeavePolicyRulesInput
     /// <summary>366 days x 24 hours: no single credit can be larger than a leap year of hours.</summary>
     public const decimal MaxAmountHours = 8784m;
 
+    public const int MaxApprovers = 5;
+
     public LeavePolicyRulesValidator()
     {
         RuleFor(x => x.AmountHours).GreaterThan(0).LessThanOrEqualTo(MaxAmountHours)
@@ -41,6 +43,13 @@ public class LeavePolicyRulesValidator : AbstractValidator<LeavePolicyRulesInput
             .WithMessage("A blackout period cannot end before it starts.");
         RuleForEach(x => x.Blackouts).Must(b => b.Reason is null || b.Reason.Length <= 200)
             .WithMessage("A blackout reason cannot exceed 200 characters.");
+        RuleFor(x => x.Approvers).Cascade(CascadeMode.Stop).NotNull()
+            .Must(a => a.Count <= MaxApprovers).WithMessage($"A policy can have at most {MaxApprovers} approvers.")
+            .Must(a => a.Distinct().Count() == a.Count).WithMessage("The same approver is listed twice.");
+        RuleForEach(x => x.Approvers)
+            .Must(a => a.Kind == LeavePolicyApproverKinds.Usual ? a.EmployeeId is null
+                : a.Kind == LeavePolicyApproverKinds.Person && a.EmployeeId is { } id && id != Guid.Empty)
+            .WithMessage("Each approver is the employee's usual approver or a named person.");
     }
 }
 

@@ -153,7 +153,7 @@ public class LeaveInboxTests
         var decisions = new LeaveApprovalDecisionService(f.CurrentUser.Object, f.Harness.Clock.Object, employees.Object, f.Repository.Object,
             Mock.Of<IOutboxWriter>(), Mock.Of<INotificationDispatcher>(), Mock.Of<ILeaveRequestConflictProvider>(),
             Options.Create(new LeaveApprovalOptions()), new ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync(Moq.Mock.Of<ONEVO.Application.Features.Inbox.Contracts.IInboxEntryStore>(), Moq.Mock.Of<ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces.ILeaveApprovalRepository>()),
-            f.Harness.Blackouts.Object, Mock.Of<ITimeOffInformNotifier>());
+            f.Harness.Blackouts.Object, Mock.Of<ITimeOffInformNotifier>(), Mock.Of<ILeaveApproverUpdates>());
         var uow = new FakeUnitOfWork();
         var handler = new ApproveEditedLeaveRequestCommandHandler(f.CurrentUser.Object, employees.Object, f.Repository.Object,
             new LeaveRequestRangeEditor(f.CurrentUser.Object, f.Harness.Clock.Object, f.Repository.Object, f.Harness.Sut, new LeaveRequestDayAllocationBuilder()),
@@ -440,6 +440,60 @@ public class LeaveInboxTests
         f.Journal.Entries.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task The_steps_say_who_settled_it_and_who_passed_it_on()
+    {
+        var f = new ProviderFixture();
+        var state = f.Add(LeaveApprovalModes.AnyOne, (f.First, LeaveRequestApproverStatuses.Skipped), (f.Second, LeaveRequestApproverStatuses.Pending));
+        async Task<IReadOnlyList<InboxStep>> Steps() =>
+            (await f.Provider().GetDetailAsync(f.TenantId, "request", state.Request.Id, f.First.Id, default))!.Steps;
+
+        state.Approvers[0].DecidedAt = At(14, 9);
+        state.Approvers[1].SequenceOrder = 1;
+        (await Steps()).Should().Contain(s => s.Label == "Passed to Chen").And.Contain(s => s.State == InboxStepStates.Current && s.Actor!.Name == "Chen");
+
+        state.Approvers[1].SequenceOrder = 2;
+        state.Approvers[1].Status = LeaveRequestApproverStatuses.Approved;
+        state.Request.Status = LeaveRequestStatuses.Approved;
+        state.Request.ApprovedBy = f.Second.Id;
+        (await Steps()).Should().Contain(s => s.Label == "Approved by Chen, no action needed");
+
+        state.Request.ApprovedBy = null;
+        state.Request.Status = LeaveRequestStatuses.Rejected;
+        state.Approvers[1].Status = LeaveRequestApproverStatuses.Rejected;
+        (await Steps()).Should().Contain(s => s.Label == "Rejected by Chen, no action needed");
+    }
+
+    [Fact]
+    public async Task Everyone_who_can_decide_now_is_a_current_step()
+    {
+        var f = new ProviderFixture();
+        var any = f.Add(LeaveApprovalModes.AnyOne, (f.First, LeaveRequestApproverStatuses.Pending), (f.Second, LeaveRequestApproverStatuses.Pending));
+        var ordered = f.Add(LeaveApprovalModes.InOrder, (f.First, LeaveRequestApproverStatuses.Pending), (f.Second, LeaveRequestApproverStatuses.Pending));
+        async Task<int> Current(LeaveApprovalState s) =>
+            (await f.Provider().GetDetailAsync(f.TenantId, "request", s.Request.Id, f.Requester.Id, default))!.Steps.Count(x => x.State == InboxStepStates.Current);
+
+        (await Current(any)).Should().Be(2);
+        (await Current(ordered)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_request_settled_by_someone_else_stays_in_the_history_as_settled_by_others()
+    {
+        var f = new ProviderFixture();
+        LeaveApprovalHistoryRow Row(string mine) => new(
+            new LeaveRequest { Id = Guid.NewGuid(), EmployeeId = f.Requester.Id, Status = LeaveRequestStatuses.Approved }, "Bala", "Annual Leave", mine, At(14, 9), null);
+        var settled = Row(LeaveRequestApproverStatuses.Skipped);
+        var mine = Row(LeaveRequestApproverStatuses.Approved);
+        f.Approvals.Setup(x => x.ListApprovalHistoryAsync(f.TenantId, f.First.Id, It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([settled, mine]);
+
+        var items = await f.Provider().ListAsync(f.TenantId, new InboxQuery(), f.First.Id, default);
+
+        items.Single(i => i.Id == settled.Request.Id).SettledByOthers.Should().BeTrue();
+        items.Single(i => i.Id == mine.Request.Id).SettledByOthers.Should().BeFalse();
+    }
+
     // ---- revert -----------------------------------------------------------------------------
 
     [Fact]
@@ -489,13 +543,15 @@ public class LeaveInboxTests
         /// <summary>Task 37: every inbox header the reverter staged.</summary>
         public List<ONEVO.Application.Features.Inbox.Contracts.InboxEntryState> StagedHeaders { get; } = new();
 
-        public RevertFixture(decimal totalHours = 160m)
+        public Mock<ILeaveApproverUpdates> Updates { get; } = new();
+
+        public RevertFixture(decimal totalHours = 160m, string mode = LeaveApprovalModes.AnyOne, params Guid[] others)
         {
             Requester = new Employee { Id = Guid.NewGuid(), TenantId = TenantId, UserId = Guid.NewGuid(), FirstName = "Bala" };
             Approver = new Employee { Id = Guid.NewGuid(), TenantId = TenantId, FirstName = "Anu" };
             var requestId = Guid.NewGuid();
             State = LeaveInboxTests.State(Requester, new LeaveEntitlement { TotalHours = totalHours, PendingHours = 8m }, Guid.NewGuid(),
-                LeaveApprovalModes.AnyOne, LeaveInboxTests.Approver(requestId, Approver.Id, 1));
+                mode, [LeaveInboxTests.Approver(requestId, Approver.Id, 1), .. others.Select((id, i) => LeaveInboxTests.Approver(requestId, id, i + 2))]);
             Approvals.Setup(x => x.GetStateAsync(TenantId, State.Request.Id, It.IsAny<CancellationToken>())).ReturnsAsync(State);
             Approvals.Setup(x => x.ListBalanceAuditsSinceAsync(TenantId, Requester.Id, State.Request.LeaveTypeId, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
@@ -518,7 +574,7 @@ public class LeaveInboxTests
             currentUser.Setup(x => x.HasPermission("leave:approve")).Returns(CanApprove);
             return new LeaveDecisionReverter(Journal, new FakeUnitOfWork(), Clock, Approvals.Object,
                 new LeaveRequestRangeEditor(currentUser.Object, Clock, Approvals.Object, null!, new LeaveRequestDayAllocationBuilder()), currentUser.Object,
-                Notifications.Object, InboxSync(), Informed.Object);
+                Notifications.Object, InboxSync(), Informed.Object, Updates.Object);
         }
 
         private ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync InboxSync()
@@ -588,6 +644,37 @@ public class LeaveInboxTests
         (await f.Revert()).IsSuccess.Should().BeTrue();
 
         f.Notifications.Invocations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Undoing_an_approval_asks_the_approvers_it_had_settled_for_again()
+    {
+        var other = Guid.NewGuid();
+        var f = new RevertFixture(others: other);
+        f.Decide(LeaveInboxActions.Approve, s =>
+        {
+            Approve(s);
+            s.Approvers[1].Status = LeaveRequestApproverStatuses.Skipped;
+        });
+
+        (await f.Revert()).IsSuccess.Should().BeTrue();
+
+        f.State.Approvers[1].Status.Should().Be(LeaveRequestApproverStatuses.Pending);
+        f.Updates.Verify(x => x.AskAsync(It.IsAny<LeaveApprovalState>(), other, It.IsAny<CancellationToken>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Once);
+        f.Updates.Verify(x => x.AskAsync(It.IsAny<LeaveApprovalState>(), f.Approver.Id, It.IsAny<CancellationToken>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_step_cannot_be_undone_after_another_approver_acted_on_the_request()
+    {
+        var f = new RevertFixture(mode: LeaveApprovalModes.AllMustApprove, others: [Guid.NewGuid(), Guid.NewGuid()]);
+        f.Decide(LeaveInboxActions.Approve, s => s.Approvers[0].Status = LeaveRequestApproverStatuses.Approved);
+        f.State.Approvers[1].Status = LeaveRequestApproverStatuses.Approved; // from the Time off list, so not in the journal
+
+        var result = await f.Revert();
+
+        result.Error.Should().Be(LeaveDecisionReverter.ChangedSince);
+        f.State.Approvers[1].Status.Should().Be(LeaveRequestApproverStatuses.Approved);
     }
 
     [Fact]

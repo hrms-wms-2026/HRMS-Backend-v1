@@ -35,11 +35,12 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
     private readonly INotificationDispatcher _notifications;
     private readonly LeaveInboxEntrySync _inboxEntries;
     private readonly ITimeOffInformNotifier _informNotifier;
+    private readonly ILeaveApproverUpdates _approverUpdates;
 
     public LeaveDecisionReverter(
         IInboxDecisionJournal journal, IUnitOfWork unitOfWork, IDateTimeProvider clock, ILeaveApprovalRepository approvals,
         LeaveRequestRangeEditor editor, ICurrentUser currentUser, INotificationDispatcher notifications, LeaveInboxEntrySync inboxEntries,
-        ITimeOffInformNotifier informNotifier)
+        ITimeOffInformNotifier informNotifier, ILeaveApproverUpdates approverUpdates)
         : base(journal, unitOfWork, clock)
     {
         _approvals = approvals;
@@ -49,6 +50,7 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
         _notifications = notifications;
         _inboxEntries = inboxEntries;
         _informNotifier = informNotifier;
+        _approverUpdates = approverUpdates;
     }
 
     public override string Source => LeaveInboxKinds.Source;
@@ -65,6 +67,11 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
         if (before is null || after is null || state is null)
             return Result.UnprocessableEntity(NotUndoable);
         if (state.Request.Status != after.Status || state.Request.PartialCancelEffectiveDate is not null)
+            return Result.Conflict(ChangedSince);
+        // Another approver acted on it since: restoring the rows would wipe out their decision.
+        var statuses = after.Approvers.ToDictionary(a => a.Id, a => a.Status);
+        if (state.Approvers.Count != statuses.Count
+            || state.Approvers.Any(a => !statuses.TryGetValue(a.Id, out var status) || status != a.Status))
             return Result.Conflict(ChangedSince);
 
         switch (decision.Action)
@@ -177,7 +184,14 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
                 },
                 InboxNotificationNavigation.RelatedEntityType(LeaveInboxKinds.Source, LeaveInboxKinds.Request), request.Id, ct);
 
-        await _inboxEntries.StageAsync(state with { Approvers = state.Approvers.Where(a => !removed.Contains(a.Id)).ToList() }, ct);
+        var restored = state with { Approvers = state.Approvers.Where(a => !removed.Contains(a.Id)).ToList() };
+        // Their bell says it was settled: everyone who has to decide again is asked again (the caller knows).
+        foreach (var row in restored.Approvers.Where(a => a.ApproverEmployeeId != callerEmployeeId
+                     && after.Approvers.Any(was => was.Id == a.Id && was.Status == LeaveRequestApproverStatuses.Skipped)
+                     && LeavePendingApprovals.IsActionable(restored, a.ApproverEmployeeId)))
+            await _approverUpdates.AskAsync(restored, row.ApproverEmployeeId, ct);
+        await _approverUpdates.ChangedAsync(request, state.Employee, state.LeaveTypeName, state.Approvers, callerEmployeeId, ct);
+        await _inboxEntries.StageAsync(restored, ct);
         await _approvals.SaveChangesAsync(ct);
         return Result<InboxActionResult>.Success(new InboxActionResult(LeaveInboxSourceProvider.People(state)));
     }

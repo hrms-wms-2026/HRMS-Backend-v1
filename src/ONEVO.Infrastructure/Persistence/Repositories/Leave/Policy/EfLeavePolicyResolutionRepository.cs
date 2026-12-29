@@ -56,6 +56,10 @@ public class EfLeavePolicyResolutionRepository : ILeavePolicyResolutionRepositor
             .Where(b => b.TenantId == tenantId && versionIds.Contains(b.LeavePolicyVersionId))
             .ToListAsync(ct);
 
+        var approvers = await _db.LeavePolicyVersionApprovers.AsNoTracking()
+            .Where(a => a.TenantId == tenantId && versionIds.Contains(a.LeavePolicyVersionId))
+            .ToListAsync(ct);
+
         var assignments = await _db.LeavePolicyAssignments.AsNoTracking()
             .Where(a => a.TenantId == tenantId && policyIds.Contains(a.LeavePolicyId))
             .ToListAsync(ct);
@@ -88,6 +92,9 @@ public class EfLeavePolicyResolutionRepository : ILeavePolicyResolutionRepositor
             versions,
             blackouts,
             assignments,
-            names);
+            names)
+        {
+            Approvers = approvers,
+        };
     }
 }
