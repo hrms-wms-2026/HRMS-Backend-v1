@@ -10,6 +10,7 @@ using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
 using ONEVO.Application.Features.Inbox.Contracts;
 using ONEVO.Application.Features.Leave.Approval.Commands;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
+using ONEVO.Application.Features.Leave.Cancellation.Commands;
 using ONEVO.Application.Features.Leave.Entitlement.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.Helpers;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
@@ -25,7 +26,9 @@ namespace ONEVO.Application.Features.TimeAttendance.Inbox;
 /// caller may review right now (attendance:approve, the attendance approver route - ResolveApprovalInboxScopeAsync
 /// batched once per legal entity, the same check the resolve action makes). The employee sees their own alerts as
 /// info. Resolve sets an outcome: excused and confirmed only mark the alert; convert_to_leave (absences only) runs the
-/// Leave module's CreateApproverBackdatedLeaveCommand and links the leave. Every resolution is journaled with the
+/// Leave module's CreateApproverBackdatedLeaveCommand and links the leave. Work during approved time off has its own two
+/// outcomes: time_off_returned gives the day back to the balance (ReturnWorkedTimeOffCommand), time_off_kept changes
+/// nothing; the employee is told either way. Every resolution is journaled with the
 /// before/after state the 30-minute undo needs.
 /// </summary>
 public sealed class AttendanceAlertInbox
@@ -34,6 +37,8 @@ public sealed class AttendanceAlertInbox
     public const string AlreadyResolved = "This alert was already resolved.";
     public const string BadOutcome = "Choose excused, confirmed or convert to time off.";
     public const string ConvertOnlyAbsence = "Only an absence can be turned into time off.";
+    public const string TimeOffOutcomeOnly = "Choose whether to give the time off back or keep it as time off.";
+    public const string NotTimeOffWork = "Only work during approved time off can be given back.";
     public const string LeaveTypeRequired = "Choose the time off type for the absence.";
 
     private static readonly IReadOnlyDictionary<string, string> SignalLabels = new Dictionary<string, string>
@@ -46,6 +51,7 @@ public sealed class AttendanceAlertInbox
         [AttendanceAlertSignals.LocationViolations] = "Outside work location",
         [AttendanceAlertSignals.IdleActivityAlerts] = "Idle or low activity",
         [AttendanceAlertSignals.MissingClockOuts] = "Missing clock-out",
+        [AttendanceAlertSignals.WorkedDuringTimeOff] = "Worked during time off",
     };
 
     private readonly ICurrentUser _currentUser;
@@ -64,8 +70,9 @@ public sealed class AttendanceAlertInbox
         ILeaveEntitlementRepository entitlements, ILeaveApprovalRepository leaveApprovals, ISender sender, IInboxDecisionJournal journal,
         IUnitOfWork unitOfWork, IDateTimeProvider clock,
         AttendanceDeductionService? deductions = null, IAttendanceAlertDeductionRepository? deductionRows = null,
-        IEmployeeAttendancePeriodReader? periods = null)
+        IEmployeeAttendancePeriodReader? periods = null, INotificationDispatcher? notifications = null)
     {
+        _notifications = notifications;
         _periods = periods;
         _deductions = deductions;
         _deductionRows = deductionRows;
@@ -84,6 +91,7 @@ public sealed class AttendanceAlertInbox
     private readonly AttendanceDeductionService? _deductions;
     private readonly IAttendanceAlertDeductionRepository? _deductionRows;
     private readonly IEmployeeAttendancePeriodReader? _periods;
+    private readonly INotificationDispatcher? _notifications;
 
     public static string SignalLabel(string signal) => SignalLabels.GetValueOrDefault(signal, "Attendance alert");
 
@@ -217,6 +225,11 @@ public sealed class AttendanceAlertInbox
         var deduction = _deductionRows is null ? null : (await _deductionRows.ListByAlertsAsync(tenantId, [alert.Id], ct)).GetValueOrDefault(alert.Id);
         var charged = deduction?.Status == AttendanceAlertDeductionStatuses.Charged;
         IReadOnlyList<InboxFilterOption> outcomes =
+            alert.SignalKey == AttendanceAlertSignals.WorkedDuringTimeOff ?
+        [
+            new(AttendanceAlertResolveOutcomes.TimeOffReturned, "Give the time off back - it was a working day"),
+            new(AttendanceAlertResolveOutcomes.TimeOffKept, "Keep as time off - the balance stays the same"),
+        ] :
         [
             new(AttendanceAlertResolveOutcomes.Excused, charged ? "Excused - stop counting it and refund the deduction" : "Excused - stop counting it"),
             new(AttendanceAlertResolveOutcomes.Confirmed, "Confirmed - keep counting it"),
@@ -226,10 +239,11 @@ public sealed class AttendanceAlertInbox
         {
             new("signal", "Alert", null, SignalLabel(alert.SignalKey)),
             new("work_date", "Day", null, alert.WorkDate.ToString("yyyy-MM-dd"), "date"),
-            new("outcome", "Outcome", null, alert.Outcome ?? AttendanceAlertResolveOutcomes.Confirmed, "select", actionable, null, outcomes),
+            new("outcome", "Outcome", null, alert.Outcome ?? AttendanceAlertResolveOutcomes.DefaultFor(alert.SignalKey), "select", actionable, null, outcomes),
         };
         // Right after "Day": the clock time that made it late/early, the expected one and by how much.
         changes.InsertRange(2, await ClockTimesAsync(tenantId, alert, ct));
+        changes.InsertRange(2, await WorkedTimeOffFactsAsync(tenantId, alert, ct));
         if (isAbsence && actionable)
             changes.Add(new("leaveTypeId", "Time off type (convert to time off)", null, null, "select", true, null,
                 await LeaveTypeOptionsAsync(tenantId, alert, ct)));
@@ -241,7 +255,7 @@ public sealed class AttendanceAlertInbox
             alert.SignalKey, alert.WorkDate, alert.Severity, alert.Status, alert.Outcome, alert.ConvertedLeaveRequestId,
             details = string.IsNullOrWhiteSpace(alert.DetailsJson) ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(alert.DetailsJson),
         }, Web);
-        var payload = actionable ? JsonSerializer.Serialize(new { outcome = AttendanceAlertResolveOutcomes.Confirmed }, Web) : null;
+        var payload = actionable ? JsonSerializer.Serialize(new { outcome = AttendanceAlertResolveOutcomes.DefaultFor(alert.SignalKey) }, Web) : null;
         return new InboxItemDetail(item, Steps(alert, people), $"{SignalLabel(alert.SignalKey)} · {alert.WorkDate:dd MMM yyyy}",
             changes, null, null, null, payload, extra, await DeductionFactsAsync(tenantId, alert, deduction, ct));
     }
@@ -270,6 +284,33 @@ public sealed class AttendanceAlertInbox
         if (minutes > 0)
             changes.Add(new("minutes", late ? "Late by" : "Left early by", null, Duration(minutes)));
         return changes;
+    }
+
+    private async Task<(AttendancePeriodData Data, IReadOnlyList<WorkedTimeOff> Worked)?> WorkedTimeOffAsync(
+        Guid tenantId, AttendanceAlert alert, CancellationToken ct)
+    {
+        if (_periods is null || alert.SignalKey != AttendanceAlertSignals.WorkedDuringTimeOff)
+            return null;
+        var data = await _periods.LoadAsync(tenantId, alert.EmployeeId, alert.LegalEntityId, new EmployeePeriod(alert.WorkDate, alert.WorkDate), ct);
+        var record = data.Records.FirstOrDefault(r => r.Date == alert.WorkDate);
+        return record is null ? null : (data, AttendancePeriodCalculator.WorkedDuringTimeOff(record, data));
+    }
+
+    /// <summary>What the reviewer weighs: when the person worked, their time off that day and how much of it they worked.
+    /// The time off type is left out - an attendance reviewer may not be allowed to see it.</summary>
+    private async Task<IReadOnlyList<InboxChange>> WorkedTimeOffFactsAsync(Guid tenantId, AttendanceAlert alert, CancellationToken ct)
+    {
+        if (await WorkedTimeOffAsync(tenantId, alert, ct) is not { Worked.Count: > 0 } found)
+            return [];
+        var record = found.Data.Records.First(r => r.Date == alert.WorkDate);
+        string Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, found.Data.Timezone).ToString("h:mm tt", CultureInfo.InvariantCulture);
+        string LocalOn(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, found.Data.Timezone).ToString("d MMM h:mm tt", CultureInfo.InvariantCulture);
+        return
+        [
+            new("clocked", "Clocked in", null, $"{Local(record.ActualStart!.Value)} - {Local(record.ActualEnd!.Value)}"),
+            new("time_off", "Time off", null, string.Join(", ", found.Worked.Select(w => $"{LocalOn(w.Leave.StartAt)} - {LocalOn(w.Leave.EndAt)}"))),
+            new("minutes", "Worked during it", null, Duration(found.Worked.Sum(w => w.Minutes))),
+        ];
     }
 
     /// <summary>"09:12" → "9:12 AM".</summary>
@@ -333,6 +374,12 @@ public sealed class AttendanceAlertInbox
             return Result<InboxActionResult>.Conflict(AlreadyResolved);
         if (!await CanReviewAsync(alert, callerEmployeeId, ct))
             return Result<InboxActionResult>.Forbidden(AttendanceInboxSourceProvider.MissingPermission);
+        var isTimeOffWork = alert.SignalKey == AttendanceAlertSignals.WorkedDuringTimeOff;
+        if ((outcome is AttendanceAlertResolveOutcomes.TimeOffReturned or AttendanceAlertResolveOutcomes.TimeOffKept) != isTimeOffWork)
+            return Result<InboxActionResult>.UnprocessableEntity(isTimeOffWork ? TimeOffOutcomeOnly : NotTimeOffWork);
+        IReadOnlyList<Guid> workedLeaveIds = outcome == AttendanceAlertResolveOutcomes.TimeOffReturned
+            ? (await WorkedTimeOffAsync(tenantId, alert, ct))?.Worked.Select(w => w.Leave.Id).ToList() ?? []
+            : [];
         Guid? leaveTypeId = null;
         if (outcome == AttendanceAlertResolveOutcomes.ConvertToLeave)
         {
@@ -358,6 +405,14 @@ public sealed class AttendanceAlertInbox
                     alert.ConvertedLeaveRequestId = leave.Value;
                     stored = AttendanceAlertOutcomes.ConvertedToLeave;
                 }
+                IReadOnlyList<ReturnedTimeOffDay>? returned = null;
+                if (outcome == AttendanceAlertResolveOutcomes.TimeOffReturned)
+                {
+                    var result = await _sender.Send(new ReturnWorkedTimeOffCommand(alert.EmployeeId, alert.WorkDate, workedLeaveIds), t);
+                    if (!result.IsSuccess)
+                        throw new Refused(Result<InboxActionResult>.Failure(result.Error ?? "The time off could not be given back.", result.StatusCode ?? 409));
+                    returned = result.Value;
+                }
                 var now = _clock.UtcNow;
                 alert.Status = AttendanceAlertStatuses.Resolved;
                 alert.Outcome = stored;
@@ -375,9 +430,11 @@ public sealed class AttendanceAlertInbox
                 {
                     Id = Guid.NewGuid(), TenantId = tenantId, Source = AttendanceInboxKinds.Source, Kind = AttendanceInboxKinds.Alert,
                     ItemId = alert.Id, Action = InboxJournalActions.Resolve(stored), ActorEmployeeId = callerEmployeeId,
-                    BeforeJson = before.ToJson(), AfterJson = (Snapshot(alert) with { LeaveUpdatedAt = leaveUpdatedAt }).ToJson(),
+                    BeforeJson = before.ToJson(), AfterJson = (Snapshot(alert) with { LeaveUpdatedAt = leaveUpdatedAt, ReturnedDays = returned }).ToJson(),
                     Comment = alert.Note, DecidedAt = now, CreatedAt = now,
                 }, t);
+                if (isTimeOffWork)
+                    await NotifyTimeOffDecisionAsync(tenantId, alert, callerEmployeeId, returned, undone: false, t);
                 await _alerts.SaveChangesAsync(t);
                 return Result<InboxActionResult>.Success(new InboxActionResult([alert.EmployeeId, callerEmployeeId]));
             }, ct);
@@ -388,6 +445,37 @@ public sealed class AttendanceAlertInbox
             return refused.Result;
         }
     }
+
+    /// <summary>Tells the employee what was decided about the day they worked, or that the decision was undone.</summary>
+    internal async Task NotifyTimeOffDecisionAsync(
+        Guid tenantId, AttendanceAlert alert, Guid reviewerEmployeeId, IReadOnlyList<ReturnedTimeOffDay>? days, bool undone, CancellationToken ct)
+    {
+        var employee = await _employees.GetByIdAsync(tenantId, alert.EmployeeId, ct);
+        if (_notifications is null || employee is null || employee.UserId == Guid.Empty)
+            return;
+        var reviewer = await _employees.GetByIdAsync(tenantId, reviewerEmployeeId, ct);
+        var name = reviewer is null ? "Your approver" : $"{reviewer.FirstName} {reviewer.LastName}".Trim();
+        var day = alert.WorkDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+        // Unpaid time off has no balance to return to.
+        var amounts = string.Join(" and ", (days ?? []).Where(d => d.PaidHours > 0m).GroupBy(d => d.LeaveTypeName)
+            .Select(g => string.Create(CultureInfo.InvariantCulture, $"{g.Sum(d => d.PaidHours):0.##} h of {g.Key}")));
+        var message = (undone, days is not null) switch
+        {
+            (true, true) => $"{name} undid giving back your time off on {day}, so it counts as time off again"
+                + (amounts.Length > 0 ? $" ({amounts})." : ".") + " It will be reviewed again.",
+            (true, false) => $"{name} undid the decision about your time off on {day}. It will be reviewed again.",
+            (false, true) => $"{name} gave back your time off on {day} because you worked"
+                + (amounts.Length > 0 ? $": {amounts} returned to your balance." : "."),
+            _ => $"You worked on {day}, but {name} kept it as time off. Your balance is unchanged.",
+        };
+        if (!undone && alert.Note is { } note)
+            message += $" Note: {note}";
+        await _notifications.SendTemplatedAsync(tenantId, employee.UserId, WorkedTimeOffTemplate,
+            new Dictionary<string, string> { ["workDate"] = day, ["reviewerName"] = name, ["message"] = message },
+            InboxNotificationNavigation.RelatedEntityType(AttendanceInboxKinds.Source, AttendanceInboxKinds.Alert), alert.Id, ct);
+    }
+
+    public const string WorkedTimeOffTemplate = "worked_time_off_reviewed";
 
     private sealed class Refused(Result<InboxActionResult> result) : Exception(result.Error)
     {
@@ -406,9 +494,7 @@ public sealed class AttendanceAlertInbox
         AttendanceInboxActions.Resolve, "Resolve", "primary", NeedsComment: false, NeedsPayload: true,
         new Dictionary<string, string>
         {
-            ["outcomes"] = alert.SignalKey == AttendanceAlertSignals.AbsentDays
-                ? $"{AttendanceAlertResolveOutcomes.Excused},{AttendanceAlertResolveOutcomes.Confirmed},{AttendanceAlertResolveOutcomes.ConvertToLeave}"
-                : $"{AttendanceAlertResolveOutcomes.Excused},{AttendanceAlertResolveOutcomes.Confirmed}",
+            ["outcomes"] = string.Join(',', AttendanceAlertResolveOutcomes.For(alert.SignalKey)),
         });
 
     private static InboxItem Item(

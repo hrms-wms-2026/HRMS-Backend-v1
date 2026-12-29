@@ -31,6 +31,8 @@ using ONEVO.Application.Features.TimeAttendance.Team.Services;
 using ONEVO.Application.Features.WorkManagement.Planner.Services;
 using ONEVO.Domain.Features.Monitoring.CheckIn.Entities;
 using ONEVO.Domain.Features.Monitoring.Exceptions.Entities;
+using ONEVO.Application.Features.TimeAttendance.Alerts;
+using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Queries;
@@ -58,7 +60,8 @@ public sealed class AttendanceReadHandler(
     IExceptionRepository? exceptionCases = null,
     IEmployeeAttendancePeriodReader? periodReader = null,
     IEmployeeWorkScheduleProvider? workSchedules = null,
-    IClockInExemptionRepository? exemptions = null)
+    IClockInExemptionRepository? exemptions = null,
+    IAttendanceAlertResolutionLookup? alertResolutions = null)
     : IRequestHandler<GetAttendanceTodayQuery, Result<AttendanceTodayResponse>>,
       IRequestHandler<GetMyAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
       IRequestHandler<GetCoveredAttendanceHistoryQuery, Result<PagedResult<AttendanceHistoryRow>>>,
@@ -407,6 +410,14 @@ public sealed class AttendanceReadHandler(
             .GroupBy(request => request.EmployeeId)
             .ToDictionary(group => group.Key, group => group.ToArray());
 
+        // Days a reviewer gave back because the person worked are working days again, not time off.
+        var resolutions = alertResolutions is null || leavesByEmployee.Count == 0
+            ? null
+            : await alertResolutions.ExcusedDatesForEmployeesAsync(currentUser.TenantId, employeeIds, from, to, ct);
+        bool TimeOffReturned(Guid employeeId, DateOnly date) =>
+            resolutions is not null && resolutions.TryGetValue(employeeId, out var bySignal)
+            && bySignal.TryGetValue(AttendanceAlertSignals.WorkedDuringTimeOff, out var dates) && dates.Contains(date);
+
         var legalEntity = legalEntities is not null && legalEntityId is Guid entityIdForRead
             ? await legalEntities.GetByIdForTenantAsync(currentUser.TenantId, entityIdForRead, ct)
             : null;
@@ -463,7 +474,8 @@ public sealed class AttendanceReadHandler(
         {
             var hasApprovedLeave = leavesByEmployee.TryGetValue(record.EmployeeId, out var employeeLeaves)
                 && employeeLeaves.Any(request => DateOnly.FromDateTime(request.StartAt.UtcDateTime) <= record.Date
-                    && DateOnly.FromDateTime(request.EndAt.UtcDateTime) >= record.Date);
+                    && DateOnly.FromDateTime(request.EndAt.UtcDateTime) >= record.Date)
+                && !TimeOffReturned(record.EmployeeId, record.Date);
             var schedule = new AttendanceSchedule(
                 record.ScheduledStart is not null && record.ScheduledEnd is not null
                     ? "configured"

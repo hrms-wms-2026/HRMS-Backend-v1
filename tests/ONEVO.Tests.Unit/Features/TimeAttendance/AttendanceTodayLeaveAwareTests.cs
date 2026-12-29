@@ -42,6 +42,13 @@ public sealed class AttendanceTodayLeaveAwareTests
     }
 
     [Fact]
+    public async Task Today_ListsApprovedTimeOffForTheClockInWarning()
+    {
+        (await CreateFixture(approvedLeave: true).Service.GetTodayAsync()).Value!.TimeOff.Should().ContainSingle();
+        (await CreateFixture().Service.GetTodayAsync()).Value!.TimeOff.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Today_ApprovedLeaveWithClockInReturnsWorkedDuringTimeOff()
     {
         var fixture = CreateFixture(

@@ -55,6 +55,7 @@ public sealed class EmployeeAttendancePeriodReader(
         }
 
         var leaves = await leaveRequests.ListApprovedCoveringAsync(tenantId, [employeeId], period.From, period.To, ct);
+        var partlyCancelled = await leaveRequests.ListPartiallyCancelledCoveringAsync(tenantId, [employeeId], period.From, period.To, ct);
 
         var employee = await employees.GetByIdAsync(tenantId, employeeId, ct);
         var holidays = (await calendarEvents.ListHolidayDatesAsync(tenantId, period.From, period.To, ct)).ToHashSet();
@@ -89,6 +90,7 @@ public sealed class EmployeeAttendancePeriodReader(
             records, timezone, now, clock.Today, ScheduleOn(period.To).BreakMinutes,
             breakMinutesByDate, leaves, rangeStart, rangeEnd, workdays, excused, threshold,
             BreakAllowanceForDate: d => ScheduleOn(d).BreakMinutes,
-            ClockInExemptOn: d => exempt.IsExempt(employeeId, d));
+            ClockInExemptOn: d => exempt.IsExempt(employeeId, d),
+            PartlyCancelledLeaves: partlyCancelled);
     }
 }

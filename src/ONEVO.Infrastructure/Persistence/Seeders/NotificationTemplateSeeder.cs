@@ -252,6 +252,12 @@ public class NotificationTemplateSeeder : IHostedService
             },
             new()
             {
+                Id = Guid.NewGuid(), Code = "worked_time_off_reviewed",
+                InAppTitleTemplate = "Your time off on {{workDate}}",
+                InAppBodyTemplate = "{{message}}"
+            },
+            new()
+            {
                 Id = Guid.NewGuid(), Code = "work_area_change_request_created",
                 InAppTitleTemplate = "Work-area change requested",
                 InAppBodyTemplate = "{{employeeName}} requested {{requestedWorkArea}} work for {{date}}."

@@ -90,6 +90,28 @@ public class CancelLeaveRequestCommandHandlerTests
         result.Error.Should().Be(LeaveCancellationMessages.Rejected);
     }
 
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(9, true)]
+    [InlineData(11, false)]
+    public async Task Handle_OneDayOffToday_CanBeCancelledOnlyUntilItEnds(int endHour, bool ended)
+    {
+        // The harness clock is 10:00 on the business date.
+        var today = new DateOnly(2026, 8, 22);
+        var harness = Harness.Create(
+            LeaveRequestStatuses.Approved, paidHours: 8m, pendingHours: 0m, usedHours: 8m,
+            start: today, end: today, businessDate: today);
+        harness.Request.EndAt = new DateTimeOffset(today, new TimeOnly(endHour, 0), TimeSpan.Zero);
+
+        var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(harness.Request.Id, null, null, null), CancellationToken.None);
+
+        result.IsSuccess.Should().Be(!ended);
+        harness.Entitlement.UsedHours.Should().Be(ended ? 8m : 0m);
+        harness.Request.Status.Should().Be(ended ? LeaveRequestStatuses.Approved : LeaveRequestStatuses.Cancelled);
+        if (ended)
+            result.Error.Should().Be(LeaveCancellationMessages.PeriodPassed);
+    }
+
     [Fact]
     public async Task Handle_FullyPassed_ReturnsProductMessage()
     {
@@ -134,6 +156,27 @@ public class CancelLeaveRequestCommandHandlerTests
         result.StatusCode.Should().Be(403);
         harness.Request.Status.Should().Be(LeaveRequestStatuses.Approved);
         harness.Entitlement.UsedHours.Should().Be(8m);
+    }
+
+    [Theory]
+    [InlineData(false, 8)] // 19-21 Aug, cancelled on the 21st: the 19th was given back, the 20th was taken
+    [InlineData(true, 16)] // the whole request undone: only the two days not given back yet
+    public async Task Handle_ADayAlreadyGivenBackIsNotRefundedTwice(bool undoWhole, int refunded)
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Approved, ownerIsCaller: !undoWhole, paidHours: 24m, pendingHours: 0m, usedHours: 16m,
+            start: new DateOnly(2026, 8, 19), end: new DateOnly(2026, 8, 21), businessDate: new DateOnly(2026, 8, 21));
+        harness.Request.ApprovedBy = harness.Caller.Id;
+        harness.Request.SubmittedOnBehalfOfBy = harness.Caller.UserId;
+        harness.Allocations.AddRange(
+            [Allocation(harness, new(2026, 8, 19), 8m), Allocation(harness, new(2026, 8, 20), 8m), Allocation(harness, new(2026, 8, 21), 8m)]);
+        harness.Allocations[0].Status = LeaveRequestDayAllocationStatuses.Cancelled;
+
+        var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(
+            harness.Request.Id, "Reverted", null, null, RevertOfApproverBackdatedLeave: undoWhole), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.RestoredUsedHours.Should().Be(refunded);
+        harness.Entitlement.UsedHours.Should().Be(16m - refunded);
     }
 
     [Fact]
