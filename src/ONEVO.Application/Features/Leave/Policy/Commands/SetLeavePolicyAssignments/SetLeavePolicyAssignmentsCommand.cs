@@ -46,7 +46,7 @@ public sealed class SetLeavePolicyAssignmentsCommandHandler
         var tenantId = _currentUser.TenantId;
         var policy = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (policy is null)
-            return Result<LeavePolicyWriteResult>.NotFound("Leave policy not found.");
+            return Result<LeavePolicyWriteResult>.NotFound("Time off policy not found.");
         if (!policy.IsActive)
             return Result<LeavePolicyWriteResult>.Failure("Turn the policy back on before assigning it.");
 

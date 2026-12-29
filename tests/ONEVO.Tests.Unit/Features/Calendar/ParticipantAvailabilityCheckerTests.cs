@@ -111,7 +111,7 @@ public sealed class ParticipantAvailabilityCheckerTests
 
         var rows = await sut.CheckAsync(TenantId, me.Id, [me, other], Start, End, false, "Asia/Colombo", CancellationToken.None);
 
-        Assert.Equal("On leave", Assert.Single(rows, r => r.EmployeeId == me.Id).ConflictingEventTitle);
+        Assert.Equal("On time off", Assert.Single(rows, r => r.EmployeeId == me.Id).ConflictingEventTitle);
         Assert.Equal("Busy", Assert.Single(rows, r => r.EmployeeId == other.Id).ConflictingEventTitle);
     }
 
@@ -125,7 +125,7 @@ public sealed class ParticipantAvailabilityCheckerTests
 
         var row = Assert.Single(rows);
         Assert.Equal(CalendarConflictKinds.Leave, row.Kind);
-        Assert.Equal("On leave", row.ConflictingEventTitle);
+        Assert.Equal("On time off", row.ConflictingEventTitle);
     }
 
     [Fact]
@@ -157,6 +157,6 @@ public sealed class ParticipantAvailabilityCheckerTests
 
         var rows = await sut.CheckAsync(TenantId, me.Id, [me], Start, End, false, "Asia/Colombo", CancellationToken.None);
 
-        Assert.Equal("On leave", Assert.Single(rows).ConflictingEventTitle);
+        Assert.Equal("On time off", Assert.Single(rows).ConflictingEventTitle);
     }
 }

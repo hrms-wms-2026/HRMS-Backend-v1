@@ -20,7 +20,7 @@ namespace ONEVO.Application.Features.TimeAttendance.Inbox;
 public sealed class AttendanceAlertReverter : InboxDecisionReverterBase
 {
     public const string ChangedSince = "This alert changed after your decision, so it can no longer be undone.";
-    public const string LeaveChangedSince = "The leave created from this alert changed after your decision, so it can no longer be undone.";
+    public const string LeaveChangedSince = "The time off created from this alert changed after your decision, so it can no longer be undone.";
     public const string RevertReason = "Reverted from Inbox";
 
     private readonly IAttendanceAlertRepository _alerts;
@@ -77,7 +77,7 @@ public sealed class AttendanceAlertReverter : InboxDecisionReverterBase
         {
             var cancelled = await _sender.Send(new CancelLeaveRequestCommand(leaveId, RevertReason, null, null, RevertOfApproverBackdatedLeave: true), ct);
             if (!cancelled.IsSuccess)
-                return Result<InboxActionResult>.Failure(cancelled.Error ?? "The leave could not be cancelled.", cancelled.StatusCode ?? 409);
+                return Result<InboxActionResult>.Failure(cancelled.Error ?? "The time off could not be cancelled.", cancelled.StatusCode ?? 409);
         }
         var before = AttendanceAlertSnapshot.Parse(decision.BeforeJson)!;
         alert.Status = before.Status;

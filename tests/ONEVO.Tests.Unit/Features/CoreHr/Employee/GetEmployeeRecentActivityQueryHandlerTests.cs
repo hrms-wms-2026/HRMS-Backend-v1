@@ -83,7 +83,7 @@ public sealed class GetEmployeeRecentActivityQueryHandlerTests
         var result = await CreateHandler().Handle(new GetEmployeeRecentActivityQuery(_employeeId), CancellationToken.None);
 
         var items = result.Value!.Items;
-        items.Select(i => i.Action).Should().Equal("Clocked in", "Changed task status", "Requested leave", "Joined");
+        items.Select(i => i.Action).Should().Equal("Clocked in", "Changed task status", "Requested time off", "Joined");
         items[1].Target.Should().Be("WEB-12 Fix cart");
         items[1].Detail.Should().Be("→ In review");
         items[0].Id.Should().StartWith("attendance_clock_in:");

@@ -164,7 +164,7 @@ public sealed class CreateConfigurationTemplateCommandHandlerTests
 
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(400);
-        result.Error.Should().Contain("at least one leave type");
+        result.Error.Should().Contain("at least one time off type");
         _templates.Verify(t => t.AddAsync(It.IsAny<ConfigurationTemplate>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

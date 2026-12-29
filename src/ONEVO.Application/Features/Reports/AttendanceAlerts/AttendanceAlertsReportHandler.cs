@@ -201,7 +201,7 @@ public sealed class AttendanceAlertsReportHandler(
         AttendanceAlertsFilters.Open => "Open",
         AttendanceAlertsFilters.Excused => "Excused",
         AttendanceAlertsFilters.Confirmed => "Confirmed",
-        AttendanceAlertsFilters.ConvertedToLeave => "Converted to leave",
+        AttendanceAlertsFilters.ConvertedToLeave => "Converted to time off",
         _ => state,
     };
 

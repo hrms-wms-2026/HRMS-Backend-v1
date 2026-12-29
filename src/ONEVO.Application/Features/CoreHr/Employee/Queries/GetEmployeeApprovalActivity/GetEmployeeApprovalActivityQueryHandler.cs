@@ -33,7 +33,7 @@ public sealed class GetEmployeeApprovalActivityQueryHandler(
 
     private static readonly Dictionary<string, string> Labels = new()
     {
-        ["leave"] = "Leave request",
+        ["leave"] = "Time off request",
         ["attendance_correction"] = "Attendance correction",
         ["work_area_change"] = "Work area change",
         ["location_change"] = "Location change",

@@ -8,7 +8,7 @@ public static class LeaveBalanceAuditCsvBuilder
     public static LeaveExportFile Build(IReadOnlyList<LeaveBalanceAuditResponse> rows)
     {
         var sb = new StringBuilder();
-        sb.Append("Employee Number,Employee Name,Leave Type,Change Type,Hours Changed,Balance After,Reason,Date\n");
+        sb.Append("Employee Number,Employee Name,Time Off Type,Change Type,Hours Changed,Balance After,Reason,Date\n");
 
         foreach (var row in rows)
         {
@@ -23,7 +23,7 @@ public static class LeaveBalanceAuditCsvBuilder
               .Append('\n');
         }
 
-        return new LeaveExportFile(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", "leave-balance-audit.csv");
+        return new LeaveExportFile(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", "time-off-balance-audit.csv");
     }
 
     // Quotes a field only when it contains a comma, quote, or newline - minimal CSV escaping,

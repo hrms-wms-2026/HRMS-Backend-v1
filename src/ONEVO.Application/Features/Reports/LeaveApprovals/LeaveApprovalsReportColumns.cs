@@ -12,7 +12,7 @@ public static class LeaveApprovalsReportColumns
         new("employeeNumber", "Employee No", r => r.EmployeeNumber),
         new("name", "Name", r => r.Name),
         new("department", "Department", r => r.Department ?? string.Empty),
-        new("leaveType", "Leave type", r => r.LeaveType),
+        new("leaveType", "Time off type", r => r.LeaveType),
         new("startDate", "From", r => r.StartDate),
         new("endDate", "To", r => r.EndDate),
         new("hours", "Hours", r => r.Hours),
@@ -41,9 +41,9 @@ public static class LeaveApprovalsReportColumns
         LeaveApprovalsReportResponse report, IReadOnlyList<ReportColumn<LeaveApprovalsReportRow>> columns)
     {
         var t = report.Totals;
-        return ReportFileWriter.Xlsx("Leave approvals", report.Rows, columns,
+        return ReportFileWriter.Xlsx("Time off approvals", report.Rows, columns,
         [
-            ("Report", "Leave approvals"),
+            ("Report", "Time off approvals"),
             ("Submitted from", report.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ("Submitted to", report.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ("Generated (UTC)", report.GeneratedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
@@ -65,5 +65,5 @@ public static class LeaveApprovalsReportColumns
         ReportFileWriter.Csv(report.Rows, columns, FileBaseName(report));
 
     private static string FileBaseName(LeaveApprovalsReportResponse report) =>
-        $"leave-approvals-{report.From:yyyy-MM-dd}-to-{report.To:yyyy-MM-dd}";
+        $"time-off-approvals-{report.From:yyyy-MM-dd}-to-{report.To:yyyy-MM-dd}";
 }

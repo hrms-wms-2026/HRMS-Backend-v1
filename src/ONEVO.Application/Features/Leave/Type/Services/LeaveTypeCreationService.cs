@@ -30,10 +30,10 @@ public sealed class LeaveTypeCreationService
         var code = NormalizeCode(request.Code);
 
         if (await _leaveTypes.ExistsByNameAsync(tenantId, name, excludingLeaveTypeId: null, ct))
-            return Result<LeaveTypeResponse>.Conflict("A leave type with this name already exists.");
+            return Result<LeaveTypeResponse>.Conflict("A time off type with this name already exists.");
 
         if (await _leaveTypes.ExistsByCodeAsync(tenantId, code, excludingLeaveTypeId: null, ct))
-            return Result<LeaveTypeResponse>.Conflict("A leave type with this code already exists.");
+            return Result<LeaveTypeResponse>.Conflict("A time off type with this code already exists.");
 
         var entity = new LeaveTypeEntity
         {

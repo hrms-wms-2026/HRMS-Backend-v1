@@ -103,7 +103,7 @@ public sealed class EmployeeDirectoryReportHandlerTests
 
         row.Should().BeEquivalentTo(new EmployeeDirectoryReportRow(
             ann.Id, "E1", "Ann Able", "Alpha", "Developer", "Mia Manager", "Full-Time", "Acme Ltd", "Hybrid",
-            "e1@example.test", "On leave", new DateOnly(2024, 12, 11), 2.0m));
+            "e1@example.test", "On time off", new DateOnly(2024, 12, 11), 2.0m));
     }
 
     [Fact]

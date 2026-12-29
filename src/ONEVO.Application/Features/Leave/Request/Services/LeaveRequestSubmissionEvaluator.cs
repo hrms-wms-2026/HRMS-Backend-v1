@@ -173,7 +173,7 @@ public sealed class LeaveRequestSubmissionEvaluator
 
         var leaveType = await _leaveTypes.GetByIdAsync(tenantId, leaveTypeId, ct);
         if (leaveType is null || !leaveType.IsActive)
-            return Result<LeaveRequestEvaluation>.NotFound("The selected leave type no longer exists.");
+            return Result<LeaveRequestEvaluation>.NotFound("The selected time off type no longer exists.");
 
         if (leaveType.ApplicableGender is LeaveGenderRestrictions.Male or LeaveGenderRestrictions.Female
             && !string.Equals(target.Gender, leaveType.ApplicableGender, StringComparison.OrdinalIgnoreCase))
@@ -222,7 +222,7 @@ public sealed class LeaveRequestSubmissionEvaluator
             return Result<LeaveRequestEvaluation>.Failure(LeaveRequestMessages.Blackout);
 
         if (_options.RequireReason && string.IsNullOrWhiteSpace(reason))
-            return Result<LeaveRequestEvaluation>.Failure("A reason is required for this leave request.");
+            return Result<LeaveRequestEvaluation>.Failure("A reason is required for this time off request.");
 
         var documentAfter = leaveType.DocumentRequiredAfterHours;
         var needsDocument = leaveType.RequiresDocument

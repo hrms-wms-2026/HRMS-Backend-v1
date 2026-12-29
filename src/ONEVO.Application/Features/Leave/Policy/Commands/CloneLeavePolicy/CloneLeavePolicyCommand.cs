@@ -42,11 +42,11 @@ public sealed class CloneLeavePolicyCommandHandler : IRequestHandler<CloneLeaveP
         var tenantId = _currentUser.TenantId;
         var source = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (source is null)
-            return Result<Guid>.NotFound("Leave policy not found.");
+            return Result<Guid>.NotFound("Time off policy not found.");
 
         var name = request.Name.Trim();
         if (await _policies.ExistsByNameAsync(tenantId, name, excludingPolicyId: null, ct))
-            return Result<Guid>.Conflict("A leave policy with this name already exists.");
+            return Result<Guid>.Conflict("A time off policy with this name already exists.");
 
         var today = _clock.Today;
         var versions = await _policies.ListVersionsTrackedAsync(tenantId, [source.Id], ct);

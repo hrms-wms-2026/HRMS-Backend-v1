@@ -31,11 +31,11 @@ public sealed class LeavePolicyCreationService
     {
         var leaveType = await _policies.GetLeaveTypeAsync(tenantId, request.LeaveTypeId, ct);
         if (leaveType is null || !leaveType.IsActive)
-            return Result<LeavePolicyWriteResult>.NotFound("The selected leave type no longer exists.");
+            return Result<LeavePolicyWriteResult>.NotFound("The selected time off type no longer exists.");
 
         var name = request.Name.Trim();
         if (await _policies.ExistsByNameAsync(tenantId, name, excludingPolicyId: null, ct))
-            return Result<LeavePolicyWriteResult>.Conflict("A leave policy with this name already exists.");
+            return Result<LeavePolicyWriteResult>.Conflict("A time off policy with this name already exists.");
 
         var missing = await _policies.ListMissingTargetsAsync(tenantId, request.Assignments, ct);
         if (missing.Count > 0)

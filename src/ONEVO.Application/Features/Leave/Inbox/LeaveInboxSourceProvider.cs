@@ -83,7 +83,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
     }
 
     public string Source => LeaveInboxKinds.Source;
-    public string Label => "Leave";
+    public string Label => "Time off";
 
     public async Task<InboxSourceCounts> CountAsync(Guid tenantId, Guid callerEmployeeId, CancellationToken ct)
     {
@@ -147,7 +147,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             var typeNames = await _approvals.ListLeaveTypeNamesAsync(tenantId, onBehalf.Select(r => r.LeaveTypeId).Distinct().ToList(), ct);
             foreach (var request in onBehalf)
                 items.TryAdd(request.Id, Item(ListRow.Of(request, employees.GetValueOrDefault(request.EmployeeId), null,
-                    typeNames.GetValueOrDefault(request.LeaveTypeId, "Leave"), Holder(holders, request.Id)),
+                    typeNames.GetValueOrDefault(request.LeaveTypeId, "Time off"), Holder(holders, request.Id)),
                     InboxDirections.Sent, IsOpen(request), SentActions(request, caller.Id)));
         }
 
@@ -197,7 +197,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         static InboxFilterOption Option(string value, string label) => new(value, label);
         return
         [
-            new("leave_type", "Leave type", true, items.Select(i => (Id: i.Facets["leave_type"][0], Name: i.ActionType))
+            new("leave_type", "Time off type", true, items.Select(i => (Id: i.Facets["leave_type"][0], Name: i.ActionType))
                 .DistinctBy(t => t.Id).OrderBy(t => t.Name).Select(t => Option(t.Id, t.Name)).ToList()),
             new("employee", "Employee", true, items.Where(i => i.RequestedBy is not null).Select(i => i.RequestedBy!)
                 .DistinctBy(p => p.Id).OrderBy(p => p.Name).Select(p => Option(p.Id.ToString(), p.Name)).ToList()),
@@ -265,7 +265,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
 
         var before = await _approvals.GetStateAsync(tenantId, id, ct);
         if (before is null)
-            return Result<InboxActionResult>.NotFound("Leave request not found.");
+            return Result<InboxActionResult>.NotFound("Time off request not found.");
         var beforeJson = LeaveDecisionSnapshot.Of(before).ToJson();
         // The approve form always carries the dates; only changed dates take the edit-and-approve path.
         var edited = EditedRange(body) is { } range && (range.StartAt != before.Request.StartAt || range.EndAt != before.Request.EndAt)
@@ -293,9 +293,9 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
     {
         var before = await _approvals.GetStateAsync(tenantId, id, ct);
         if (before is null)
-            return Result<InboxActionResult>.NotFound("Leave request not found.");
+            return Result<InboxActionResult>.NotFound("Time off request not found.");
         if (before.Request.EmployeeId != callerEmployeeId)
-            return Result<InboxActionResult>.Forbidden("Only the requester can cancel this leave request.");
+            return Result<InboxActionResult>.Forbidden("Only the requester can cancel this time off request.");
         DateOnly? effective = DateOnly.TryParse(effectiveDate, CultureInfo.InvariantCulture, out var date) ? date : null;
         var beforeJson = LeaveDecisionSnapshot.Of(before).ToJson();
         return await JournaledAsync(tenantId, id, LeaveInboxActions.Cancel, callerEmployeeId, reason, beforeJson, async t =>
@@ -318,7 +318,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         var state = await _approvals.GetStateAsync(tenantId, id, ct);
         var caller = await _employees.GetByIdAsync(tenantId, callerEmployeeId, ct);
         if (state is null || caller is null)
-            return Result<InboxActionResult>.NotFound("Leave request not found.");
+            return Result<InboxActionResult>.NotFound("Time off request not found.");
         if (!LeavePendingApprovals.IsActionable(state, caller.Id))
             return Result<InboxActionResult>.Forbidden("This request is not waiting on you.");
 
@@ -541,7 +541,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         var pending = IsOpen(request);
         var changes = new List<InboxChange>
         {
-            new("leave_type", "Leave type", null, state.LeaveTypeName),
+            new("leave_type", "Time off type", null, state.LeaveTypeName),
             new("startAt", "From", null, request.StartAt.ToString("O"), "datetime", Editable: editable),
             new("endAt", "To", null, request.EndAt.ToString("O"), "datetime", Editable: editable),
             new("total_hours", "Total", null, request.TotalHours.ToString("0.##", CultureInfo.InvariantCulture), "hours"),
@@ -613,9 +613,9 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         if (state.Request.Status is LeaveRequestStatuses.Approved or LeaveRequestStatuses.Rejected or LeaveRequestStatuses.Cancelled)
             steps.Add(new InboxStep("final", state.Request.Status switch
             {
-                LeaveRequestStatuses.Approved => "Leave approved",
-                LeaveRequestStatuses.Rejected => "Leave rejected",
-                _ => "Leave cancelled",
+                LeaveRequestStatuses.Approved => "Time off approved",
+                LeaveRequestStatuses.Rejected => "Time off rejected",
+                _ => "Time off cancelled",
             }, null, state.Request.UpdatedAt, InboxStepStates.Done, state.Request.CancellationReason));
         return steps;
     }

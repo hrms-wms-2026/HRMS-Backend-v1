@@ -220,7 +220,7 @@ public sealed class GetEmployeeHistoryQueryHandlerTests
         var result = await CreateHandler().Handle(new GetEmployeeHistoryQuery(_employeeId), CancellationToken.None);
 
         var leave = result.Value!.Events.Single(e => e.Kind == "leave_approved");
-        leave.Title.Should().Be("Leave approved");
+        leave.Title.Should().Be("Time off approved");
         leave.Detail.Should().Be("Annual leave (24 h)");
         leave.Date.Should().Be(new DateOnly(2026, 8, 28));
         var checklist = result.Value.Events.Single(e => e.Kind == "checklist_completed");

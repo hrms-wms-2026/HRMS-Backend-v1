@@ -90,7 +90,7 @@ public sealed class SystemConfigurationTemplateSeeder : IHostedService
                 Id = new Guid("b2000000-0000-4000-8000-000000000001"),
                 TemplateKey = TimeOffLkStandardKey,
                 TemplateType = ConfigurationTemplate.TypeTimeOffPolicy,
-                Name = "Sri Lanka standard leave",
+                Name = "Sri Lanka standard time off",
                 Description = "Annual, Casual, Sick, Maternity and No-pay leave with one policy each, for all employees. Amounts are hours at 8 hours a day.",
                 Version = 1,
                 ModuleKeysJson = """["leave"]""",
@@ -175,7 +175,7 @@ public sealed class SystemConfigurationTemplateSeeder : IHostedService
                 Task(4, "Return ID / access card", "employee", 0),
                 Task(5, "Revoke system access and email", "it", 0),
                 Task(6, "Exit interview", "hr", 0, isRequired: false),
-                Task(7, "Final settlement (salary, leave, EPF/ETF)", "hr", 7),
+                Task(7, "Final settlement (salary, time off, EPF/ETF)", "hr", 7),
                 Task(8, "Issue experience / service letter", "hr", 7),
             ]),
         ]);

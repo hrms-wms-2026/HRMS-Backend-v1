@@ -55,7 +55,7 @@ public sealed class TimeOffPolicyTemplateExecutor : IConfigurationTemplateExecut
             errors.Add($"schema_version must be {TimeOffPolicyTemplatePayloadV1.CurrentSchemaVersion}.");
         if (payload.LeaveTypes is not { Count: > 0 })
         {
-            errors.Add("leave_types must list at least one leave type.");
+            errors.Add("leave_types must list at least one time off type.");
             return errors;
         }
 
@@ -128,7 +128,7 @@ public sealed class TimeOffPolicyTemplateExecutor : IConfigurationTemplateExecut
             var code = LeaveTypeCreationService.NormalizeCode(type.Code);
             if (await _leaveTypes.ExistsByCodeAsync(tenantId, code, excludingLeaveTypeId: null, ct))
             {
-                warnings.Add($"Leave type {code} skipped: a leave type with this code already exists (its {type.Policies.Count} polic{(type.Policies.Count == 1 ? "y was" : "ies were")} skipped too).");
+                warnings.Add($"Time off type {code} skipped: a time off type with this code already exists (its {type.Policies.Count} polic{(type.Policies.Count == 1 ? "y was" : "ies were")} skipped too).");
                 continue;
             }
 
@@ -137,14 +137,14 @@ public sealed class TimeOffPolicyTemplateExecutor : IConfigurationTemplateExecut
             {
                 if (typeResult.StatusCode == 409)
                 {
-                    warnings.Add($"Leave type {code} skipped: {typeResult.Error}");
+                    warnings.Add($"Time off type {code} skipped: {typeResult.Error}");
                     continue;
                 }
-                throw new ConfigurationTemplateExecutionException($"Leave type {code} could not be created: {typeResult.Error}");
+                throw new ConfigurationTemplateExecutionException($"Time off type {code} could not be created: {typeResult.Error}");
             }
 
             var leaveTypeId = typeResult.Value!.Id;
-            created.Add($"Leave type {code} ({type.Name.Trim()})");
+            created.Add($"Time off type {code} ({type.Name.Trim()})");
 
             foreach (var policy in type.Policies)
             {
@@ -156,19 +156,19 @@ public sealed class TimeOffPolicyTemplateExecutor : IConfigurationTemplateExecut
                 {
                     if (policyResult.StatusCode == 409)
                     {
-                        warnings.Add($"Leave policy \"{policyName}\" skipped: {policyResult.Error}");
+                        warnings.Add($"Time off policy \"{policyName}\" skipped: {policyResult.Error}");
                         continue;
                     }
-                    throw new ConfigurationTemplateExecutionException($"Leave policy \"{policyName}\" could not be created: {policyResult.Error}");
+                    throw new ConfigurationTemplateExecutionException($"Time off policy \"{policyName}\" could not be created: {policyResult.Error}");
                 }
 
                 if (policyResult.Value!.PolicyId is null)
                 {
-                    warnings.Add($"Leave policy \"{policyName}\" skipped: a company already has another policy for this leave type.");
+                    warnings.Add($"Time off policy \"{policyName}\" skipped: a company already has another policy for this time off type.");
                     continue;
                 }
 
-                created.Add($"Leave policy \"{policyName}\" for {code}");
+                created.Add($"Time off policy \"{policyName}\" for {code}");
             }
         }
 
