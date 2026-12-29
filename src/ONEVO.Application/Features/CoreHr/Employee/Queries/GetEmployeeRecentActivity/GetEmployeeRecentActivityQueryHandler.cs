@@ -25,7 +25,7 @@ public sealed class GetEmployeeRecentActivityQueryHandler(
     {
         ["attendance_clock_in"] = "Clocked in",
         ["attendance_clock_out"] = "Clocked out",
-        ["leave_requested"] = "Requested leave",
+        ["leave_requested"] = "Requested time off",
         ["attendance_correction_requested"] = "Requested an attendance correction",
         ["work_area_change_requested"] = "Requested a work area change",
         ["location_change_requested"] = "Requested a location change",

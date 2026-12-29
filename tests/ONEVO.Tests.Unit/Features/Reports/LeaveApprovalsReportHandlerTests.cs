@@ -305,7 +305,7 @@ public sealed class LeaveApprovalsReportHandlerTests
         var file = await Handler().Handle(new ExportLeaveApprovalsReportQuery(
             From, To, null, null, null, "csv", ["status", "hoursToDecide"]), CancellationToken.None);
         file.IsSuccess.Should().BeTrue();
-        file.Value!.FileName.Should().Be("leave-approvals-2026-12-01-to-2026-12-14.csv");
+        file.Value!.FileName.Should().Be("time-off-approvals-2026-12-01-to-2026-12-14.csv");
         Encoding.UTF8.GetString(file.Value.Content).Should().Contain("Employee No,Name,Status,Hours to decide");
 
         var xlsx = await Handler().Handle(new ExportLeaveApprovalsReportQuery(From, To, null, null, null, null), CancellationToken.None);

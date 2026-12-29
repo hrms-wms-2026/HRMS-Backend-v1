@@ -94,7 +94,7 @@ public sealed class LeaveApprovalDecisionService
                 BalanceAfter = LeaveApprovalMapper.CalculateRemaining(
                     state.Entitlement.TotalHours, state.Entitlement.CarriedForwardHours,
                     state.Entitlement.UsedHours, state.Entitlement.PendingHours),
-                Reason = "Leave request auto-approved (no approval required)",
+                Reason = "Time off request auto-approved (no approval required)",
                 RelatedRequestId = state.Request.Id, CreatedAt = now, CreatedBy = _currentUser.UserId
             }, ct);
         }
@@ -446,7 +446,7 @@ public sealed class LeaveApprovalDecisionService
                     ChangeType = LeaveBalanceChangeTypes.Deduction,
                     HoursChanged = -state.Request.PaidHours,
                     BalanceAfter = balanceAfter,
-                    Reason = "Leave request approved",
+                    Reason = "Time off request approved",
                     RelatedRequestId = state.Request.Id,
                     CreatedAt = _clock.UtcNow,
                     CreatedBy = _currentUser.UserId

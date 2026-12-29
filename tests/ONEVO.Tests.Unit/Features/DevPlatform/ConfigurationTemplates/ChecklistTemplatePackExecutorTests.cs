@@ -120,7 +120,7 @@ public sealed class ChecklistTemplatePackExecutorTests
             definitions, TenantId, Guid.NewGuid(), match.Template.Id, "offboarding", employeeUserId, lastDay, ChecklistTaskDueRuleMode.OffsetDays);
         rows.Should().HaveCount(8);
         rows.Should().Contain(r => r.TaskTitle == "Return laptop and equipment" && r.AssignedToId == employeeUserId && r.DueDate == lastDay);
-        rows.Should().Contain(r => r.TaskTitle == "Final settlement (salary, leave, EPF/ETF)" && r.AssignedToId == OwnerUserId && r.DueDate == lastDay.AddDays(7));
+        rows.Should().Contain(r => r.TaskTitle == "Final settlement (salary, time off, EPF/ETF)" && r.AssignedToId == OwnerUserId && r.DueDate == lastDay.AddDays(7));
     }
 
     [Fact]

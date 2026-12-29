@@ -44,8 +44,8 @@ public sealed class LeaveApprovalEmailOutboxHandler : IOutboxMessageHandler
         if (employee is null || string.IsNullOrWhiteSpace(employee.Email)) return;
         await _email.SendAsync(
             employee.Email,
-            "Your leave request was approved",
-            $"<p>Your leave from {payload.StartAt:yyyy-MM-dd} to {payload.EndAt:yyyy-MM-dd} was approved.</p>",
+            "Your time off request was approved",
+            $"<p>Your time off from {payload.StartAt:yyyy-MM-dd} to {payload.EndAt:yyyy-MM-dd} was approved.</p>",
             ct);
     }
 
@@ -56,8 +56,8 @@ public sealed class LeaveApprovalEmailOutboxHandler : IOutboxMessageHandler
         if (employee is null || string.IsNullOrWhiteSpace(employee.Email)) return;
         await _email.SendAsync(
             employee.Email,
-            "Your leave request was rejected",
-            $"<p>Your leave from {payload.StartAt:yyyy-MM-dd} to {payload.EndAt:yyyy-MM-dd} was rejected.</p><p>{System.Net.WebUtility.HtmlEncode(payload.Reason)}</p>",
+            "Your time off request was rejected",
+            $"<p>Your time off from {payload.StartAt:yyyy-MM-dd} to {payload.EndAt:yyyy-MM-dd} was rejected.</p><p>{System.Net.WebUtility.HtmlEncode(payload.Reason)}</p>",
             ct);
     }
 
@@ -68,8 +68,8 @@ public sealed class LeaveApprovalEmailOutboxHandler : IOutboxMessageHandler
         if (employee is null || string.IsNullOrWhiteSpace(employee.Email)) return;
         await _email.SendAsync(
             employee.Email,
-            "A leave request was cancelled",
-            $"<p>Leave from {payload.OriginalStartAt:yyyy-MM-dd} to {payload.OriginalEndAt:yyyy-MM-dd} was cancelled.</p>",
+            "A time off request was cancelled",
+            $"<p>Time off from {payload.OriginalStartAt:yyyy-MM-dd} to {payload.OriginalEndAt:yyyy-MM-dd} was cancelled.</p>",
             ct);
     }
 }

@@ -343,11 +343,11 @@ public static class PermissionCatalog
         Assignable(LegalEntity.Delete, "org_structure", "Deactivate (soft-delete) a legal entity."),
 
         // Leave: the permissions every Time Off endpoint checks. Their module key "leave" is the Time Off module in the catalog.
-        Assignable(Leave.Read, "leave", "View leave records for all employees in scope."),
-        Assignable(Leave.ReadTeam, "leave", "View leave records for direct reports only."),
-        Assignable(Leave.Create, "leave", "Apply for leave on behalf of others."),
-        Assignable(Leave.Approve, "leave", "Approve or reject leave requests."),
-        Assignable(Leave.Manage, "leave", "Manage leave types, policies, balances."),
+        Assignable(Leave.Read, "leave", "View time off records for all employees in scope."),
+        Assignable(Leave.ReadTeam, "leave", "View time off records for direct reports only."),
+        Assignable(Leave.Create, "leave", "Apply for time off on behalf of others."),
+        Assignable(Leave.Approve, "leave", "Approve or reject time off requests."),
+        Assignable(Leave.Manage, "leave", "Manage time off types, policies, balances."),
 
         // time_off:* codes are not checked by any endpoint and belong to no catalog module.
         Assignable(TimeOff.Read, "time_off", "View time off records for all employees in scope."),
@@ -473,7 +473,7 @@ public static class PermissionCatalog
         Definition(Employees.ReadOwn, "core_hr", "View your own employee record. Granted automatically with Core HR.", PermissionKind.AutoGranted),
         Definition(Attendance.ReadOwn, "core_hr", "View your own attendance. Granted automatically with Core HR.", PermissionKind.AutoGranted),
         Definition(Attendance.WriteOwn, "core_hr", "Record your own attendance. Granted automatically with Core HR.", PermissionKind.AutoGranted),
-        Definition(Leave.ReadOwn, "leave", "View and request your own leave. Granted automatically with Leave.", PermissionKind.AutoGranted),
+        Definition(Leave.ReadOwn, "leave", "View and request your own time off. Granted automatically with Time Off.", PermissionKind.AutoGranted),
         Definition(Workforce.Dashboard, "workforce", "View your own workforce dashboard. Granted automatically with Workforce Intelligence.", PermissionKind.AutoGranted),
 
         // Added by PermissionResolver from the DerivedPermissions trigger lists.

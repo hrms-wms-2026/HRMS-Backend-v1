@@ -36,11 +36,11 @@ public sealed class GetLeavePolicyQueryHandler : IRequestHandler<GetLeavePolicyQ
         var today = _clock.Today;
         var policy = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (policy is null)
-            return Result<LeavePolicyResponse>.NotFound("Leave policy not found.");
+            return Result<LeavePolicyResponse>.NotFound("Time off policy not found.");
 
         var versions = await _policies.ListVersionsTrackedAsync(tenantId, [policy.Id], ct);
         if (versions.Count == 0)
-            return Result<LeavePolicyResponse>.NotFound("Leave policy has no versions.");
+            return Result<LeavePolicyResponse>.NotFound("Time off policy has no versions.");
         var blackouts = (await _policies.ListBlackoutsAsync(tenantId, versions.Select(v => v.Id).ToList(), ct))
             .ToLookup(b => b.LeavePolicyVersionId);
         var authors = await _policies.GetUserNamesAsync(

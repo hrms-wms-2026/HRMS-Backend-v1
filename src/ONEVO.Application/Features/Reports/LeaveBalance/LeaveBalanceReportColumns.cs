@@ -13,7 +13,7 @@ public static class LeaveBalanceReportColumns
         new("name", "Name", r => r.Name),
         new("department", "Department", r => r.Department ?? string.Empty),
         new("legalEntity", "Legal entity", r => r.LegalEntity ?? string.Empty),
-        new("leaveType", "Leave type", r => r.LeaveType),
+        new("leaveType", "Time off type", r => r.LeaveType),
         new("entitledHours", "Entitled (hours)", r => r.EntitledHours),
         new("carriedForwardHours", "Carried forward (hours)", r => r.CarriedForwardHours),
         new("usedHours", "Used (hours)", r => r.UsedHours),
@@ -29,20 +29,20 @@ public static class LeaveBalanceReportColumns
         ReportFileWriter.Resolve(All, RequiredKeys, keys);
 
     public static ReportFile Xlsx(LeaveBalanceReportResponse report, IReadOnlyList<ReportColumn<LeaveBalanceReportRow>> columns) =>
-        ReportFileWriter.Xlsx("Leave balance", report.Rows, columns,
+        ReportFileWriter.Xlsx("Time off balance", report.Rows, columns,
         [
-            ("Report", "Leave balance"),
+            ("Report", "Time off balance"),
             ("Year", report.Year),
             ("Generated (UTC)", report.GeneratedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
             ("Rows", report.Totals.Rows),
             ("Employees", report.Totals.Employees),
             ("Remaining hours", report.Totals.RemainingHours),
             ("Negative balances", report.Totals.NegativeRows),
-            ("Note", "Hours as on Leave → Entitlements. Remaining = entitled + carried forward − used − pending."),
+            ("Note", "Hours as on Settings → Time Off → Entitlements. Remaining = entitled + carried forward − used − pending."),
         ], FileBaseName(report));
 
     public static ReportFile Csv(LeaveBalanceReportResponse report, IReadOnlyList<ReportColumn<LeaveBalanceReportRow>> columns) =>
         ReportFileWriter.Csv(report.Rows, columns, FileBaseName(report));
 
-    private static string FileBaseName(LeaveBalanceReportResponse report) => $"leave-balance-{report.Year}";
+    private static string FileBaseName(LeaveBalanceReportResponse report) => $"time-off-balance-{report.Year}";
 }

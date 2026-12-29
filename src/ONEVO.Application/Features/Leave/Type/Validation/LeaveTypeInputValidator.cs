@@ -22,7 +22,7 @@ public abstract class LeaveTypeInputValidator<T> : AbstractValidator<T> where T 
     protected LeaveTypeInputValidator()
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(100)
-            .WithMessage("Leave type name is required and cannot exceed 100 characters.");
+            .WithMessage("Time off type name is required and cannot exceed 100 characters.");
 
         RuleFor(x => x.Color).Must(LeaveCalendarOptions.IsValidHexColor)
             .WithMessage("Colour must be a #RRGGBB hex colour.");

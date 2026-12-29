@@ -46,7 +46,7 @@ public class LeaveApprovalDecisionServiceTests
         var harness = Harness.Create(LeaveRequestStatuses.Pending, selfApprove: true);
         var result = await harness.Sut.ApproveAsync(harness.Request.Id, null, CancellationToken.None);
         result.StatusCode.Should().Be(409);
-        result.Error.Should().Contain("cannot approve your own leave");
+        result.Error.Should().Contain("cannot approve your own time off");
     }
 
     [Fact]

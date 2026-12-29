@@ -19,7 +19,7 @@ public static class AttendanceAlertsReportColumns
         new("resolvedBy", "Resolved by", r => r.ResolvedBy ?? string.Empty),
         new("resolvedOn", "Resolved", r => r.ResolvedOn ?? string.Empty),
         new("note", "Note", r => r.Note ?? string.Empty),
-        new("deductedHours", "Leave deducted (h)", r => r.DeductedHours),
+        new("deductedHours", "Time off deducted (h)", r => r.DeductedHours),
         new("deductionStatus", "Deduction", r => r.DeductionStatus ?? string.Empty),
         new("leaveType", "Deducted from", r => r.LeaveType ?? string.Empty),
         new("detectedOn", "Raised", r => r.DetectedOn),
@@ -47,9 +47,9 @@ public static class AttendanceAlertsReportColumns
             ("Open", t.Open),
             ("Excused", t.Excused),
             ("Confirmed", t.Confirmed),
-            ("Converted to leave", t.ConvertedToLeave),
-            ("Leave deducted (h)", t.DeductedHours),
-            ("Note", "Leave deducted counts charged and pending deductions; refunded ones are left out."),
+            ("Converted to time off", t.ConvertedToLeave),
+            ("Time off deducted (h)", t.DeductedHours),
+            ("Note", "Time off deducted counts charged and pending deductions; refunded ones are left out."),
         ], FileBaseName(report));
     }
 

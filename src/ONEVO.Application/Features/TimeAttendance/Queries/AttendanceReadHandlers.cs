@@ -704,7 +704,7 @@ public sealed class AttendanceReadHandler(
             TeamTodayLeave? leaveBlock = null;
             if (mapped.ShowLeaveDetail && hasApprovedLeave)
             {
-                var leaveTypeName = leaveTypeNames.TryGetValue(leaveRequest!.LeaveTypeId, out var name) ? name : "Leave";
+                var leaveTypeName = leaveTypeNames.TryGetValue(leaveRequest!.LeaveTypeId, out var name) ? name : "Time off";
                 var endsOn = DateOnly.FromDateTime(
                     TimeZoneInfo.ConvertTime(leaveRequest.EndAt, scheduleResolution.TimeZone).DateTime);
                 leaveBlock = new TeamTodayLeave(leaveTypeName, endsOn);
@@ -796,7 +796,7 @@ public sealed class AttendanceReadHandler(
         "clocked_out" => "Clocked Out",
         "absent" => "Absent",
         "not_started" => "Not Started",
-        "on_leave" => "On Leave",
+        "on_leave" => "On time off",
         "not_scheduled" => "Not Scheduled",
         "not_required" => "Not Required",
         _ => teamStatus,

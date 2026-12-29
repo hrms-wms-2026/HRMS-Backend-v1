@@ -42,7 +42,7 @@ public sealed class AddLeavePolicyVersionCommandHandler : IRequestHandler<AddLea
         var tenantId = _currentUser.TenantId;
         var policy = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (policy is null)
-            return Result<Guid>.NotFound("Leave policy not found.");
+            return Result<Guid>.NotFound("Time off policy not found.");
         if (!policy.IsActive)
             return Result<Guid>.Failure("Turn the policy back on before changing its rules.");
 
@@ -56,7 +56,7 @@ public sealed class AddLeavePolicyVersionCommandHandler : IRequestHandler<AddLea
             return Result<Guid>.Failure("A version of this policy already starts on that date. Choose a later date.");
         // Replacing a future version deletes it, which the leave_policy_version_id keys refuse once it is used.
         if (sameDay is not null && await _policies.IsVersionInUseAsync(tenantId, sameDay.Id, ct))
-            return Result<Guid>.Failure("Leave requests or balances already use the version that starts on that date. Choose a later date.");
+            return Result<Guid>.Failure("Time off requests or balances already use the version that starts on that date. Choose a later date.");
 
         var versionNumber = sameDay?.VersionNumber ?? versions.Select(v => v.VersionNumber).DefaultIfEmpty(0).Max() + 1;
         var (version, blackouts) = LeavePolicyVersionFactory.Create(

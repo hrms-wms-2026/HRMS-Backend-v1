@@ -220,7 +220,7 @@ public sealed class InboxChatProjector : IInboxChatProjector
     {
         "excused" => "cleared - no issue",
         "confirmed" => "kept on record",
-        "convert_to_leave" => "counted as leave",
+        "convert_to_leave" => "counted as time off",
         null or "" => "resolved",
         _ => $"resolved - {Humanize(outcome)}",
     };
