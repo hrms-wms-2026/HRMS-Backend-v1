@@ -29,10 +29,12 @@ public static class AttendanceAlertsFilters
     public const string Excused = "excused";
     public const string Confirmed = "confirmed";
     public const string ConvertedToLeave = "converted_to_leave";
+    public const string TimeOffReturned = "time_off_returned";
+    public const string TimeOffKept = "time_off_kept";
     public const string WithDeduction = "with_deduction";
 
-    public static readonly IReadOnlyList<string> States = [Open, Excused, Confirmed, ConvertedToLeave];
-    public static readonly IReadOnlyList<string> All = [Open, Excused, Confirmed, ConvertedToLeave, WithDeduction];
+    public static readonly IReadOnlyList<string> States = [Open, Excused, Confirmed, ConvertedToLeave, TimeOffReturned, TimeOffKept];
+    public static readonly IReadOnlyList<string> All = [.. States, WithDeduction];
 }
 
 /// <summary>
@@ -76,6 +78,7 @@ public sealed record AttendanceAlertsReportRow(
     int? DaysOpen);
 
 public sealed record AttendanceAlertsReportTotals(
-    int Alerts, int Employees, int Open, int Excused, int Confirmed, int ConvertedToLeave, decimal DeductedHours);
+    int Alerts, int Employees, int Open, int Excused, int Confirmed, int ConvertedToLeave, decimal DeductedHours,
+    int TimeOffReturned = 0, int TimeOffKept = 0);
 
 public sealed record AttendanceAlertsReportOption(Guid Id, string Name);

@@ -172,13 +172,21 @@ public sealed class AttendanceTodayStateService(
             context.LocalDayWindow.Start,
             context.LocalDayWindow.End,
             ct);
-        var hasApprovedLeave = leaveRequests is not null
-            && (await leaveRequests.ListApprovedCoveringAsync(
+        var approvedLeave = leaveRequests is null
+            ? []
+            : await leaveRequests.ListApprovedCoveringAsync(
                 tenantId,
                 [context.Employee.Id],
                 context.WorkDate,
                 context.WorkDate,
-                ct)).Count != 0;
+                ct);
+        var hasApprovedLeave = approvedLeave.Count != 0;
+        DateTimeOffset? dayStart = null;
+        if (context.Schedule.Start is TimeOnly scheduledStart)
+        {
+            var local = context.WorkDate.ToDateTime(scheduledStart);
+            dayStart = new DateTimeOffset(local, context.TimeZone.GetUtcOffset(local));
+        }
         var breakUsage = CalculateBreakUsage(breakRecords, context.LocalDayWindow, context.LocalNow);
         var breakState = ResolveBreakState(
             attendanceRecord,
@@ -297,7 +305,9 @@ public sealed class AttendanceTodayStateService(
             PreviousOpenSession: previousOpenSession,
             ClockInRequired: context.ClockInRequired,
             ShiftName: context.WorkSchedule.ShiftName,
-            ShiftColour: context.WorkSchedule.ShiftColour));
+            ShiftColour: context.WorkSchedule.ShiftColour,
+            TimeOff: approvedLeave.Select(leave => new AttendanceTodayTimeOff(
+                leave.StartAt, leave.EndAt, dayStart is { } start && leave.StartAt <= start && leave.EndAt > start)).ToArray()));
     }
 
     private async Task<PolicyResolution> ResolvePolicyAsync(

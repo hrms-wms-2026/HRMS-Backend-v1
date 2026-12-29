@@ -15,7 +15,8 @@ public sealed class EfAttendanceAlertRepository : IAttendanceAlertRepository
     {
         var rows = await _db.AttendanceAlerts.AsNoTracking()
             .Where(a => a.TenantId == tenantId && a.EmployeeId == employeeId && a.WorkDate >= from && a.WorkDate <= to
-                        && (a.Outcome == AttendanceAlertOutcomes.Excused || a.Outcome == AttendanceAlertOutcomes.ConvertedToLeave))
+                        && (a.Outcome == AttendanceAlertOutcomes.Excused || a.Outcome == AttendanceAlertOutcomes.ConvertedToLeave
+                            || a.Outcome == AttendanceAlertOutcomes.TimeOffReturned))
             .Select(a => new { a.SignalKey, a.WorkDate })
             .ToListAsync(ct);
         return rows.GroupBy(r => r.SignalKey)
@@ -30,7 +31,8 @@ public sealed class EfAttendanceAlertRepository : IAttendanceAlertRepository
 
         var rows = await _db.AttendanceAlerts.AsNoTracking()
             .Where(a => a.TenantId == tenantId && employeeIds.Contains(a.EmployeeId) && a.WorkDate >= from && a.WorkDate <= to
-                        && (a.Outcome == AttendanceAlertOutcomes.Excused || a.Outcome == AttendanceAlertOutcomes.ConvertedToLeave))
+                        && (a.Outcome == AttendanceAlertOutcomes.Excused || a.Outcome == AttendanceAlertOutcomes.ConvertedToLeave
+                            || a.Outcome == AttendanceAlertOutcomes.TimeOffReturned))
             .Select(a => new { a.EmployeeId, a.SignalKey, a.WorkDate })
             .ToListAsync(ct);
         return rows.GroupBy(r => r.EmployeeId)

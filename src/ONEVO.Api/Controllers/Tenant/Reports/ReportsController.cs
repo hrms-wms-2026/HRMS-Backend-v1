@@ -69,7 +69,7 @@ public sealed class ReportsController(IMediator mediator) : ControllerBase
 
     /// <summary>
     /// Attendance alerts: every attendance alert in the range (work date), for the people the caller covers with
-    /// attendance:read. Repeat states=... (open, excused, confirmed, converted_to_leave: any match) and add
+    /// attendance:read. Repeat states=... (open, excused, confirmed, converted_to_leave, time_off_returned, time_off_kept: any match) and add
     /// with_deduction to keep only alerts that charge leave.
     /// </summary>
     [HttpGet("attendance-alerts")]

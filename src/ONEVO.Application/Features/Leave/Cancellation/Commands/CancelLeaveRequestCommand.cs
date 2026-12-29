@@ -143,6 +143,10 @@ public sealed class CancelLeaveRequestCommandHandler
 
         var classification = classificationResult.Value!;
         var now = _clock.UtcNow;
+        // The classifier compares dates only, so a day off that ended earlier today still passed as "not started"
+        // and refunded in full. Once it has ended it is taken (same rule as the Inbox cancel action).
+        if (!command.RevertOfApproverBackdatedLeave && state.Request.EndAt <= now)
+            return Result<CancelLeaveRequestResponse>.Conflict(LeaveCancellationMessages.PeriodPassed);
         var trimmedReason = string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim();
 
         _repository.SetExpectedVersion(state.Request, command.ExpectedVersion);
@@ -195,8 +199,10 @@ public sealed class CancelLeaveRequestCommandHandler
         }
         else if (classification.Kind == LeaveCancellationKind.ApprovedFull)
         {
-            restoredUsedHours = state.Request.PaidHours;
-            affectedUnpaidHours = state.Request.UnpaidHours;
+            // A day already given back because it was worked (ReturnWorkedTimeOffCommand) is not refunded again.
+            var givenBack = allocations.Where(a => a.Status == LeaveRequestDayAllocationStatuses.Cancelled).ToList();
+            restoredUsedHours = state.Request.PaidHours - givenBack.Sum(a => a.PaidHoursUnit);
+            affectedUnpaidHours = state.Request.UnpaidHours - givenBack.Sum(a => a.UnpaidHoursUnit);
             if (state.Entitlement is not null)
             {
                 state.Entitlement.UsedHours = Math.Max(0m, state.Entitlement.UsedHours - restoredUsedHours);

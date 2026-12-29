@@ -38,7 +38,7 @@ public static class NotificationEventCatalog
         ("leave_cancellations", "Time off cancelled", ["leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled"]),
         ("attendance_to_approve", "Attendance requests to approve", ["attendance_correction_request_created", "work_area_change_request_created"]),
         ("attendance_request_updates", "Attendance request updates",
-            ["attendance_correction_request_decided", "attendance_correction_request_cancelled", "attendance_clock_out_entered", "work_area_change_request_decided", "work_area_change_request_cancelled"]),
+            ["attendance_correction_request_decided", "attendance_correction_request_cancelled", "attendance_clock_out_entered", "worked_time_off_reviewed", "work_area_change_request_decided", "work_area_change_request_cancelled"]),
         ("attendance_schedule", "Work schedule changes", ["employee_work_schedule_changed"]),
         ("onboarding_position_approvals", "Position access to approve", [OnboardingPositionApprovalRequestedEventKey]),
         ("onboarding_seat_increases", "Seat increase requests", [OnboardingSeatIncreaseRequestedEventKey]),
@@ -101,7 +101,7 @@ public static class NotificationEventCatalog
         "conversation_member_added", "conversation_mentioned",
         // Time & Attendance
         "attendance_correction_request_created", "attendance_correction_request_decided", "attendance_correction_request_cancelled",
-        "attendance_clock_out_entered",
+        "attendance_clock_out_entered", "worked_time_off_reviewed",
         "work_area_change_request_created", "work_area_change_request_decided", "work_area_change_request_cancelled",
         "employee_work_schedule_changed",
         // Leave
@@ -172,6 +172,7 @@ public static class NotificationEventCatalog
         Shared("attendance_correction_request_created", "time_attendance", "Attendance correction request created", [V("employeeName")]),
         Shared("attendance_correction_request_decided", "time_attendance", "Attendance correction request decided", [V("decision")]),
         Shared("attendance_correction_request_cancelled", "time_attendance", "Attendance correction request cancelled", []),
+        Shared("worked_time_off_reviewed", "time_attendance", "Work during time off reviewed", [V("workDate"), V("reviewerName"), V("message")]),
         Shared("attendance_clock_out_entered", "time_attendance", "Clock-out entered by an approver", [V("enteredBy"), V("date"), V("time")]),
         Shared("work_area_change_request_created", "time_attendance", "Work area change request created", [V("employeeName"), V("requestedWorkArea"), V("date")]),
         Shared("work_area_change_request_decided", "time_attendance", "Work area change request decided", [V("decision"), V("date"), V("reviewComment")]),

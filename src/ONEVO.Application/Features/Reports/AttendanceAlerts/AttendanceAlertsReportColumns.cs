@@ -48,6 +48,8 @@ public static class AttendanceAlertsReportColumns
             ("Excused", t.Excused),
             ("Confirmed", t.Confirmed),
             ("Converted to time off", t.ConvertedToLeave),
+            ("Time off given back", t.TimeOffReturned),
+            ("Kept as time off", t.TimeOffKept),
             ("Time off deducted (h)", t.DeductedHours),
             ("Note", "Time off deducted counts charged and pending deductions; refunded ones are left out."),
         ], FileBaseName(report));

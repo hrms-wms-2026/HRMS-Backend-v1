@@ -26,7 +26,10 @@ public sealed record AttendancePeriodData(
     // BreakAllowanceMinutes applies to every date.
     Func<DateOnly, int?>? BreakAllowanceForDate = null,
     // Dates on which the employee's work mode needed no clock-in. Null = clock-in always required.
-    Func<DateOnly, bool>? ClockInExemptOn = null)
+    Func<DateOnly, bool>? ClockInExemptOn = null,
+    // Time off cancelled only from a later day on: its earlier days were still time off. Read for work done during
+    // time off; null = not loaded.
+    IReadOnlyList<LeaveRequest>? PartlyCancelledLeaves = null)
 {
     /// <summary>True when the employee did not have to clock in on <paramref name="date"/>.</summary>
     public bool IsClockInExempt(DateOnly date) => ClockInExemptOn?.Invoke(date) == true;
