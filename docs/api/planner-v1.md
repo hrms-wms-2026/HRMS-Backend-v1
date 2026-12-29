@@ -136,6 +136,20 @@ The tasks to focus on: open (not complete), not deleted, not meetings, and assig
               { "reason": "backlog", "count": 0, "items": [] } ] }
 ```
 
+## Delegates (`forEmployeeId`)
+
+A person can name delegates under `/api/v1/meetings/delegates`. `forEmployeeId` says whose planner to use; without it, or with the caller's own id, everything works as above. The grant is read from the database on every request, so revoking it or its expiry takes effect at once.
+
+| Endpoint | Meeting-only delegate | Delegate with `canPlanTasks` |
+|---|---|---|
+| `GET /me/range` | days are read-only; blocks show only their time | as the person sees them |
+| `GET /me/focus` | 404 | the person's focus list |
+| `POST`, `PATCH`, `DELETE /me/blocks` | 404 | writes the person's block, audits it and notifies them |
+
+For a meeting-only delegate a block has `taskTitle` "Planned time", empty `projectName` and `categoryName`, and an all-zero `taskId` and `projectId`.
+
+Range blocks carry a `version`. A delegate sends it back as `expectedVersion` when moving or removing a block; if the block changed in between, the answer is 409 `planner_block_changed`. `plannedByName` names the delegate who planned a block.
+
 ## Rules
 
 - **Block:**
@@ -165,4 +179,5 @@ The tasks to focus on: open (not complete), not deleted, not meetings, and assig
 | 400 | `planner_task_not_plannable` |
 | 400 | `planner_not_today` (v1; no longer returned, kept in client error maps during rollout) |
 | 409 | `planner_block_overlap` |
+| 409 | `planner_block_changed` (a delegate sent an `expectedVersion` that is no longer current) |
 | 404 | `planner_not_found` (not visible to the caller, same body for "does not exist") |
