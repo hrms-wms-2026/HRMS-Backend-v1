@@ -14,6 +14,8 @@ public static class PlannerErrorCodes
     public const string InvalidRange = "planner_invalid_range";
     /// <summary>A move or remove sent an expectedVersion the block no longer has: someone else wrote it first.</summary>
     public const string BlockChanged = "planner_block_changed";
+    /// <summary>The signed-in user has no employee profile in this tenant (e.g. an admin-only account), so there is no planner to show.</summary>
+    public const string NoEmployeeProfile = "planner_no_employee_profile";
 }
 
 /// <param name="TaskId">A task assigned to the caller that is not a meeting.</param>
