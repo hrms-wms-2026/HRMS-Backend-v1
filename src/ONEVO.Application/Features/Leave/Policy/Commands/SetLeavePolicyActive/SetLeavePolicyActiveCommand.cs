@@ -29,7 +29,7 @@ public sealed class SetLeavePolicyActiveCommandHandler : IRequestHandler<SetLeav
         var tenantId = _currentUser.TenantId;
         var policy = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (policy is null)
-            return Result.NotFound("Leave policy not found.");
+            return Result.NotFound("Time off policy not found.");
         if (policy.IsActive == request.IsActive)
             return Result.Success();
 

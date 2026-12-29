@@ -33,7 +33,7 @@ public sealed class DeleteLeavePolicyVersionCommandHandler : IRequestHandler<Del
         if (versions.Count == 1)
             return Result.Failure("A policy needs at least one version.");
         if (await _policies.IsVersionInUseAsync(tenantId, version.Id, ct))
-            return Result.Failure("Leave requests or balances already use this version, so it cannot be removed. Add a new version instead.");
+            return Result.Failure("Time off requests or balances already use this version, so it cannot be removed. Add a new version instead.");
 
         _policies.RemoveVersion(version);
         await _policies.SaveChangesAsync(ct);

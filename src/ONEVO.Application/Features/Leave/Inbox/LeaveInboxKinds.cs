@@ -13,7 +13,7 @@ public static class LeaveInboxKinds
     public const string Renderer = "leave-request";
 
     public static readonly InboxKindDescriptor Descriptor = new(
-        Source, Request, "Leave request", InboxCategories.Request,
+        Source, Request, "Time off request", InboxCategories.Request,
         InboxCapabilities.Chat | InboxCapabilities.EditBeforeApprove | InboxCapabilities.Revert
         | InboxCapabilities.Cancel | InboxCapabilities.Escalate,
         Renderer);

@@ -32,9 +32,9 @@ public sealed class AttendanceAlertInbox
 {
     public const int ReceivedLimit = 500;
     public const string AlreadyResolved = "This alert was already resolved.";
-    public const string BadOutcome = "Choose excused, confirmed or convert to leave.";
-    public const string ConvertOnlyAbsence = "Only an absence can be turned into leave.";
-    public const string LeaveTypeRequired = "Choose the leave type for the absence.";
+    public const string BadOutcome = "Choose excused, confirmed or convert to time off.";
+    public const string ConvertOnlyAbsence = "Only an absence can be turned into time off.";
+    public const string LeaveTypeRequired = "Choose the time off type for the absence.";
 
     private static readonly IReadOnlyDictionary<string, string> SignalLabels = new Dictionary<string, string>
     {
@@ -220,7 +220,7 @@ public sealed class AttendanceAlertInbox
         [
             new(AttendanceAlertResolveOutcomes.Excused, charged ? "Excused - stop counting it and refund the deduction" : "Excused - stop counting it"),
             new(AttendanceAlertResolveOutcomes.Confirmed, "Confirmed - keep counting it"),
-            .. isAbsence ? [new InboxFilterOption(AttendanceAlertResolveOutcomes.ConvertToLeave, "Convert to leave")] : Array.Empty<InboxFilterOption>(),
+            .. isAbsence ? [new InboxFilterOption(AttendanceAlertResolveOutcomes.ConvertToLeave, "Convert to time off")] : Array.Empty<InboxFilterOption>(),
         ];
         var changes = new List<InboxChange>
         {
@@ -231,7 +231,7 @@ public sealed class AttendanceAlertInbox
         // Right after "Day": the clock time that made it late/early, the expected one and by how much.
         changes.InsertRange(2, await ClockTimesAsync(tenantId, alert, ct));
         if (isAbsence && actionable)
-            changes.Add(new("leaveTypeId", "Leave type (convert to leave)", null, null, "select", true, null,
+            changes.Add(new("leaveTypeId", "Time off type (convert to time off)", null, null, "select", true, null,
                 await LeaveTypeOptionsAsync(tenantId, alert, ct)));
         if (alert.Note is { } note)
             changes.Add(new("note", "Note", null, note));
@@ -289,7 +289,7 @@ public sealed class AttendanceAlertInbox
     {
         if (deduction is null)
             return null;
-        var type = (await _leaveApprovals.ListLeaveTypeNamesAsync(tenantId, [deduction.LeaveTypeId], ct)).GetValueOrDefault(deduction.LeaveTypeId, "leave");
+        var type = (await _leaveApprovals.ListLeaveTypeNamesAsync(tenantId, [deduction.LeaveTypeId], ct)).GetValueOrDefault(deduction.LeaveTypeId, "time off");
         var amount = string.Create(CultureInfo.InvariantCulture, $"{deduction.Hours:0.##} h from {type}");
         return
         [
@@ -312,7 +312,7 @@ public sealed class AttendanceAlertInbox
         if (typeIds.Count == 0)
             return [];
         var names = await _leaveApprovals.ListLeaveTypeNamesAsync(tenantId, typeIds, ct);
-        return typeIds.Select(t => new InboxFilterOption(t.ToString(), names.GetValueOrDefault(t, "Leave"))).OrderBy(o => o.Label).ToList();
+        return typeIds.Select(t => new InboxFilterOption(t.ToString(), names.GetValueOrDefault(t, "Time off"))).OrderBy(o => o.Label).ToList();
     }
 
     // ---- resolve --------------------------------------------------------------------------------
@@ -354,7 +354,7 @@ public sealed class AttendanceAlertInbox
                     var leave = await _sender.Send(new CreateApproverBackdatedLeaveCommand(alert.EmployeeId, type, alert.WorkDate,
                         string.IsNullOrWhiteSpace(note) ? null : note.Trim()), t);
                     if (!leave.IsSuccess)
-                        throw new Refused(Result<InboxActionResult>.Failure(leave.Error ?? "The leave could not be created.", leave.StatusCode ?? 422));
+                        throw new Refused(Result<InboxActionResult>.Failure(leave.Error ?? "The time off could not be created.", leave.StatusCode ?? 422));
                     alert.ConvertedLeaveRequestId = leave.Value;
                     stored = AttendanceAlertOutcomes.ConvertedToLeave;
                 }

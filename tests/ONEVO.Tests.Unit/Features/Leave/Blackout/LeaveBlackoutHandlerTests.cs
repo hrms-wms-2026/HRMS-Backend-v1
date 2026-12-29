@@ -57,7 +57,7 @@ public class LeaveBlackoutHandlerTests
             "End date must be on or after the start date.",
             "Reason cannot exceed 200 characters.",
             "Legal entities must be distinct, non-empty ids (at most 100).",
-            "Leave types must be distinct, non-empty ids (at most 100)."
+            "Time off types must be distinct, non-empty ids (at most 100)."
         });
     }
 

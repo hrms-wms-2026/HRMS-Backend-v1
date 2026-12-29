@@ -38,7 +38,7 @@ public static class ParticipantAvailabilityRules
                 ? Min(leave.EndAt, DayStart(cancelFrom, p.Zone))
                 : leave.EndAt;
             if (leave.StartAt < end && leaveEnd > start)
-                rows.Add(Row(p, p.LeaveVisible ? "On leave" : "Busy", Max(start, leave.StartAt), Min(end, leaveEnd),
+                rows.Add(Row(p, p.LeaveVisible ? "On time off" : "Busy", Max(start, leave.StartAt), Min(end, leaveEnd),
                     CalendarConflictKinds.Leave));
         }
 

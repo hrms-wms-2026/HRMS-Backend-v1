@@ -340,8 +340,8 @@ public sealed class CancelLeaveRequestCommandHandler
             HoursChanged = restoredUsedHours,
             BalanceAfter = remaining,
             Reason = isPartial
-                ? (isHrCancel ? "Leave request partially cancelled by HR" : "Leave request partially cancelled")
-                : (isHrCancel ? "Leave request cancelled by HR" : "Leave request cancelled"),
+                ? (isHrCancel ? "Time off request partially cancelled by HR" : "Time off request partially cancelled")
+                : (isHrCancel ? "Time off request cancelled by HR" : "Time off request cancelled"),
             RelatedRequestId = state.Request.Id,
             CreatedAt = now,
             CreatedBy = _currentUser.UserId

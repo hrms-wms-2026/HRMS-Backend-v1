@@ -17,7 +17,7 @@ public static class AttendanceSummaryReportFileBuilder
         new("presentDays", "Present days", r => r.PresentDays),
         new("lateDays", "Late days", r => r.LateDays),
         new("absentDays", "Absent days", r => r.AbsentDays),
-        new("leaveDays", "Leave days", r => r.LeaveDays),
+        new("leaveDays", "Time off days", r => r.LeaveDays),
         new("pendingDays", "Not yet recorded", r => r.PendingDays),
         new("notRequiredDays", "Clock-in not required", r => r.NotRequiredDays),
         new("attendanceRate", "Attendance %", r => r.AttendanceRate),

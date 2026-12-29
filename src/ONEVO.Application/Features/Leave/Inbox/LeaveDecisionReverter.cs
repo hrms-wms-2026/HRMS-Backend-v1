@@ -21,8 +21,8 @@ namespace ONEVO.Application.Features.Leave.Inbox;
 /// </summary>
 public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
 {
-    public const string AlreadyStarted = "This leave has already started, so the approval can no longer be undone.";
-    public const string BalanceChanged = "The leave balance was recalculated or adjusted after this decision, so it can no longer be undone.";
+    public const string AlreadyStarted = "This time off has already started, so the approval can no longer be undone.";
+    public const string BalanceChanged = "The time off balance was recalculated or adjusted after this decision, so it can no longer be undone.";
     public const string ChangedSince = "This request changed after your decision (for example it was cancelled), so it can no longer be undone.";
     public const string NotUndoable = "This kind of decision cannot be undone from the Inbox.";
     public const string UndoneTemplate = "leave_request_decision_undone";

@@ -25,7 +25,7 @@ public class GetLeaveTypeQueryHandler : IRequestHandler<GetLeaveTypeQuery, Resul
 
         var entity = await _leaveTypes.GetByIdAsync(_currentUser.TenantId, request.LeaveTypeId, ct);
         if (entity is null)
-            return Result<LeaveTypeResponse>.NotFound("Leave type not found.");
+            return Result<LeaveTypeResponse>.NotFound("Time off type not found.");
 
         var policyCounts = await _leaveTypes.CountActivePoliciesByLeaveTypeAsync(_currentUser.TenantId, ct);
         return Result<LeaveTypeResponse>.Success(

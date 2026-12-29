@@ -48,7 +48,7 @@ public sealed class GetMyLeaveWorkWindowQueryHandler
         if (request.EmployeeId is Guid employeeId && employeeId != self?.Id)
         {
             if (!_currentUser.HasPermission(PermissionCatalog.Leave.Manage))
-                return Result<LeaveWorkWindowResponse>.Forbidden("Only leave managers can see another employee's hours.");
+                return Result<LeaveWorkWindowResponse>.Forbidden("Only time off managers can see another employee's hours.");
             employee = await _employees.GetByIdAsync(_currentUser.TenantId, employeeId, ct);
             if (employee is null)
                 return Result<LeaveWorkWindowResponse>.NotFound(LeaveRequestMessages.EmployeeNotFound);

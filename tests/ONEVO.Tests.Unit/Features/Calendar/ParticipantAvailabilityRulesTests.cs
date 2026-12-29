@@ -49,7 +49,7 @@ public sealed class ParticipantAvailabilityRulesTests
 
         var row = Assert.Single(rows);
         Assert.Equal(CalendarConflictKinds.Leave, row.Kind);
-        Assert.Equal("On leave", row.ConflictingEventTitle);
+        Assert.Equal("On time off", row.ConflictingEventTitle);
         Assert.Equal(Guid.Empty, row.ConflictingEventId);
         Assert.Equal(At(3, 10), row.OverlapStart);
         Assert.Equal(At(3, 11), row.OverlapEnd);

@@ -152,7 +152,7 @@ public sealed class GetEmployeeApprovalActivityQueryHandlerTests
         var result = await CreateHandler().Handle(new GetEmployeeApprovalActivityQuery(_employeeId, From, To), CancellationToken.None);
 
         var byKind = result.Value!.Items.ToDictionary(i => i.Kind);
-        byKind["leave"].Label.Should().Be("Leave request");
+        byKind["leave"].Label.Should().Be("Time off request");
         byKind["leave"].Detail.Should().Be("Annual leave · 2026-09-23 → 2026-09-25");
         byKind["attendance_correction"].Label.Should().Be("Attendance correction");
         byKind["attendance_correction"].Detail.Should().Be("2026-09-04 · clock out");
