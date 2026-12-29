@@ -225,6 +225,8 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         "employee_work_schedule_changed", // NotificationTemplateSeeder (employee work schedule override)
         "attendance_clock_out_entered", // NotificationTemplateSeeder (approver enters a missed clock-out)
         "worked_time_off_reviewed", // NotificationTemplateSeeder (approver decides on work during time off)
+        "time_off_informed", // NotificationTemplateSeeder (colleagues told that someone is away)
+        "time_off_informed_changed", // NotificationTemplateSeeder (the same colleagues told about a change)
     ];
 
     // Provider cards (platform_providers.provider_key) seeded for integrations added after the baseline.

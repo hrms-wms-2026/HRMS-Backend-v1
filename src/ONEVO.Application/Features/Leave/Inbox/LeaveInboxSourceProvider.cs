@@ -19,6 +19,7 @@ using ONEVO.Application.Features.Leave.Approval.Mappers;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Application.Features.Leave.Cancellation.Commands;
+using ONEVO.Application.Features.Leave.Informing;
 using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Leave.Common;
@@ -58,11 +59,12 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
     private readonly IEmployeeAuthorityResolver? _authority;
     private readonly ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository? _people;
     private readonly ONEVO.Application.Features.WorkManagement.Common.Services.ICallerIdentityResolver? _identity;
+    private readonly ILeaveInformedPeopleRepository _informed;
 
     public LeaveInboxSourceProvider(
         ICurrentUser currentUser, IEmployeeRepository employees, ILeaveApprovalRepository approvals, ILeaveRequestRepository requests,
         ISender sender, IInboxDecisionJournal journal, IUnitOfWork unitOfWork,
-        IConversationRepository conversations, IDateTimeProvider clock,
+        IConversationRepository conversations, IDateTimeProvider clock, ILeaveInformedPeopleRepository informed,
         IInboxEscalationRecorder? escalations = null, IPermissionRepository? permissions = null, IEmployeeAuthorityResolver? authority = null,
         ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository? people = null, ONEVO.Application.Features.WorkManagement.Common.Services.ICallerIdentityResolver? identity = null)
     {
@@ -80,6 +82,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         _unitOfWork = unitOfWork;
         _conversations = conversations;
         _clock = clock;
+        _informed = informed;
     }
 
     public string Source => LeaveInboxKinds.Source;
@@ -229,6 +232,8 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         else if (isApprover && _currentUser.HasPermission(LeaveApprovePermission)
                  && LeaveDecisionChangeRules.CanChange(state, caller.Id, _clock.UtcNow))
             actions.Add(new InboxAction(LeaveInboxActions.ChangeDecision, "Change decision", "neutral", NeedsComment: true, NeedsPayload: true));
+        if (TimeOffInformRules.CanInform(state, caller.Id, _currentUser, _clock.UtcNow))
+            actions.Add(new InboxAction(LeaveInboxActions.InformOthers, "Inform others", "neutral", NeedsComment: false, NeedsPayload: true));
         // Only the requester can cancel from the Inbox; approvers decide (approve/reject/change decision).
         if (isRequester)
             actions.AddRange(SentActions(state.Request, caller.Id));
@@ -241,10 +246,23 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             state.Request.Reason, Details(state), null,
             JsonSerializer.Serialize(new { startAt = state.Request.StartAt, endAt = state.Request.EndAt }),
             await ExtraAsync(tenantId, state, ct),
-            state.Request.Status == LeaveRequestStatuses.Pending && state.Request.ExceedsBalanceByHours > 0m
-                ? [new InboxFact("Over balance",
-                    $"{state.Request.ExceedsBalanceByHours:0.##} h — balance goes negative if approved")]
-                : null);
+            await FactsAsync(tenantId, state, showWhoWasTold: isRequester || isApprover || _currentUser.HasPermission(LeaveReadPermission), ct));
+    }
+
+    private async Task<IReadOnlyList<InboxFact>?> FactsAsync(Guid tenantId, LeaveApprovalState state, bool showWhoWasTold, CancellationToken ct)
+    {
+        var facts = new List<InboxFact>();
+        if (state.Request.Status == LeaveRequestStatuses.Pending && state.Request.ExceedsBalanceByHours > 0m)
+            facts.Add(new InboxFact("Over balance", $"{state.Request.ExceedsBalanceByHours:0.##} h — balance goes negative if approved"));
+
+        var told = showWhoWasTold ? await _informed.ListAsync(tenantId, state.Request.Id, ct) : [];
+        if (told.Count > 0)
+        {
+            var people = await _employees.ListByIdsAsync(tenantId, told.Select(t => t.EmployeeId).ToList(), ct);
+            facts.Add(new InboxFact("People told", string.Join(", ", told
+                .Where(t => people.ContainsKey(t.EmployeeId)).Select(t => TimeOffInformNotifier.Name(people[t.EmployeeId])))));
+        }
+        return facts.Count == 0 ? null : facts;
     }
 
     // ---- actions --------------------------------------------------------------------------------

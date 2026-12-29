@@ -8,6 +8,7 @@ using ONEVO.Application.Features.CoreHr.Employee.Models;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.Models;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces;
+using ONEVO.Application.Features.Leave.Informing;
 using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Application.Features.Storage.File.Helpers;
 
@@ -31,6 +32,7 @@ public class ListEmployeesQueryHandler : IRequestHandler<ListEmployeesQuery, Res
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _dateTime;
     private readonly IEmployeeOnlineStatusReader? _onlineStatus;
+    private readonly ICurrentTimeOffReader? _timeOff;
 
     public ListEmployeesQueryHandler(
         IEmployeeRepository employeeRepository,
@@ -38,7 +40,8 @@ public class ListEmployeesQueryHandler : IRequestHandler<ListEmployeesQuery, Res
         Common.RepositoryInterfaces.IEntityAssetRepository entityAssets,
         ICurrentUser currentUser,
         IDateTimeProvider dateTime,
-        IEmployeeOnlineStatusReader? onlineStatus = null)
+        IEmployeeOnlineStatusReader? onlineStatus = null,
+        ICurrentTimeOffReader? timeOff = null)
     {
         _employeeRepository = employeeRepository;
         _authorityResolver = authorityResolver;
@@ -46,6 +49,7 @@ public class ListEmployeesQueryHandler : IRequestHandler<ListEmployeesQuery, Res
         _currentUser = currentUser;
         _dateTime = dateTime;
         _onlineStatus = onlineStatus;
+        _timeOff = timeOff;
     }
 
     public async Task<Result<EmployeeListPageResponse>> Handle(ListEmployeesQuery request, CancellationToken ct)
@@ -169,6 +173,13 @@ public class ListEmployeesQueryHandler : IRequestHandler<ListEmployeesQuery, Res
             var online = await _onlineStatus.GetOnlineEmployeeIdsAsync(
                 _currentUser.TenantId, items.Select(i => i.Id).ToList(), ct);
             items = items.Select(i => i with { IsOnline = online.Contains(i.Id) }).ToList();
+        }
+
+        if (_timeOff is not null && items.Count > 0)
+        {
+            var lastDays = await _timeOff.ListLastDaysAsync(
+                _currentUser.TenantId, legalEntityId.Value, items.Select(i => i.Id).ToList(), _dateTime.UtcNow, ct);
+            items = items.Select(i => lastDays.TryGetValue(i.Id, out var lastDay) ? i with { TimeOffUntil = lastDay } : i).ToList();
         }
 
         return Result<EmployeeListPageResponse>.Success(

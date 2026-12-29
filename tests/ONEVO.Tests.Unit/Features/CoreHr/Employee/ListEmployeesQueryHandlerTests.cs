@@ -95,6 +95,33 @@ public sealed class ListEmployeesQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_ShowsWhoIsOnTimeOff_EvenWithoutPermissionToReadAttendance()
+    {
+        var away = Guid.NewGuid(); var here = Guid.NewGuid();
+        SetupVisibility(_defaultLegalEntityId, true, away, here);
+        _currentUser.Setup(u => u.HasPermission(It.IsAny<string>())).Returns(false);
+        _employeeRepository
+            .Setup(r => r.ListVisibleAsync(
+                It.IsAny<Guid>(), It.IsAny<EmployeeVisibilityScope>(), It.IsAny<EmployeeListFilter>(),
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>(),
+                It.IsAny<EmployeeListAttendanceOptions>()))
+            .ReturnsAsync((new[] { Item(away, "A Way"), Item(here, "H Ere") }, 2));
+        var reader = new Mock<ONEVO.Application.Features.Leave.Informing.ICurrentTimeOffReader>();
+        reader
+            .Setup(r => r.ListLastDaysAsync(_tenantId, _defaultLegalEntityId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, DateOnly> { [away] = new(2027, 1, 7) });
+
+        var result = await new ListEmployeesQueryHandler(
+                _employeeRepository.Object, _authorityResolver.Object, _entityAssets.Object, _currentUser.Object, _dateTime.Object, timeOff: reader.Object)
+            .Handle(new ListEmployeesQuery(null, null, null), CancellationToken.None);
+
+        var item = result.Value!.Items.Single(i => i.Id == away);
+        Assert.Equal(new DateOnly(2027, 1, 7), item.TimeOffUntil);
+        Assert.Null(item.AttendanceSummary);
+        Assert.Null(result.Value!.Items.Single(i => i.Id == here).TimeOffUntil);
+    }
+
+    [Fact]
     public async Task Handle_PassesNewFiltersAndCanonicalSortToRepository()
     {
         SetupVisibility(_defaultLegalEntityId, true, Guid.NewGuid());

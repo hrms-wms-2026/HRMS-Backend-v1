@@ -23,6 +23,7 @@ using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Application.Features.Leave.Inbox;
+using ONEVO.Application.Features.Leave.Informing;
 
 namespace ONEVO.Application.Features.Leave.Cancellation.Commands;
 
@@ -64,6 +65,7 @@ public sealed class CancelLeaveRequestCommandHandler
     private readonly IDateTimeProvider _clock;
     private readonly LeaveCancellationOptions _options;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ITimeOffInformNotifier _informNotifier;
 
     public CancelLeaveRequestCommandHandler(
         ICurrentUser currentUser,
@@ -80,7 +82,8 @@ public sealed class CancelLeaveRequestCommandHandler
         INotificationDispatcher notifications,
         IDateTimeProvider clock,
         IOptions<LeaveCancellationOptions> options,
-        LeaveInboxEntrySync inboxEntries)
+        LeaveInboxEntrySync inboxEntries,
+        ITimeOffInformNotifier informNotifier)
     {
         _currentUser = currentUser;
         _employees = employees;
@@ -96,6 +99,7 @@ public sealed class CancelLeaveRequestCommandHandler
         _notifications = notifications;
         _clock = clock;
         _inboxEntries = inboxEntries;
+        _informNotifier = informNotifier;
         _options = options.Value;
     }
 
@@ -260,6 +264,10 @@ public sealed class CancelLeaveRequestCommandHandler
             ct);
 
         await NotifyAsync(state, currentEmployee.Id, isHrCancel, isPartial, openApproverIds, restoredUsedHours, trimmedReason, ct);
+        // A pending request can still have been told about: its earlier approval was undone. Those people already heard that
+        // it is not confirmed, and hear now that it will not happen.
+        await _informNotifier.TellAboutChangeAsync(
+            state.Request, state.Employee, isPartial ? TimeOffChange.Shortened : TimeOffChange.Cancelled, ct);
 
         await _inboxEntries.StageAsync(_currentUser.TenantId, state.Request.Id, ct);
         try

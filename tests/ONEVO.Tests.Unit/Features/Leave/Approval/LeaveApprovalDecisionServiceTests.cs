@@ -152,6 +152,8 @@ public class LeaveApprovalDecisionServiceTests
         harness.Request.ApprovedBy = harness.Employee.Id;
 
         var result = await harness.Sut.ChangeDecisionAsync(harness.Request.Id, "reject", "Team is short that week", CancellationToken.None);
+        harness.VerifyTold(ONEVO.Application.Features.Leave.Informing.TimeOffChange.Cancelled);
+        result.Value!.CanInformOthers.Should().BeFalse();
 
         result.IsSuccess.Should().BeTrue();
         harness.Request.Status.Should().Be(LeaveRequestStatuses.Rejected);
@@ -164,12 +166,27 @@ public class LeaveApprovalDecisionServiceTests
     }
 
     [Fact]
+    public async Task Approving_DoesNotOfferToInformOthers_WhenTheCallerWouldBeRefused()
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Rejected, paidHours: 8m, pendingHours: 0m, usedHours: 4m);
+        harness.Approver.Status = LeaveRequestApproverStatuses.Rejected;
+        harness.CurrentUser.Setup(x => x.HasPermission(It.IsAny<string>())).Returns(false);
+
+        var result = await harness.Sut.ChangeDecisionAsync(harness.Request.Id, "approve", null, CancellationToken.None);
+
+        result.Value!.Status.Should().Be(LeaveRequestStatuses.Approved);
+        result.Value.CanInformOthers.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ChangeDecision_RejectedToApproved_DeductsTheHoursAgain()
     {
         var harness = Harness.Create(LeaveRequestStatuses.Rejected, paidHours: 8m, pendingHours: 0m, usedHours: 4m);
         harness.Approver.Status = LeaveRequestApproverStatuses.Rejected;
 
         var result = await harness.Sut.ChangeDecisionAsync(harness.Request.Id, "approve", null, CancellationToken.None);
+        harness.VerifyTold(ONEVO.Application.Features.Leave.Informing.TimeOffChange.Confirmed);
+        result.Value!.CanInformOthers.Should().BeTrue();
 
         result.IsSuccess.Should().BeTrue();
         harness.Request.Status.Should().Be(LeaveRequestStatuses.Approved);
@@ -318,6 +335,7 @@ public class LeaveApprovalDecisionServiceTests
 
     private sealed class Harness
     {
+        public Mock<ICurrentUser> CurrentUser { get; } = new();
         public LeaveRequest Request { get; }
         public LeaveRequestApprover Approver { get; }
         public LeaveEntitlement Entitlement { get; }
@@ -397,7 +415,8 @@ public class LeaveApprovalDecisionServiceTests
                 Source = LeaveEntitlementSources.Auto
             };
 
-            var currentUser = new Mock<ICurrentUser>();
+            var currentUser = CurrentUser;
+            currentUser.Setup(x => x.HasPermission("leave:approve")).Returns(true);
             currentUser.SetupGet(x => x.IsAuthenticated).Returns(true);
             currentUser.SetupGet(x => x.TenantId).Returns(tenantId);
             currentUser.SetupGet(x => x.UserId).Returns(userId);
@@ -468,8 +487,14 @@ public class LeaveApprovalDecisionServiceTests
                 outbox.Object, notifications.Object, conflicts.Object,
                 Options.Create(new LeaveApprovalOptions { AllowSelfApproval = false }),
                 new LeaveInboxEntrySync(InboxStore(), repo.Object),
-                Blackouts.Object);
+                Blackouts.Object,
+                Informed.Object);
         }
+
+        public Mock<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier> Informed { get; } = new();
+
+        public void VerifyTold(ONEVO.Application.Features.Leave.Informing.TimeOffChange change) =>
+            Informed.Verify(x => x.TellAboutChangeAsync(Request, It.IsAny<Employee>(), change, It.IsAny<CancellationToken>()), Times.Once);
 
         public static Harness Create(
             string status,
