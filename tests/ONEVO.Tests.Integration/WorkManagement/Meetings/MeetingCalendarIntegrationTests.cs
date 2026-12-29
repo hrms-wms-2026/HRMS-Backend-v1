@@ -241,7 +241,7 @@ public sealed class MeetingCalendarIntegrationTests
         var own = Assert.Single((await CheckWithAvailabilityAsync(w, attendeeUser, probe)).Conflicts, c => c.Kind == CalendarConflictKinds.Leave);
         var other = Assert.Single((await CheckWithAvailabilityAsync(w, w.OrganizerUser, probe)).Conflicts, c => c.Kind == CalendarConflictKinds.Leave);
 
-        Assert.Equal(("On leave", Guid.Empty), (own.ConflictingEventTitle, own.ConflictingEventId));
+        Assert.Equal(("On time off", Guid.Empty), (own.ConflictingEventTitle, own.ConflictingEventId));
         Assert.Equal("Busy", other.ConflictingEventTitle);
         var json = System.Text.Json.JsonSerializer.Serialize(new[] { own, other });
         Assert.DoesNotContain("Family trip", json);
