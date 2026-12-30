@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Application.Features.Leave.Blackout.Services;
+using ONEVO.Application.Features.Leave.Informing;
 
 namespace ONEVO.Application.Features.Leave.Approval.Queries;
 
@@ -196,6 +197,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
             warnings,
             remaining,
             canDecide,
-            canChangeDecision));
+            canChangeDecision,
+            employee is not null && TimeOffInformRules.CanInform(state, employee.Id, _currentUser, _clock.UtcNow)));
     }
 }

@@ -74,6 +74,20 @@ public class CancelLeaveRequestCommandHandlerTests
             It.IsAny<IReadOnlyDictionary<string, string>>(), "inbox:leave:request", harness.Request.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_FullCancel_TellsThePeopleWhoWereTold_WhoeverCancels(bool byHr)
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Approved, ownerIsCaller: !byHr, hrPermission: byHr, pendingHours: 0m, usedHours: 1m);
+
+        var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(harness.Request.Id, "Plans changed", null, null), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        harness.Informed.Verify(x => x.TellAboutChangeAsync(harness.Request, harness.Subject,
+            ONEVO.Application.Features.Leave.Informing.TimeOffChange.Cancelled, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task Handle_AlreadyCancelled_ReturnsProductMessage()
     {
@@ -218,6 +232,8 @@ public class CancelLeaveRequestCommandHandlerTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.IsPartialCancellation.Should().BeTrue();
         result.Value.RestoredUsedHours.Should().Be(16m);
+        harness.Informed.Verify(x => x.TellAboutChangeAsync(harness.Request, harness.Subject,
+            ONEVO.Application.Features.Leave.Informing.TimeOffChange.Shortened, It.IsAny<CancellationToken>()), Times.Once);
         harness.Entitlement.UsedHours.Should().Be(8m);
         harness.Allocations.Count(a => a.Status == LeaveRequestDayAllocationStatuses.Cancelled).Should().Be(2);
         harness.Allocations.Single(a => a.LeaveDate == new DateOnly(2026, 8, 20)).Status.Should().Be(LeaveRequestDayAllocationStatuses.Active);
@@ -528,8 +544,11 @@ public class CancelLeaveRequestCommandHandlerTests
                 Notifications.Object,
                 clock.Object,
                 Options.Create(new LeaveCancellationOptions { FallbackTimezone = "UTC" }),
-                InboxSync());
+                InboxSync(),
+                Informed.Object);
         }
+
+        public Mock<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier> Informed { get; } = new();
 
         /// <summary>Gives the subject their own Mon-Fri work schedule (no break) from <paramref name="from"/>.</summary>
         public void UseOverride(DateOnly from, TimeOnly start, TimeOnly end)

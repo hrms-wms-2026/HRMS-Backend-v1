@@ -8711,6 +8711,52 @@ namespace ONEVO.Infrastructure.Migrations
                     b.ToTable("leave_request_documents", (string)null);
                 });
 
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequestInformedPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("employee_id");
+
+                    b.Property<DateTimeOffset>("InformedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("informed_at");
+
+                    b.Property<Guid>("InformedByEmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("informed_by_employee_id");
+
+                    b.Property<Guid>("LeaveRequestId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("leave_request_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_leave_request_informed_people");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_leave_request_informed_people_employee_id");
+
+                    b.HasIndex("InformedByEmployeeId")
+                        .HasDatabaseName("ix_leave_request_informed_people_informed_by_employee_id");
+
+                    b.HasIndex("LeaveRequestId")
+                        .HasDatabaseName("ix_leave_request_informed_people_leave_request_id");
+
+                    b.HasIndex("TenantId", "LeaveRequestId", "EmployeeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_leave_request_informed_people_request_employee");
+
+                    b.ToTable("leave_request_informed_people", (string)null);
+                });
+
             modelBuilder.Entity("ONEVO.Domain.Features.Leave.Type.Entities.LeaveType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -21626,6 +21672,37 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_leave_request_documents_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequestInformedPerson", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_request_informed_people_employees_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("InformedByEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_request_informed_people_employees_informed_by_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequest", null)
+                        .WithMany()
+                        .HasForeignKey("LeaveRequestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_request_informed_people_leave_requests_leave_request_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_request_informed_people_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.Leave.Type.Entities.LeaveType", b =>

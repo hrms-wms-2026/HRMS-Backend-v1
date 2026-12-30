@@ -36,6 +36,7 @@ public static class NotificationEventCatalog
         ("leave_decisions", "Time off approved or rejected", ["leave_request_approved", "leave_request_rejected"]),
         ("leave_decision_undone", "Time off decision undone", ["leave_request_decision_undone"]),
         ("leave_cancellations", "Time off cancelled", ["leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled"]),
+        ("time_off_informed", "Colleagues' time off", ["time_off_informed", "time_off_informed_changed"]),
         ("attendance_to_approve", "Attendance requests to approve", ["attendance_correction_request_created", "work_area_change_request_created"]),
         ("attendance_request_updates", "Attendance request updates",
             ["attendance_correction_request_decided", "attendance_correction_request_cancelled", "attendance_clock_out_entered", "worked_time_off_reviewed", "work_area_change_request_decided", "work_area_change_request_cancelled"]),
@@ -107,7 +108,7 @@ public static class NotificationEventCatalog
         // Leave
         "leave_request_approved", "leave_request_rejected", "leave_request_next_approval_required",
         "leave_request_cancelled_by_employee", "leave_request_cancelled_by_hr", "leave_request_partially_cancelled", "leave_request_decision_undone",
-        LeaveRequestSubmittedEventKey,
+        LeaveRequestSubmittedEventKey, "time_off_informed", "time_off_informed_changed",
         // Onboarding (approval requests that also appear in the Inbox)
         OnboardingPositionApprovalRequestedEventKey, OnboardingSeatIncreaseRequestedEventKey,
         // Calendar
@@ -166,6 +167,9 @@ public static class NotificationEventCatalog
         Shared("leave_request_cancelled_by_employee", "leave", "Time off request cancelled by employee", [V("employeeName"), V("leaveTypeName"), V("startDate"), V("endDate")]),
         Shared("leave_request_cancelled_by_hr", "leave", "Time off request cancelled by hr", [V("cancelledByName"), V("leaveTypeName"), V("startDate"), V("endDate"), V("reason")]),
         Shared("leave_request_partially_cancelled", "leave", "Time off request partially cancelled", [V("leaveTypeName"), V("effectiveDate"), V("endDate"), V("restoredDays")]),
+        // Never add the kind of time off or its reason here: the people told may not know them.
+        Shared("time_off_informed", "leave", "A colleague will be away", [V("employeeName"), V("message", required: true)]),
+        Shared("time_off_informed_changed", "leave", "A colleague's time off changed", [V("employeeName"), V("message", required: true)]),
         Shared("face_verification_override", "monitoring", "Face verification override", [V("employeeName"), V("attempts"), V("action"), V("time"), V("reasons")]),
         Shared("exception_alert_detected", "monitoring", "Exception alert detected", [V("title"), V("employeeName"), V("description")]),
         Shared("exception_alert_escalated", "monitoring", "Exception alert escalated", [V("title"), V("employeeName"), V("description")]),

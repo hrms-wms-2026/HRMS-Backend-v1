@@ -13566,6 +13566,104 @@
         }
       }
     },
+    "/api/v1/leave/requests/{requestId}/inform-others": {
+      "get": {
+        "tags": [
+          "LeaveApprovals"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOffInformOptionsResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOffInformOptionsResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOffInformOptionsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LeaveApprovals"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InformOthersRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InformOthersRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InformOthersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOffInformedResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOffInformedResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOffInformedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/leave/balance-audit": {
       "get": {
         "tags": [
@@ -28362,6 +28460,68 @@
         "type": "string",
         "format": "binary"
       },
+      "InformedPersonResponse": {
+        "required": [
+          "employeeId",
+          "name",
+          "informedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "informedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InformOthersRequest": {
+        "required": [
+          "employeeIds",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "InformPersonResponse": {
+        "required": [
+          "employeeId",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "IngestActivitySnapshotsRequest": {
         "required": [
           "snapshots"
@@ -30818,6 +30978,74 @@
         "properties": {
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "TimeOffInformedResponse": {
+        "required": [
+          "toldCount"
+        ],
+        "type": "object",
+        "properties": {
+          "toldCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TimeOffInformOptionsResponse": {
+        "required": [
+          "employeeId",
+          "employeeName",
+          "message",
+          "manager",
+          "team",
+          "department",
+          "alreadyTold"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "manager": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InformPersonResponse"
+              }
+            ]
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InformPersonResponse"
+            }
+          },
+          "department": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InformPersonResponse"
+            }
+          },
+          "alreadyTold": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InformedPersonResponse"
+            }
           }
         }
       },

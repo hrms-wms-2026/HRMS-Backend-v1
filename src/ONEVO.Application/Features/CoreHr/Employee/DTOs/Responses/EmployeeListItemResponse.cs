@@ -51,4 +51,7 @@ public record EmployeeListItemResponse(
     /// </summary>
     bool PositionPending = false,
     /// <summary>The employee's tray app is connected right now (see IEmployeeOnlineStatusReader).</summary>
-    bool IsOnline = false);
+    bool IsOnline = false,
+    /// <summary>The last day of the time off the employee is on right now; null when they are not away. Everyone who sees
+    /// the list sees it, so it never says what kind of time off it is.</summary>
+    DateOnly? TimeOffUntil = null);

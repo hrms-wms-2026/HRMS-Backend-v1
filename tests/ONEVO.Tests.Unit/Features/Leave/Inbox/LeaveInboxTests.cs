@@ -22,6 +22,7 @@ using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Inbox.Entities;
+using ONEVO.Application.Features.Leave.Informing;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
@@ -152,7 +153,7 @@ public class LeaveInboxTests
         var decisions = new LeaveApprovalDecisionService(f.CurrentUser.Object, f.Harness.Clock.Object, employees.Object, f.Repository.Object,
             Mock.Of<IOutboxWriter>(), Mock.Of<INotificationDispatcher>(), Mock.Of<ILeaveRequestConflictProvider>(),
             Options.Create(new LeaveApprovalOptions()), new ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync(Moq.Mock.Of<ONEVO.Application.Features.Inbox.Contracts.IInboxEntryStore>(), Moq.Mock.Of<ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces.ILeaveApprovalRepository>()),
-            f.Harness.Blackouts.Object);
+            f.Harness.Blackouts.Object, Mock.Of<ITimeOffInformNotifier>());
         var uow = new FakeUnitOfWork();
         var handler = new ApproveEditedLeaveRequestCommandHandler(f.CurrentUser.Object, employees.Object, f.Repository.Object,
             new LeaveRequestRangeEditor(f.CurrentUser.Object, f.Harness.Clock.Object, f.Repository.Object, f.Harness.Sut, new LeaveRequestDayAllocationBuilder()),
@@ -184,6 +185,7 @@ public class LeaveInboxTests
         public FakeUnitOfWork UnitOfWork { get; } = new();
         public Mock<IConversationRepository> Conversations { get; } = new();
         public List<LeaveApprovalState> States { get; } = new();
+        public Mock<ILeaveInformedPeopleRepository> Informed { get; } = new();
 
         public ProviderFixture()
         {
@@ -207,6 +209,7 @@ public class LeaveInboxTests
                 .ReturnsAsync(new Dictionary<Guid, Guid>());
             Requests.Setup(x => x.ListOwnAsync(TenantId, It.IsAny<Guid>(), It.IsAny<LeaveRequestListFilter>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
             Conversations.Setup(x => x.ListAddedSubjectsAsync(TenantId, It.IsAny<Guid>(), "leave", It.IsAny<CancellationToken>())).ReturnsAsync([]);
+            Informed.Setup(x => x.ListAsync(TenantId, It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         }
 
         private Employee Person(string name) => new() { Id = Guid.NewGuid(), TenantId = TenantId, UserId = Guid.NewGuid(), FirstName = name, LegalEntityId = Guid.NewGuid() };
@@ -222,7 +225,8 @@ public class LeaveInboxTests
 
         public LeaveInboxSourceProvider Provider() => new(
             CurrentUser.Object, Employees.Object, Approvals.Object, Requests.Object,
-            Sender.Object, Journal, UnitOfWork, Conversations.Object, new FakeDateTimeProvider { UtcNow = At(15, 9) });
+            Sender.Object, Journal, UnitOfWork, Conversations.Object, new FakeDateTimeProvider { UtcNow = At(15, 9) },
+            Informed.Object);
     }
 
     [Fact]
@@ -438,6 +442,37 @@ public class LeaveInboxTests
 
     // ---- revert -----------------------------------------------------------------------------
 
+    [Fact]
+    public async Task Inform_others_is_offered_to_the_approver_only_after_the_final_approval()
+    {
+        var f = new ProviderFixture();
+        var state = f.Add(LeaveApprovalModes.InOrder, (f.First, LeaveRequestApproverStatuses.Approved), (f.Second, LeaveRequestApproverStatuses.Pending));
+        async Task<bool> Offered(Employee who) => (await f.Provider().GetDetailAsync(f.TenantId, "request", state.Request.Id, who.Id, default))!
+            .Item.AvailableActions.Any(a => a.Key == LeaveInboxActions.InformOthers);
+
+        (await Offered(f.First)).Should().BeFalse("the second approver still has to decide");
+        state.Request.Status = LeaveRequestStatuses.Approved;
+        state.Approvers[1].Status = LeaveRequestApproverStatuses.Approved;
+
+        (await Offered(f.First)).Should().BeTrue();
+        (await Offered(f.Second)).Should().BeTrue();
+        (await Offered(f.Requester)).Should().BeFalse("the person who is away does not decide who hears about it");
+    }
+
+    [Fact]
+    public async Task The_person_who_is_away_sees_who_was_told()
+    {
+        var f = new ProviderFixture();
+        var state = f.Add(LeaveApprovalModes.AnyOne, (f.First, LeaveRequestApproverStatuses.Approved));
+        state.Request.Status = LeaveRequestStatuses.Approved;
+        f.Informed.Setup(x => x.ListAsync(f.TenantId, state.Request.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new LeaveRequestInformedPerson { EmployeeId = f.Second.Id, LeaveRequestId = state.Request.Id }]);
+
+        var detail = await f.Provider().GetDetailAsync(f.TenantId, "request", state.Request.Id, f.Requester.Id, default);
+
+        detail!.Facts.Should().ContainSingle(x => x.Label == "People told" && x.Value == "Chen");
+    }
+
     private sealed class RevertFixture
     {
         public Guid TenantId { get; } = Guid.NewGuid();
@@ -448,6 +483,7 @@ public class LeaveInboxTests
         public InMemoryInboxDecisionJournal Journal { get; } = new();
         public FakeDateTimeProvider Clock { get; } = new() { UtcNow = At(15, 9) };
         public List<LeaveBalanceAudit> Audits { get; } = new();
+        public Mock<ITimeOffInformNotifier> Informed { get; } = new();
         public bool CanApprove { get; set; } = true;
         public Mock<INotificationDispatcher> Notifications { get; } = new();
         /// <summary>Task 37: every inbox header the reverter staged.</summary>
@@ -482,7 +518,7 @@ public class LeaveInboxTests
             currentUser.Setup(x => x.HasPermission("leave:approve")).Returns(CanApprove);
             return new LeaveDecisionReverter(Journal, new FakeUnitOfWork(), Clock, Approvals.Object,
                 new LeaveRequestRangeEditor(currentUser.Object, Clock, Approvals.Object, null!, new LeaveRequestDayAllocationBuilder()), currentUser.Object,
-                Notifications.Object, InboxSync());
+                Notifications.Object, InboxSync(), Informed.Object);
         }
 
         private ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync InboxSync()
@@ -540,6 +576,7 @@ public class LeaveInboxTests
         (await f.Revert()).IsSuccess.Should().BeTrue();
 
         calls.Should().Equal("notify", "save");
+        f.Informed.Verify(x => x.TellAboutChangeAsync(f.State.Request, f.Requester, TimeOffChange.Unconfirmed, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

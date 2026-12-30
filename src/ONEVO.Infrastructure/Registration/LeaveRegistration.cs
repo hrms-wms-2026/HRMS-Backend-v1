@@ -96,6 +96,13 @@ internal static class LeaveRegistration
             ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces.ILeaveApprovalRepository,
             ONEVO.Infrastructure.Persistence.Repositories.Leave.Approval.EfLeaveApprovalRepository>();
         services.AddScoped<ONEVO.Application.Features.Leave.Approval.Commands.LeaveApprovalDecisionService>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Informing.ICurrentTimeOffReader,
+            ONEVO.Application.Features.Leave.Informing.CurrentTimeOffReader>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Informing.ILeaveInformedPeopleRepository,
+            ONEVO.Infrastructure.Persistence.Repositories.Leave.Informing.EfLeaveInformedPeopleRepository>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Informing.TimeOffPeriodReader>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier,
+            ONEVO.Application.Features.Leave.Informing.TimeOffInformNotifier>();
         // Task 37: leave writes its inbox_items header; leave badge counts read it.
         services.AddScoped<ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync>();
         services.AddScoped<ONEVO.Application.Features.Inbox.Contracts.IInboxHeaderCountSource, ONEVO.Application.Features.Leave.Inbox.LeaveInboxCountSource>();

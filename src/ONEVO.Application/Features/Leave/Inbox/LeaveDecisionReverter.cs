@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Inbox.Revert;
 using ONEVO.Application.Features.Leave.Approval.Mappers;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Approval.Services;
+using ONEVO.Application.Features.Leave.Informing;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
@@ -33,10 +34,12 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
     private readonly IDateTimeProvider _clock;
     private readonly INotificationDispatcher _notifications;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ITimeOffInformNotifier _informNotifier;
 
     public LeaveDecisionReverter(
         IInboxDecisionJournal journal, IUnitOfWork unitOfWork, IDateTimeProvider clock, ILeaveApprovalRepository approvals,
-        LeaveRequestRangeEditor editor, ICurrentUser currentUser, INotificationDispatcher notifications, LeaveInboxEntrySync inboxEntries)
+        LeaveRequestRangeEditor editor, ICurrentUser currentUser, INotificationDispatcher notifications, LeaveInboxEntrySync inboxEntries,
+        ITimeOffInformNotifier informNotifier)
         : base(journal, unitOfWork, clock)
     {
         _approvals = approvals;
@@ -45,6 +48,7 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
         _clock = clock;
         _notifications = notifications;
         _inboxEntries = inboxEntries;
+        _informNotifier = informNotifier;
     }
 
     public override string Source => LeaveInboxKinds.Source;
@@ -148,6 +152,10 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
                 RelatedRequestId = request.Id, CreatedAt = now, CreatedBy = _currentUser.UserId,
             }, ct);
         }
+
+        // Before any date edit is moved back, so the message names the dates those people were told.
+        if (wasCompleted && after.Status == LeaveRequestStatuses.Approved)
+            await _informNotifier.TellAboutChangeAsync(request, state.Employee, TimeOffChange.Unconfirmed, ct);
 
         // An approval that also moved the dates: move them back (re-runs the leave rules for the original range).
         if (decision.Action == LeaveInboxActions.Approve && (before.Range.StartAt != after.Range.StartAt || before.Range.EndAt != after.Range.EndAt))
