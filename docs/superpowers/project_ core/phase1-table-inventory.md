@@ -4675,7 +4675,7 @@ Immutable authentication and access history for Developer Platform users.
 |:-------|:-----|:------|
 | `id` | `uuid` | PK |
 | `user_id` | `uuid` | Nullable FK -> platform_users; nullable for failed login before user resolution |
-| `event_type` | `varchar(80)` | e.g. `login_mfa_pending` (first factor accepted), `login_succeeded` (sign-in complete), `login_failed`, `mfa_failed`, `logout_succeeded`, `password_reset_requested`, `password_reset_completed`, `session_revoked` |
+| `event_type` | `varchar(80)` | e.g. `login_succeeded`, `login_failed`, `mfa_succeeded`, `mfa_failed`, `password_reset_requested`, `password_reset_completed`, `session_revoked` |
 | `source_ip` | `varchar(45)` | Nullable |
 | `user_agent` | `text` | Nullable |
 | `metadata_json` | `jsonb` | Safe structured context only; no passwords, tokens, or secrets |
