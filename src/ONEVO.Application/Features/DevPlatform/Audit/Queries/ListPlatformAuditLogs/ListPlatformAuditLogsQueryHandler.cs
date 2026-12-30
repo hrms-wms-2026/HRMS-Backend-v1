@@ -36,8 +36,9 @@ public sealed class ListPlatformAuditLogsQueryHandler
                 $"'outcome' must be '{PlatformAuditLog.OutcomeSucceeded}' or '{PlatformAuditLog.OutcomeFailed}'.");
         }
 
-        var page = Math.Max(1, request.Page);
         var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        // The upper bound keeps the row offset inside an int.
+        var page = Math.Clamp(request.Page, 1, int.MaxValue / pageSize);
 
         var filter = new PlatformAuditLogFilter(
             request.ActorPlatformUserId,

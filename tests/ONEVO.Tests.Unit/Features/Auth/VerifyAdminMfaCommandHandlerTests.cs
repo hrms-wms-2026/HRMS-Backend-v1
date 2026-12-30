@@ -21,6 +21,8 @@ public sealed class VerifyAdminMfaCommandHandlerTests
     private readonly Mock<ITotpService> _totpService = new();
     private readonly Mock<ISecureTokenGenerator> _tokens = new();
     private readonly Mock<IPlatformPermissionResolver> _resolver = new();
+    private readonly Mock<IPlatformAuthEventRepository> _authEvents = new();
+    private readonly List<PlatformAuthEvent> _writtenEvents = [];
     private readonly Mock<IDateTimeProvider> _clock = new();
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly DateTimeOffset _now = new(2026, 8, 3, 8, 0, 0, TimeSpan.Zero);
@@ -30,6 +32,9 @@ public sealed class VerifyAdminMfaCommandHandlerTests
         _clock.Setup(value => value.UtcNow).Returns(_now);
         _tokens.Setup(value => value.GenerateCsrfToken()).Returns("raw-csrf");
         _tokens.Setup(value => value.HashToken(It.IsAny<string>())).Returns("hashed-csrf");
+        _authEvents.Setup(value => value.AddAsync(It.IsAny<PlatformAuthEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<PlatformAuthEvent, CancellationToken>((authEvent, _) => _writtenEvents.Add(authEvent))
+            .Returns(Task.CompletedTask);
     }
 
     [Fact]
@@ -69,6 +74,7 @@ public sealed class VerifyAdminMfaCommandHandlerTests
             _totpService.Object,
             _tokens.Object,
             _resolver.Object,
+            _authEvents.Object,
             _clock.Object,
             _uow.Object);
 
@@ -123,6 +129,55 @@ public sealed class VerifyAdminMfaCommandHandlerTests
         user.GoogleSub.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Handle_ValidCode_WritesLoginSucceeded()
+    {
+        var user = EnrolledUser(googleSub: null);
+        ArrangeValidCode(user, pendingGoogleSub: null);
+
+        await BuildHandler().Handle(
+            new VerifyAdminMfaCommand("challenge", "123456", "10.0.0.1", "agent"), CancellationToken.None);
+
+        var written = _writtenEvents.Should().ContainSingle().Subject;
+        written.EventType.Should().Be(PlatformAuthEvent.LoginSucceeded);
+        written.UserId.Should().Be(user.Id);
+        written.SourceIp.Should().Be("10.0.0.1");
+        written.UserAgent.Should().Be("agent");
+        _uow.Verify(value => value.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_InvalidCode_WritesMfaFailed_WithoutTheCode()
+    {
+        var user = EnrolledUser(googleSub: null);
+        ArrangeValidCode(user, pendingGoogleSub: null);
+
+        await BuildHandler().Handle(
+            new VerifyAdminMfaCommand("challenge", "000000", "10.0.0.1", "agent"), CancellationToken.None);
+
+        var written = _writtenEvents.Should().ContainSingle().Subject;
+        written.EventType.Should().Be(PlatformAuthEvent.MfaFailed);
+        written.UserId.Should().Be(user.Id);
+        written.SourceIp.Should().Be("10.0.0.1");
+        written.MetadataJson.Should().NotContain("000000").And.NotContain("challenge");
+        _uow.Verify(value => value.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_ValidCode_InactiveAccount_WritesLoginFailed()
+    {
+        var user = EnrolledUser(googleSub: null);
+        ArrangeValidCode(user, pendingGoogleSub: null);
+        _resolver.Setup(value => value.ResolveActiveUserAsync(user.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlatformAccessProfile?)null);
+
+        var result = await BuildHandler().Handle(
+            new VerifyAdminMfaCommand("challenge", "123456"), CancellationToken.None);
+
+        result.StatusCode.Should().Be(403);
+        _writtenEvents.Should().ContainSingle(value => value.EventType == PlatformAuthEvent.LoginFailed);
+    }
+
     private static PlatformUser EnrolledUser(string? googleSub) => new()
     {
         Id = Guid.NewGuid(),
@@ -162,6 +217,7 @@ public sealed class VerifyAdminMfaCommandHandlerTests
         _totpService.Object,
         _tokens.Object,
         _resolver.Object,
+        _authEvents.Object,
         _clock.Object,
         _uow.Object);
 
@@ -194,6 +250,7 @@ public sealed class VerifyAdminMfaCommandHandlerTests
             _totpService.Object,
             _tokens.Object,
             _resolver.Object,
+            _authEvents.Object,
             _clock.Object,
             _uow.Object);
 

@@ -9,6 +9,8 @@ namespace ONEVO.Application.Features.DevPlatform.Tenancy.Queries.ListTenantAudit
 public sealed class ListTenantAuditLogQueryHandler
     : IRequestHandler<ListTenantAuditLogQuery, Result<TenantAuditLogListResponse>>
 {
+    public const int MaxPageSize = 100;
+
     private readonly ITenantRepository _tenants;
     private readonly IAuditLogRepository _auditLogs;
     private readonly IUserRepository _users;
@@ -30,18 +32,19 @@ public sealed class ListTenantAuditLogQueryHandler
         if (await _tenants.GetByIdAsync(request.TenantId, ct) is null)
             return Result<TenantAuditLogListResponse>.NotFound("Tenant not found.");
 
-        var (entries, total) = await _auditLogs.ListByTenantIdAsync(
-            request.TenantId, request.Page, request.PageSize, ct);
+        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        // The upper bound keeps the row offset inside an int.
+        var page = Math.Clamp(request.Page, 1, int.MaxValue / pageSize);
+
+        var (entries, total) = await _auditLogs.ListByTenantIdAsync(request.TenantId, page, pageSize, ct);
+
+        var userIds = entries.Where(e => e.UserId is not null).Select(e => e.UserId!.Value).Distinct().ToList();
+        var emails = (await _users.GetByIdsAsync(userIds, ct)).ToDictionary(u => u.Id, u => u.Email);
 
         var responses = new List<TenantAuditLogEntryResponse>(entries.Count);
         foreach (var entry in entries)
         {
-            string? userEmail = null;
-            if (entry.UserId is Guid userId)
-            {
-                var user = await _users.GetByIdAsync(userId, ct);
-                userEmail = user?.Email;
-            }
+            var userEmail = entry.UserId is Guid userId ? emails.GetValueOrDefault(userId) : null;
 
             responses.Add(new TenantAuditLogEntryResponse(
                 entry.Id,
@@ -55,6 +58,6 @@ public sealed class ListTenantAuditLogQueryHandler
         }
 
         return Result<TenantAuditLogListResponse>.Success(
-            new TenantAuditLogListResponse(responses, total, request.Page, request.PageSize));
+            new TenantAuditLogListResponse(responses, total, page, pageSize));
     }
 }
