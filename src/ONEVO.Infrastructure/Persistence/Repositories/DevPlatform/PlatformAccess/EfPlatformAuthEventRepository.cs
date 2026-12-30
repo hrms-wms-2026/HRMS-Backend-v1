@@ -19,6 +19,47 @@ public sealed class EfPlatformAuthEventRepository : IPlatformAuthEventRepository
     public async Task<IReadOnlyList<PlatformAuthEvent>> ListAllAsync(CancellationToken ct = default) =>
         await _db.PlatformAuthEvents.AsNoTracking().OrderByDescending(e => e.CreatedAt).ToListAsync(ct);
 
+    public async Task<(IReadOnlyList<PlatformAuthEvent> Items, int Total)> ListAsync(
+        PlatformAuthEventFilter filter,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var query = _db.PlatformAuthEvents.AsNoTracking();
+
+        if (filter.EventType is { } eventType)
+            query = query.Where(e => e.EventType == eventType);
+        if (filter.From is { } from)
+            query = query.Where(e => e.CreatedAt >= from);
+        if (filter.To is { } to)
+            query = query.Where(e => e.CreatedAt <= to);
+        if (filter.Search is { } search)
+        {
+            if (Guid.TryParse(search, out var userId))
+            {
+                query = query.Where(e => e.UserId == userId);
+            }
+            else
+            {
+                query = query.Where(e =>
+                    (e.SourceIp != null && e.SourceIp.Contains(search))
+                    || (e.UserAgent != null && e.UserAgent.Contains(search))
+                    || _db.PlatformUsers.Any(u =>
+                        u.Id == e.UserId && (u.Email.Contains(search) || u.FullName.Contains(search))));
+            }
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(e => e.CreatedAt)
+            .ThenByDescending(e => e.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, total);
+    }
+
     public Task AddAsync(PlatformAuthEvent authEvent, CancellationToken ct = default) =>
         _db.PlatformAuthEvents.AddAsync(authEvent, ct).AsTask();
 }
