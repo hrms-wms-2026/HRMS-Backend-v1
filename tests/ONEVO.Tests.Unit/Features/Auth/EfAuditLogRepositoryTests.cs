@@ -73,6 +73,8 @@ public sealed class EfAuditLogRepositoryTests : IDisposable
     [InlineData("task.", 1)]
     [InlineData("snapshot", 1)]
     [InlineData("jane@", 2)]
+    [InlineData("JANE@", 2)]
+    [InlineData("Task.", 1)]
     [InlineData("10.0.0", 2)]
     [InlineData("nothing like this", 0)]
     public async Task ListByTenantIdAsync_Search_MatchesActionResourceEmailAndAddress(string search, int expected)
