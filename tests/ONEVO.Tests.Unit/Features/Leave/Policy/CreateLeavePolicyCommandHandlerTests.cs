@@ -3,6 +3,7 @@ using FluentValidation.TestHelper;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.Commands.CreateLeavePolicy;
 using ONEVO.Application.Features.Leave.Policy.Services;
+using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Common;
 using Xunit;
 
@@ -14,7 +15,7 @@ public class CreateLeavePolicyCommandHandlerTests
 
     private CreateLeavePolicyCommandHandler Sut() => new(
         _h.Repository, _h.CurrentUser.Object, _h.Clock.Object,
-        new LeavePolicyAssignmentService(_h.Repository, _h.UnitOfWork, _h.Clock.Object));
+        new LeavePolicyAssignmentService(_h.Repository, _h.UnitOfWork, _h.Clock.Object), _h.Approvers.Object);
 
     private CreateLeavePolicyCommand Command(
         IReadOnlyList<LeavePolicyAssignmentInput>? assignments = null, bool replace = false, Guid? leaveTypeId = null,
@@ -42,6 +43,48 @@ public class CreateLeavePolicyCommandHandlerTests
         _h.Repository.Assignments.Where(a => a.LeavePolicyId == policyId).Should().HaveCount(2)
             .And.OnlyContain(a => a.EffectiveFrom == PolicyTestHarness.Today && a.EffectiveTo == null
                 && a.LeaveTypeId == _h.AnnualTypeId);
+    }
+
+    [Fact]
+    public async Task Create_keeps_the_approvers_in_order()
+    {
+        var maya = Guid.NewGuid();
+        _h.CanApprove[maya] = new();
+        var command = Command() with
+        {
+            Rules = PolicyTestHarness.Rules(approvers: [PolicyTestHarness.UsualApprover, PolicyTestHarness.Named(maya)],
+                approvalMode: LeaveApprovalModes.InOrder),
+        };
+
+        var result = await Sut().Handle(command, CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        _h.Repository.Approvers.Select(a => (a.SequenceOrder, a.Kind, a.EmployeeId)).Should().Equal(
+            (1, LeavePolicyApproverKinds.Usual, null), (2, LeavePolicyApproverKinds.Person, (Guid?)maya));
+    }
+
+    [Fact]
+    public async Task Create_refuses_someone_who_cannot_approve_time_off_and_writes_nothing()
+    {
+        var command = Command() with { Rules = PolicyTestHarness.Rules(approvers: [PolicyTestHarness.Named(Guid.NewGuid())]) };
+
+        var result = await Sut().Handle(command, CancellationToken.None);
+
+        result.Error.Should().Be(LeavePolicyNamedApprovers.NotEligible);
+        _h.Repository.Policies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_with_no_approval_needed_keeps_no_approvers()
+    {
+        var command = Command() with
+        {
+            Rules = PolicyTestHarness.Rules(approvers: [PolicyTestHarness.UsualApprover], approvalMode: LeaveApprovalModes.None),
+        };
+
+        (await Sut().Handle(command, CancellationToken.None)).IsSuccess.Should().BeTrue();
+
+        _h.Repository.Approvers.Should().BeEmpty();
     }
 
     [Fact]

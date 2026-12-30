@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Leave.Policy.Commands.SetLeavePolicyActive;
 using ONEVO.Application.Features.Leave.Policy.Commands.SetLeavePolicyAssignments;
 using ONEVO.Application.Features.Leave.Policy.Commands.UpdateLeavePolicyDetails;
 using ONEVO.Application.Features.Leave.Policy.Services;
+using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 using Xunit;
 
@@ -19,7 +20,7 @@ public class LeavePolicyLifecycleCommandTests
     private LeavePolicyAssignmentService Assignments() => new(_h.Repository, _h.UnitOfWork, _h.Clock.Object);
 
     private Task<ONEVO.Application.Common.Models.Result<Guid>> AddVersion(Guid policyId, DateOnly applyFrom, decimal hours = 10m) =>
-        new AddLeavePolicyVersionCommandHandler(_h.Repository, _h.CurrentUser.Object, _h.Clock.Object, _h.UnitOfWork)
+        new AddLeavePolicyVersionCommandHandler(_h.Repository, _h.CurrentUser.Object, _h.Clock.Object, _h.UnitOfWork, _h.Approvers.Object)
             .Handle(new AddLeavePolicyVersionCommand(policyId, applyFrom,
                 PolicyTestHarness.Rules(hours, blackouts: [new LeavePolicyBlackoutInput(new DateOnly(2026, 12, 24), new DateOnly(2026, 12, 26), "Holidays")])),
                 CancellationToken.None);
@@ -247,6 +248,42 @@ public class LeavePolicyLifecycleCommandTests
         (await sut.Handle(new SetLeavePolicyActiveCommand(policy.Id, true), CancellationToken.None)).IsSuccess.Should().BeTrue();
         policy.IsActive.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task AddVersion_refuses_someone_who_cannot_approve_time_off()
+    {
+        var policy = _h.SeedPolicy("Annual", _h.AnnualTypeId);
+
+        var result = await new AddLeavePolicyVersionCommandHandler(
+                _h.Repository, _h.CurrentUser.Object, _h.Clock.Object, _h.UnitOfWork, _h.Approvers.Object)
+            .Handle(new AddLeavePolicyVersionCommand(policy.Id, PolicyTestHarness.Today,
+                PolicyTestHarness.Rules(approvers: [PolicyTestHarness.Named(Guid.NewGuid())])), CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        _h.Repository.Versions.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Clone_keeps_the_approvers()
+    {
+        var policy = _h.SeedPolicy("Annual", _h.AnnualTypeId);
+        var maya = Guid.NewGuid();
+        var source = _h.Repository.Versions.Single();
+        _h.Repository.Approvers.AddRange([Step(source.Id, 2, maya), Step(source.Id, 1, null)]);
+
+        var result = await new CloneLeavePolicyCommandHandler(_h.Repository, _h.CurrentUser.Object, _h.Clock.Object, _h.UnitOfWork)
+            .Handle(new CloneLeavePolicyCommand(policy.Id, "Annual - copy"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        _h.Repository.Approvers.Where(a => a.LeavePolicyVersionId != source.Id).OrderBy(a => a.SequenceOrder)
+            .Select(a => a.EmployeeId).Should().Equal(null, maya);
+    }
+
+    private static LeavePolicyVersionApprover Step(Guid versionId, int order, Guid? employeeId) => new()
+    {
+        Id = Guid.NewGuid(), LeavePolicyVersionId = versionId, SequenceOrder = order, EmployeeId = employeeId,
+        Kind = employeeId is null ? LeavePolicyApproverKinds.Usual : LeavePolicyApproverKinds.Person,
+    };
 
     [Fact]
     public async Task Clone_copies_version_in_force_without_assignments()

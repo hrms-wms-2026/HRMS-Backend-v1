@@ -3,9 +3,15 @@ using ONEVO.Domain.Features.Leave.Policy.Entities;
 
 namespace ONEVO.Application.Features.Leave.Policy.Commands.Common;
 
+/// <summary>A new version with everything saved next to it.</summary>
+public sealed record LeavePolicyVersionDraft(
+    LeavePolicyVersion Version,
+    IReadOnlyList<LeavePolicyBlackoutPeriod> Blackouts,
+    IReadOnlyList<LeavePolicyVersionApprover> Approvers);
+
 public static class LeavePolicyVersionFactory
 {
-    public static (LeavePolicyVersion Version, IReadOnlyList<LeavePolicyBlackoutPeriod> Blackouts) Create(
+    public static LeavePolicyVersionDraft Create(
         Guid tenantId, Guid policyId, int versionNumber, DateOnly effectiveFrom, LeavePolicyRulesInput rules,
         Guid? actorId, DateTimeOffset now)
     {
@@ -41,10 +47,23 @@ public static class LeavePolicyVersionFactory
                 Reason = string.IsNullOrWhiteSpace(b.Reason) ? null : b.Reason.Trim(),
             })
             .ToList();
-        return (version, blackouts);
+        // No approval needed: there is nobody to ask, so steps left over from another mode are not kept.
+        var approvers = (rules.ApprovalMode == LeaveApprovalModes.None ? [] : rules.Approvers)
+            .Select((a, index) => new LeavePolicyVersionApprover
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                LeavePolicyVersionId = version.Id,
+                SequenceOrder = index + 1,
+                Kind = a.Kind,
+                EmployeeId = a.EmployeeId,
+            })
+            .ToList();
+        return new LeavePolicyVersionDraft(version, blackouts, approvers);
     }
 
-    public static LeavePolicyRulesInput ToRules(LeavePolicyVersion version, IEnumerable<LeavePolicyBlackoutPeriod> blackouts) =>
+    public static LeavePolicyRulesInput ToRules(
+        LeavePolicyVersion version, IEnumerable<LeavePolicyBlackoutPeriod> blackouts, IEnumerable<LeavePolicyVersionApprover> approvers) =>
         new(
             version.AmountHours,
             version.AmountPeriod,
@@ -57,7 +76,8 @@ public static class LeavePolicyVersionFactory
             version.MaxRequestHours,
             version.MaxTeamAbsencePercent,
             version.ApprovalMode,
-            blackouts.Select(b => new LeavePolicyBlackoutInput(b.StartDate, b.EndDate, b.Reason)).ToList());
+            blackouts.Select(b => new LeavePolicyBlackoutInput(b.StartDate, b.EndDate, b.Reason)).ToList(),
+            approvers.OrderBy(a => a.SequenceOrder).Select(a => new LeavePolicyApproverInput(a.Kind, a.EmployeeId)).ToList());
 
     /// <summary>The version in force on <paramref name="date"/>, or null if none has started yet.</summary>
     public static LeavePolicyVersion? InForce(IEnumerable<LeavePolicyVersion> versions, DateOnly date) =>

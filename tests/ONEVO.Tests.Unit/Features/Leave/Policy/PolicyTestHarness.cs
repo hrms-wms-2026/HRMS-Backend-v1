@@ -1,6 +1,8 @@
 using Moq;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
+using ONEVO.Application.Features.Leave.Request.Services;
+using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 using ONEVO.Domain.Features.Leave.Type.Entities;
@@ -26,6 +28,9 @@ internal sealed class PolicyTestHarness
     public InlineUnitOfWork UnitOfWork { get; } = new();
     public Mock<ICurrentUser> CurrentUser { get; } = new();
     public Mock<IDateTimeProvider> Clock { get; } = new();
+    /// <summary>Everyone who can approve time off now.</summary>
+    public Dictionary<Guid, Employee> CanApprove { get; } = [];
+    public Mock<ILeaveApproverDirectory> Approvers { get; } = new();
 
     public PolicyTestHarness()
     {
@@ -34,6 +39,8 @@ internal sealed class PolicyTestHarness
         CurrentUser.SetupGet(x => x.UserId).Returns(UserId);
         Clock.SetupGet(x => x.Today).Returns(Today);
         Clock.SetupGet(x => x.UtcNow).Returns(new DateTimeOffset(2026, 10, 20, 9, 0, 0, TimeSpan.Zero));
+
+        Approvers.Setup(x => x.ListEligibleAsync(TenantId, It.IsAny<CancellationToken>())).ReturnsAsync(CanApprove);
 
         Repository.LeaveTypes.Add(Type(AnnualTypeId, "Annual Leave", true));
         Repository.LeaveTypes.Add(Type(SickTypeId, "Sick Leave", true));
@@ -48,9 +55,14 @@ internal sealed class PolicyTestHarness
     public static LeavePolicyRulesInput Rules(
         decimal amountHours = 8m,
         string period = LeaveAmountPeriods.Month,
-        IReadOnlyList<LeavePolicyBlackoutInput>? blackouts = null) =>
+        IReadOnlyList<LeavePolicyBlackoutInput>? blackouts = null,
+        IReadOnlyList<LeavePolicyApproverInput>? approvers = null,
+        string approvalMode = LeaveApprovalModes.AnyOne) =>
         new(amountHours, period, null, null, LeaveEligibility.Immediately, null, 0, 1m, null, null,
-            LeaveApprovalModes.AnyOne, blackouts ?? []);
+            approvalMode, blackouts ?? [], approvers ?? []);
+
+    public static LeavePolicyApproverInput UsualApprover => new(LeavePolicyApproverKinds.Usual, null);
+    public static LeavePolicyApproverInput Named(Guid employeeId) => new(LeavePolicyApproverKinds.Person, employeeId);
 
     public LeavePolicyAssignmentInput Company => new(LeavePolicyTargetKinds.LegalEntity, CompanyId);
     public LeavePolicyAssignmentInput Sales => new(LeavePolicyTargetKinds.Department, SalesId);

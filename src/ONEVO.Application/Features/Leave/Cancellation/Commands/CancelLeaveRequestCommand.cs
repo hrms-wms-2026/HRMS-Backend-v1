@@ -22,6 +22,7 @@ using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Application.Features.Leave.Inbox;
 using ONEVO.Application.Features.Leave.Informing;
 
@@ -66,6 +67,7 @@ public sealed class CancelLeaveRequestCommandHandler
     private readonly LeaveCancellationOptions _options;
     private readonly LeaveInboxEntrySync _inboxEntries;
     private readonly ITimeOffInformNotifier _informNotifier;
+    private readonly ILeaveApproverUpdates _approverUpdates;
 
     public CancelLeaveRequestCommandHandler(
         ICurrentUser currentUser,
@@ -83,7 +85,8 @@ public sealed class CancelLeaveRequestCommandHandler
         IDateTimeProvider clock,
         IOptions<LeaveCancellationOptions> options,
         LeaveInboxEntrySync inboxEntries,
-        ITimeOffInformNotifier informNotifier)
+        ITimeOffInformNotifier informNotifier,
+        ILeaveApproverUpdates approverUpdates)
     {
         _currentUser = currentUser;
         _employees = employees;
@@ -100,6 +103,7 @@ public sealed class CancelLeaveRequestCommandHandler
         _clock = clock;
         _inboxEntries = inboxEntries;
         _informNotifier = informNotifier;
+        _approverUpdates = approverUpdates;
         _options = options.Value;
     }
 
@@ -264,6 +268,7 @@ public sealed class CancelLeaveRequestCommandHandler
             ct);
 
         await NotifyAsync(state, currentEmployee.Id, isHrCancel, isPartial, openApproverIds, restoredUsedHours, trimmedReason, ct);
+        await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         // A pending request can still have been told about: its earlier approval was undone. Those people already heard that
         // it is not confirmed, and hear now that it will not happen.
         await _informNotifier.TellAboutChangeAsync(

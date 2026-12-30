@@ -54,6 +54,7 @@ public sealed class CloneLeavePolicyCommandHandler : IRequestHandler<CloneLeaveP
         if (template is null)
             return Result<Guid>.Failure("The policy has no rules to copy.");
         var blackouts = await _policies.ListBlackoutsAsync(tenantId, [template.Id], ct);
+        var approvers = await _policies.ListApproversAsync(tenantId, [template.Id], ct);
 
         var clone = new LeavePolicy
         {
@@ -65,14 +66,14 @@ public sealed class CloneLeavePolicyCommandHandler : IRequestHandler<CloneLeaveP
             IsActive = true,
             CreatedAt = _clock.UtcNow,
         };
-        var (version, copiedBlackouts) = LeavePolicyVersionFactory.Create(
-            tenantId, clone.Id, 1, today, LeavePolicyVersionFactory.ToRules(template, blackouts),
+        var draft = LeavePolicyVersionFactory.Create(
+            tenantId, clone.Id, 1, today, LeavePolicyVersionFactory.ToRules(template, blackouts, approvers),
             _currentUser.UserId, _clock.UtcNow);
 
         await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
         {
             _policies.AddPolicy(clone);
-            _policies.AddVersion(version, copiedBlackouts);
+            _policies.AddVersion(draft);
             await _policies.SaveChangesAsync(innerCt);
             return true;
         }, ct);

@@ -198,6 +198,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
             remaining,
             canDecide,
             canChangeDecision,
-            employee is not null && TimeOffInformRules.CanInform(state, employee.Id, _currentUser, _clock.UtcNow)));
+            employee is not null && TimeOffInformRules.CanInform(state, employee.Id, _currentUser, _clock.UtcNow),
+            state.ApprovalMode));
     }
 }

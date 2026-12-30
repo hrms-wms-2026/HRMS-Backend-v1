@@ -39,6 +39,8 @@ public static class RlsTableRegistry
             ["shift_assignment_changes"] = RlsPredicate.Tenant,
             // AddTimeOffInformedPeople
             ["leave_request_informed_people"] = RlsPredicate.Tenant,
+            // AddTimeOffPolicyApprovers
+            ["leave_policy_version_approvers"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>

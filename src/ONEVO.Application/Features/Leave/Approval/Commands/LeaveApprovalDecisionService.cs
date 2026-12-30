@@ -34,6 +34,7 @@ public sealed class LeaveApprovalDecisionService
     private readonly LeaveInboxEntrySync _inboxEntries;
     private readonly ILeaveBlackoutWarningService _blackouts;
     private readonly ITimeOffInformNotifier _informNotifier;
+    private readonly ILeaveApproverUpdates _approverUpdates;
 
     public LeaveApprovalDecisionService(
         ICurrentUser currentUser,
@@ -46,7 +47,8 @@ public sealed class LeaveApprovalDecisionService
         IOptions<LeaveApprovalOptions> options,
         LeaveInboxEntrySync inboxEntries,
         ILeaveBlackoutWarningService blackouts,
-        ITimeOffInformNotifier informNotifier)
+        ITimeOffInformNotifier informNotifier,
+        ILeaveApproverUpdates approverUpdates)
     {
         _currentUser = currentUser;
         _clock = clock;
@@ -59,6 +61,7 @@ public sealed class LeaveApprovalDecisionService
         _inboxEntries = inboxEntries;
         _blackouts = blackouts;
         _informNotifier = informNotifier;
+        _approverUpdates = approverUpdates;
     }
 
     public Task<Result<LeaveApprovalDecisionResponse>> ApproveAsync(Guid requestId, string? comment, CancellationToken ct) =>
@@ -162,6 +165,7 @@ public sealed class LeaveApprovalDecisionService
             ["reason"] = reason.Trim()
         }, ct);
 
+        await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         await _inboxEntries.StageAsync(state, ct);
         await _repository.SaveChangesAsync(ct);
         return Result<LeaveApprovalDecisionResponse>.Success(await MapAsync(state, 0m, ct));
@@ -256,6 +260,7 @@ public sealed class LeaveApprovalDecisionService
 
         await _informNotifier.TellAboutChangeAsync(state.Request, state.Employee, TimeOffChange.Cancelled, ct);
 
+        await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         await _inboxEntries.StageAsync(state, ct);
         await _repository.SaveChangesAsync(ct);
         return Result<LeaveApprovalDecisionResponse>.Success(await MapAsync(state, 0m, ct));
@@ -271,15 +276,18 @@ public sealed class LeaveApprovalDecisionService
         if (state.Entitlement is null)
             return Result<LeaveApprovalDecisionResponse>.Conflict(LeaveApprovalMessages.BalanceChanged(0m));
 
+        var rejectedAt = row.DecidedAt;
         row.Status = LeaveRequestApproverStatuses.Approved;
         row.Comment = string.IsNullOrWhiteSpace(comment) ? "Changed from rejected" : $"Changed from rejected: {comment.Trim()}";
         row.DecidedAt = now;
 
         // A rejection skips every other pending approver. Under any_one this approval completes the
-        // request anyway; under the other modes those approvers still have to decide.
+        // request anyway; under the other modes those approvers still have to decide. Someone who passed their step on
+        // before the rejection stays out of it.
         if (state.ApprovalMode != LeaveApprovalModes.AnyOne)
         {
-            foreach (var skipped in state.Approvers.Where(a => a.Status == LeaveRequestApproverStatuses.Skipped))
+            foreach (var skipped in state.Approvers.Where(a => a.Status == LeaveRequestApproverStatuses.Skipped
+                         && (a.DecidedAt is null || rejectedAt is null || a.DecidedAt >= rejectedAt)))
             {
                 skipped.Status = LeaveRequestApproverStatuses.Pending;
                 skipped.DecidedAt = null;
@@ -352,9 +360,10 @@ public sealed class LeaveApprovalDecisionService
             state.Request.Status = LeaveRequestStatuses.Pending;
             state.Entitlement.PendingHours += state.Request.PaidHours;
             foreach (var nextId in decision.NextApproverIds)
-                await NotifyApproverAsync(nextId, state, ct);
+                await _approverUpdates.AskAsync(state, nextId, ct);
         }
 
+        await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         await _inboxEntries.StageAsync(state, ct);
         await _repository.SaveChangesAsync(ct);
         return Result<LeaveApprovalDecisionResponse>.Success(await MapAsync(state, paidMoved, ct, approvedBy: currentEmployee));
@@ -385,8 +394,11 @@ public sealed class LeaveApprovalDecisionService
         };
         await _repository.AddApproverAsync(handedTo, ct);
         state.Request.UpdatedAt = now;
-        await NotifyApproverAsync(targetEmployeeId, state, ct);
-        await _inboxEntries.StageAsync(state with { Approvers = [.. state.Approvers, handedTo] }, ct);
+        await _approverUpdates.AskAsync(state, targetEmployeeId, ct);
+        var handedOver = state with { Approvers = [.. state.Approvers, handedTo] };
+        await _approverUpdates.ChangedAsync(
+            handedOver.Request, handedOver.Employee, handedOver.LeaveTypeName, handedOver.Approvers, approverRow.ApproverEmployeeId, ct);
+        await _inboxEntries.StageAsync(handedOver, ct);
         await _repository.SaveChangesAsync(ct);
         return Result.Success();
     }
@@ -428,13 +440,15 @@ public sealed class LeaveApprovalDecisionService
             skipped.DecidedAt = _clock.UtcNow;
         }
 
+        // Every approval touches the request, not only the last one: two approvers deciding at the same moment then collide
+        // on its row version, instead of each leaving the request pending for the other.
+        state.Request.UpdatedAt = _clock.UtcNow;
         var paidMoved = 0m;
         if (decision.RequestCompleted)
         {
             state.Request.Status = LeaveRequestStatuses.Approved;
             state.Request.ApprovedBy = currentEmployee.Id;
             state.Request.ApprovedAt = _clock.UtcNow;
-            state.Request.UpdatedAt = _clock.UtcNow;
             paidMoved = state.Request.PaidHours;
             state.Entitlement.PendingHours -= state.Request.PaidHours;
             state.Entitlement.UsedHours += state.Request.PaidHours;
@@ -481,10 +495,15 @@ public sealed class LeaveApprovalDecisionService
         }
         else
         {
-            foreach (var nextId in decision.NextApproverIds)
-                await NotifyApproverAsync(nextId, state, ct);
+            // Only an ordered flow has a next person. Under all_must_approve the others were asked when it was submitted.
+            if (state.ApprovalMode == LeaveApprovalModes.InOrder)
+            {
+                foreach (var nextId in decision.NextApproverIds)
+                    await _approverUpdates.AskAsync(state, nextId, ct);
+            }
         }
 
+        await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         await _inboxEntries.StageAsync(state, ct);
         await _repository.SaveChangesAsync(ct);
         return Result<LeaveApprovalDecisionResponse>.Success(await MapAsync(state, paidMoved, ct, approvedBy: currentEmployee));
@@ -574,29 +593,8 @@ public sealed class LeaveApprovalDecisionService
         {
             if (approverEmployeeId == state.Request.EmployeeId || !LeavePendingApprovals.IsActionable(state, approverEmployeeId))
                 continue;
-            await NotifyApproverAsync(approverEmployeeId, state, ct, NotificationEventCatalog.LeaveRequestSubmittedEventKey, skipCurrentUser: true);
+            await _approverUpdates.AskAsync(
+                state, approverEmployeeId, ct, NotificationEventCatalog.LeaveRequestSubmittedEventKey, skipCurrentUser: true);
         }
     }
-
-    private async Task NotifyApproverAsync(
-        Guid approverEmployeeId, LeaveApprovalState state, CancellationToken ct,
-        string template = "leave_request_next_approval_required", bool skipCurrentUser = false)
-    {
-        var approver = await _employees.GetByIdAsync(_currentUser.TenantId, approverEmployeeId, ct);
-        if (approver is null || approver.UserId == Guid.Empty || (skipCurrentUser && approver.UserId == _currentUser.UserId))
-            return;
-        await _notifications.SendTemplatedAsync(
-            _currentUser.TenantId, approver.UserId, template,
-            new Dictionary<string, string>
-            {
-                ["employeeName"] = LeaveEntitlementName(state.Employee),
-                ["leaveTypeName"] = state.LeaveTypeName,
-                ["startDate"] = state.Request.StartAt.ToString("yyyy-MM-dd"),
-                ["endDate"] = state.Request.EndAt.ToString("yyyy-MM-dd")
-            },
-            ONEVO.Application.Features.Inbox.Contracts.InboxNotificationNavigation.RelatedEntityType("leave", "request"), state.Request.Id, ct);
-    }
-
-    private static string LeaveEntitlementName(Employee employee) =>
-        $"{employee.FirstName} {employee.LastName}".Trim();
 }

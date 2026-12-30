@@ -5,6 +5,7 @@ using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
+using ONEVO.Application.Features.Leave.Request.Services;
 
 namespace ONEVO.Application.Features.Leave.Policy.Commands.AddLeavePolicyVersion;
 
@@ -27,14 +28,17 @@ public sealed class AddLeavePolicyVersionCommandHandler : IRequestHandler<AddLea
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ILeaveApproverDirectory _approvers;
 
     public AddLeavePolicyVersionCommandHandler(
-        ILeavePolicyRepository policies, ICurrentUser currentUser, IDateTimeProvider clock, IUnitOfWork unitOfWork)
+        ILeavePolicyRepository policies, ICurrentUser currentUser, IDateTimeProvider clock, IUnitOfWork unitOfWork,
+        ILeaveApproverDirectory approvers)
     {
         _policies = policies;
         _currentUser = currentUser;
         _clock = clock;
         _unitOfWork = unitOfWork;
+        _approvers = approvers;
     }
 
     public async Task<Result<Guid>> Handle(AddLeavePolicyVersionCommand request, CancellationToken ct)
@@ -58,8 +62,11 @@ public sealed class AddLeavePolicyVersionCommandHandler : IRequestHandler<AddLea
         if (sameDay is not null && await _policies.IsVersionInUseAsync(tenantId, sameDay.Id, ct))
             return Result<Guid>.Failure("Time off requests or balances already use the version that starts on that date. Choose a later date.");
 
+        if (!await LeavePolicyNamedApprovers.AreEligibleAsync(_approvers, tenantId, request.Rules, ct))
+            return Result<Guid>.Failure(LeavePolicyNamedApprovers.NotEligible);
+
         var versionNumber = sameDay?.VersionNumber ?? versions.Select(v => v.VersionNumber).DefaultIfEmpty(0).Max() + 1;
-        var (version, blackouts) = LeavePolicyVersionFactory.Create(
+        var draft = LeavePolicyVersionFactory.Create(
             tenantId, policy.Id, versionNumber, request.ApplyFrom, request.Rules, _currentUser.UserId, _clock.UtcNow);
 
         await _unitOfWork.ExecuteInTransactionAsync(async innerCt =>
@@ -70,12 +77,12 @@ public sealed class AddLeavePolicyVersionCommandHandler : IRequestHandler<AddLea
                 await _policies.SaveChangesAsync(innerCt);
             }
 
-            _policies.AddVersion(version, blackouts);
+            _policies.AddVersion(draft);
             policy.UpdatedAt = _clock.UtcNow;
             await _policies.SaveChangesAsync(innerCt);
             return true;
         }, ct);
 
-        return Result<Guid>.Success(version.Id);
+        return Result<Guid>.Success(draft.Version.Id);
     }
 }

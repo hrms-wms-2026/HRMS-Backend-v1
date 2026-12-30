@@ -63,7 +63,9 @@ public sealed record LeaveApprovalDetailResponse(
     decimal RemainingHours,
     bool CanDecide,
     bool CanChangeDecision,
-    bool CanInformOthers = false);
+    bool CanInformOthers = false,
+    // How several approvers decide (LeaveApprovalModes), so the screen can say who it waits for.
+    string? ApprovalMode = null);
 
 public sealed record LeaveApprovalApproverResponse(
     Guid ApproverEmployeeId,

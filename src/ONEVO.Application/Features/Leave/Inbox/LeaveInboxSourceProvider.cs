@@ -133,7 +133,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             : await _employees.ListByIdsAsync(tenantId, employeeIds, ct);
         foreach (var row in history)
             items.TryAdd(row.Request.Id, Item(ListRow.Of(row.Request, employees.GetValueOrDefault(row.Request.EmployeeId), row.EmployeeName, row.LeaveTypeName),
-                InboxDirections.Received, pending: false, []));
+                InboxDirections.Received, pending: false, []) with { SettledByOthers = row.SettledByOthers });
 
         var own = await _requests.ListOwnAsync(tenantId, caller.Id, new LeaveRequestListFilter(null, null, null, null), ct);
         // Who holds each pending sent request now: the requester's side places the case card in the chat with them.
@@ -242,7 +242,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         var item = Item(ListRow.Of(state), direction, actionable || (isRequester && IsOpen(state.Request)), actions);
         var people = await _employees.ListByIdsAsync(tenantId, state.Approvers.Select(a => a.ApproverEmployeeId).Distinct().ToList(), ct);
         return new InboxItemDetail(
-            item, Steps(state, people, actionable ? caller.Id : null), Summary(state), ChangeSet(state, actionable),
+            item, Steps(state, people), Summary(state), ChangeSet(state, actionable),
             state.Request.Reason, Details(state), null,
             JsonSerializer.Serialize(new { startAt = state.Request.StartAt, endAt = state.Request.EndAt }),
             await ExtraAsync(tenantId, state, ct),
@@ -599,7 +599,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
     }
 
     private static IReadOnlyList<InboxStep> Steps(
-        LeaveApprovalState state, IReadOnlyDictionary<Guid, ONEVO.Domain.Features.CoreHr.Entities.Employee> people, Guid? currentApprover)
+        LeaveApprovalState state, IReadOnlyDictionary<Guid, ONEVO.Domain.Features.CoreHr.Entities.Employee> people)
     {
         string Name(Guid id) => people.TryGetValue(id, out var p) ? $"{p.FirstName} {p.LastName}".Trim() : "Approver";
         var steps = new List<InboxStep>
@@ -613,7 +613,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             {
                 LeaveRequestApproverStatuses.Approved => "Approved",
                 LeaveRequestApproverStatuses.Rejected => "Rejected",
-                LeaveRequestApproverStatuses.Skipped => "Skipped",
+                LeaveRequestApproverStatuses.Skipped => SkippedLabel(state, row, Name),
                 LeaveRequestApproverStatuses.Cancelled => "Cancelled",
                 _ => "Waiting for approval",
             };
@@ -622,7 +622,8 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             var stepState = row.Status switch
             {
                 LeaveRequestApproverStatuses.Pending
-                    => row.ApproverEmployeeId == currentApprover ? InboxStepStates.Current : InboxStepStates.Upcoming,
+                    // Everyone who can decide now is current: any_one and all_must_approve wait for several people at once.
+                    => LeavePendingApprovals.IsActionable(state, row.ApproverEmployeeId) ? InboxStepStates.Current : InboxStepStates.Upcoming,
                 _ => InboxStepStates.Done,
             };
             steps.Add(new InboxStep($"approver:{row.Id}", label, new InboxPerson(row.ApproverEmployeeId, Name(row.ApproverEmployeeId)),
@@ -636,6 +637,22 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
                 _ => "Time off cancelled",
             }, null, state.Request.UpdatedAt, InboxStepStates.Done, state.Request.CancellationReason));
         return steps;
+    }
+
+    /// <summary>Why an approver's step ended without their decision: they passed it on, or someone else settled the request.</summary>
+    private static string SkippedLabel(LeaveApprovalState state, LeaveRequestApprover row, Func<Guid, string> name)
+    {
+        // Whoever takes over a step sits at the same place in the order, and decides later.
+        var takenBy = state.Approvers
+            .Where(a => a.Id != row.Id && a.SequenceOrder == row.SequenceOrder && (a.DecidedAt is null || a.DecidedAt > row.DecidedAt))
+            .OrderBy(a => a.DecidedAt ?? DateTimeOffset.MaxValue)
+            .FirstOrDefault();
+        if (takenBy is not null)
+            return $"Passed to {name(takenBy.ApproverEmployeeId)}";
+        var rejectedBy = state.Approvers.FirstOrDefault(a => a.Status == LeaveRequestApproverStatuses.Rejected);
+        if (rejectedBy is not null)
+            return $"Rejected by {name(rejectedBy.ApproverEmployeeId)}, no action needed";
+        return state.Request.ApprovedBy is { } approvedBy ? $"Approved by {name(approvedBy)}, no action needed" : "No action needed";
     }
 
     private static (DateTimeOffset StartAt, DateTimeOffset EndAt)? EditedRange(JsonElement? body)

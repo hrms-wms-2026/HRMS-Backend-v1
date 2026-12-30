@@ -213,6 +213,21 @@ public class InboxChatProjectorTests
     }
 
     [Fact]
+    public async Task A_case_settled_by_someone_else_starts_no_chat_but_an_existing_card_still_gets_its_resolved_line()
+    {
+        var seen = Guid.NewGuid();
+        await Project(Manager, Leave(seen, InboxDirections.Received, Manager, pending: true));
+        var unseen = Leave(Guid.NewGuid(), InboxDirections.Received, Hr, pending: false) with { Status = "approved", SettledByOthers = true };
+
+        var placed = await Project(Hr, unseen);
+        await Project(Manager, Leave(seen, InboxDirections.Received, Manager, pending: false) with { Status = "approved", SettledByOthers = true });
+
+        placed.Should().BeEmpty();
+        _repo.Conversations.Should().ContainSingle();
+        _repo.Messages.Should().Contain(m => m.BodyHtml.Contains("approved"));
+    }
+
+    [Fact]
     public async Task The_next_approver_joins_the_case_group_instead_of_a_new_1on1_card()
     {
         var id = Guid.NewGuid();
@@ -224,14 +239,14 @@ public class InboxChatProjectorTests
         var group = _repo.Conversations.Single(c => c.SubjectSource == "leave");
         placed[new ItemRef("leave", "request", id)].Should().Be(group.Id);
         _repo.Messages.Where(m => m.ConversationId == group.Id).Select(m => m.BodyHtml)
-            .Should().Contain(["Group started for Annual leave - Priya", "Next approver: Anita Hr"]);
+            .Should().Contain(["Group started for Annual leave - Priya", "Approver joined: Anita Hr"]);
         _repo.Messages.Should().Contain(m => m.ConversationId == dm.Id && m.BodyHtml.StartsWith("Continued in a group"));
         Cards.Where(c => c.ConversationId != group.Id).Should().ContainSingle("HR gets no 1-on-1 card of their own");
         _repo.Participants.Where(p => p.ConversationId == group.Id).Select(p => p.EmployeeId).Should().BeEquivalentTo([Priya, Manager, Hr]);
 
         // Repeats change nothing.
         await Project(Hr, Leave(id, InboxDirections.Received, Hr, pending: true));
-        _repo.Messages.Count(m => m.BodyHtml == "Next approver: Anita Hr").Should().Be(1);
+        _repo.Messages.Count(m => m.BodyHtml == "Approver joined: Anita Hr").Should().Be(1);
     }
 
     [Fact]
