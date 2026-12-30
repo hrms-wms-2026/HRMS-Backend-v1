@@ -245,7 +245,7 @@ public sealed class AttendanceAlertsReportHandlerTests
 
         file.FileName.Should().Be("attendance-alerts-2026-12-01-to-2026-12-14.csv");
         var lines = Encoding.UTF8.GetString(file.Content).TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        lines[0].Should().Be("Employee No,Name,Issue,Leave deducted (h)");
+        lines[0].Should().Be("Employee No,Name,Issue,Time off deducted (h)");
         lines[1].Should().Be("E1,Ann Test,Late clock-in,0.5");
     }
 

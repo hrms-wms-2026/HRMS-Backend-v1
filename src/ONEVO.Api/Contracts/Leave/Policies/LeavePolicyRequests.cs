@@ -14,15 +14,20 @@ public sealed record LeavePolicyRulesRequest(
     decimal? MaxRequestHours,
     decimal? MaxTeamAbsencePercent,
     string ApprovalMode,
-    IReadOnlyList<LeavePolicyBlackoutRequest>? Blackouts)
+    IReadOnlyList<LeavePolicyBlackoutRequest>? Blackouts,
+    IReadOnlyList<LeavePolicyApproverRequest>? Approvers = null)
 {
     public LeavePolicyRulesInput ToInput() => new(
         AmountHours, AmountPeriod, CarryForwardCapHours, CarryForwardExpiryMonths, EligibleFrom, EligibleAfterMonths,
         MinimumNoticeDays, MinRequestHours, MaxRequestHours, MaxTeamAbsencePercent, ApprovalMode,
-        (Blackouts ?? []).Select(b => new LeavePolicyBlackoutInput(b.StartDate, b.EndDate, b.Reason)).ToList());
+        (Blackouts ?? []).Select(b => new LeavePolicyBlackoutInput(b.StartDate, b.EndDate, b.Reason)).ToList(),
+        (Approvers ?? []).Select(a => new LeavePolicyApproverInput(a.Kind, a.EmployeeId)).ToList());
 }
 
 public sealed record LeavePolicyBlackoutRequest(DateOnly StartDate, DateOnly EndDate, string? Reason);
+
+/// <summary>Kind: "usual" (the employee's usual approver) or "person" (with EmployeeId). None = usual.</summary>
+public sealed record LeavePolicyApproverRequest(string Kind, Guid? EmployeeId);
 
 public sealed record LeavePolicyAssignmentRequest(string TargetKind, Guid TargetId);
 

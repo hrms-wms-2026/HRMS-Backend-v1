@@ -53,14 +53,16 @@ public sealed class AttendanceAlertMaterializerTests
     private AttendanceRecord OnTime(DateOnly d) => Rec(d, $"{d:yyyy-MM-dd}T03:30:00+00:00", $"{d:yyyy-MM-dd}T12:00:00+00:00");
 
     // Aug 3-7 are the only expected days: Aug 3 on time, Aug 4 late, Aug 5-7 absent unless a record is given.
-    private void ArrangeDays(params AttendanceRecord[] extra)
+    private void ArrangeDays(params AttendanceRecord[] extra) => ArrangeDaysWithLeave([], extra);
+
+    private void ArrangeDaysWithLeave(LeaveRequest[] leaves, params AttendanceRecord[] extra)
     {
         var records = new List<AttendanceRecord> { OnTime(Aug3), Rec(Aug4, "2026-08-04T04:15:00+00:00", "2026-08-04T12:00:00+00:00") };
         records.AddRange(extra);
         _reader.Setup(r => r.LoadAsync(_tenantId, _employeeId, _legalEntityId, It.IsAny<EmployeePeriod>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AttendancePeriodData(
                 records, Colombo, DateTimeOffset.Parse("2026-08-21T04:00:00+00:00"), Today, null, new Dictionary<DateOnly, int>(),
-                Array.Empty<LeaveRequest>(), DateTimeOffset.Parse("2026-07-16T18:30:00+00:00"), DateTimeOffset.Parse("2026-08-20T18:30:00+00:00"),
+                leaves, DateTimeOffset.Parse("2026-07-16T18:30:00+00:00"), DateTimeOffset.Parse("2026-08-20T18:30:00+00:00"),
                 ExpectedWorkdayCalendar.Build(new HashSet<int> { 1, 2, 3, 4, 5 }, new HashSet<DateOnly>(), Aug3, Aug7, Aug3, null, Today),
                 // Already-excused days still materialise: the alert itself is what carries the resolution.
                 new Dictionary<string, IReadOnlySet<DateOnly>> { [AttendanceAlertSignals.AbsentDays] = new HashSet<DateOnly> { Aug7 } }));
@@ -98,6 +100,23 @@ public sealed class AttendanceAlertMaterializerTests
         alerts.Should().OnlyContain(a => a.Status == AttendanceAlertStatuses.Open && a.TenantId == _tenantId && a.LegalEntityId == _legalEntityId);
         alerts.Single(a => a.SignalKey == AttendanceAlertSignals.LocationViolations).SourceId.Should().Be(location.Id);
         alerts.Where(a => !AttendanceAlertSignals.NotificationBacked.Contains(a.SignalKey)).Should().OnlyContain(a => a.SourceId == null);
+    }
+
+    [Fact]
+    public async Task Materialize_AsksAboutADayWorkedDuringTimeOff()
+    {
+        ArrangeDaysWithLeave(
+            [new LeaveRequest
+            {
+                Id = Guid.NewGuid(), EmployeeId = _employeeId,
+                StartAt = DateTimeOffset.Parse("2026-08-05T09:00:00+05:30"), EndAt = DateTimeOffset.Parse("2026-08-06T17:30:00+05:30"),
+            }],
+            OnTime(Aug5));
+
+        await Materializer().MaterializeAsync(_tenantId, _employeeId, _legalEntityId, CancellationToken.None);
+
+        // Aug 6 is a normal day off: only the day that was worked is asked about.
+        (await Alerts()).Where(a => a.SignalKey == AttendanceAlertSignals.WorkedDuringTimeOff).Select(a => a.WorkDate).Should().Equal(Aug5);
     }
 
     [Fact]

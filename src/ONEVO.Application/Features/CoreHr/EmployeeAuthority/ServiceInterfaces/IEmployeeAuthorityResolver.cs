@@ -20,6 +20,12 @@ public interface IEmployeeAuthorityResolver
         EmployeeApprovalRouteRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>ResolveApproverAsync for many subjects at once, with the same answer per subject. Subjects without an
+    /// approver, or outside the legal entity, are absent from the result.</summary>
+    Task<IReadOnlyDictionary<Guid, EmployeeApprovalRoute>> ResolveApproversAsync(
+        EmployeeApprovalRoutesRequest request,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Narrows a bounded candidate set to exactly the employees for whom the authenticated
     /// reviewer (ICurrentUser.UserId) is the current exact approver - identical per-candidate

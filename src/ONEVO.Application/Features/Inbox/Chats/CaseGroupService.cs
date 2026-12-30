@@ -32,7 +32,7 @@ public interface ICaseGroupService
         Guid tenantId, ItemRef item, Guid subjectEmployeeId, IReadOnlyList<Guid> targetEmployeeIds, Guid? actorEmployeeId,
         string? note, CancellationToken ct);
 
-    /// <summary>Adds a later approver to the case group with a "Next approver" line (not "X added Y"). No-op when they
+    /// <summary>Adds a later approver to the case group with an "Approver joined" line (not "X added Y"). No-op when they
     /// are already a member.</summary>
     Task AddNextApproverAsync(Guid tenantId, Conversation group, Guid employeeId, CancellationToken ct);
 }
@@ -165,7 +165,7 @@ public sealed class CaseGroupService : ICaseGroupService
         if (rows.All(r => r.EmployeeId != employeeId))
             await AddRowAsync(tenantId, group.Id, employeeId, ConversationJoinReasons.Added, null, now, ct);
         var name = (await _identity.ResolveIdentitiesByEmployeeIdAsync(tenantId, [employeeId], ct)).GetValueOrDefault(employeeId)?.Name ?? "a reviewer";
-        await _conversations.AddMessageIfMissingAsync(System(tenantId, group.Id, lineId, now, $"Next approver: {name}",
+        await _conversations.AddMessageIfMissingAsync(System(tenantId, group.Id, lineId, now, $"Approver joined: {name}",
             new { type = PeopleChatEvents.NextApprover, employee = employeeId }), ct);
         await _conversations.TouchAsync(tenantId, group.Id, now, ct);
     }

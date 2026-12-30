@@ -194,7 +194,7 @@ public sealed class LeaveCreditService : ILeaveCreditService
             {
                 Audit(tenantId, source.EmployeeId, source.LeaveTypeId, year + 1,
                     LeaveBalanceChangeTypes.CarryForward, remaining, remaining,
-                    "Carry forward from previous leave year", actorId, resolved.PolicyId, resolved.Version.Id)
+                    "Carry forward from previous time off year", actorId, resolved.PolicyId, resolved.Version.Id)
             };
             if (forfeited > 0m)
             {

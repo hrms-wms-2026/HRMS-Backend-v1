@@ -7,7 +7,9 @@ public sealed record LeaveApprovalDecisionResponse(
     decimal PaidHoursMovedFromPending,
     decimal UnpaidHours,
     decimal RemainingHours,
-    IReadOnlyList<LeaveApprovalWarningResponse> CurrentWarnings);
+    IReadOnlyList<LeaveApprovalWarningResponse> CurrentWarnings,
+    /// <summary>The approval is final and the time off is not over: ask whether to let others know.</summary>
+    bool CanInformOthers = false);
 
 public sealed record LeaveApprovalWarningResponse(string Code, string Message);
 
@@ -60,7 +62,10 @@ public sealed record LeaveApprovalDetailResponse(
     IReadOnlyList<LeaveApprovalWarningResponse> CurrentWarnings,
     decimal RemainingHours,
     bool CanDecide,
-    bool CanChangeDecision);
+    bool CanChangeDecision,
+    bool CanInformOthers = false,
+    // How several approvers decide (LeaveApprovalModes), so the screen can say who it waits for.
+    string? ApprovalMode = null);
 
 public sealed record LeaveApprovalApproverResponse(
     Guid ApproverEmployeeId,

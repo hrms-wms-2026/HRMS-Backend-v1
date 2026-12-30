@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Inbox.Revert;
 using ONEVO.Application.Features.Leave.Approval.Mappers;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Approval.Services;
+using ONEVO.Application.Features.Leave.Informing;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
@@ -22,8 +23,8 @@ namespace ONEVO.Application.Features.Leave.Inbox;
 /// </summary>
 public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
 {
-    public const string AlreadyStarted = "This leave has already started, so the approval can no longer be undone.";
-    public const string BalanceChanged = "The leave balance was recalculated or adjusted after this decision, so it can no longer be undone.";
+    public const string AlreadyStarted = "This time off has already started, so the approval can no longer be undone.";
+    public const string BalanceChanged = "The time off balance was recalculated or adjusted after this decision, so it can no longer be undone.";
     public const string ChangedSince = "This request changed after your decision (for example it was cancelled), so it can no longer be undone.";
     public const string NotUndoable = "This kind of decision cannot be undone from the Inbox.";
     public const string UndoneTemplate = "leave_request_decision_undone";
@@ -34,10 +35,13 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
     private readonly IDateTimeProvider _clock;
     private readonly INotificationDispatcher _notifications;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ITimeOffInformNotifier _informNotifier;
+    private readonly ILeaveApproverUpdates _approverUpdates;
 
     public LeaveDecisionReverter(
         IInboxDecisionJournal journal, IUnitOfWork unitOfWork, IDateTimeProvider clock, ILeaveApprovalRepository approvals,
-        LeaveRequestRangeEditor editor, ICurrentUser currentUser, INotificationDispatcher notifications, LeaveInboxEntrySync inboxEntries)
+        LeaveRequestRangeEditor editor, ICurrentUser currentUser, INotificationDispatcher notifications, LeaveInboxEntrySync inboxEntries,
+        ITimeOffInformNotifier informNotifier, ILeaveApproverUpdates approverUpdates)
         : base(journal, unitOfWork, clock)
     {
         _approvals = approvals;
@@ -46,6 +50,8 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
         _clock = clock;
         _notifications = notifications;
         _inboxEntries = inboxEntries;
+        _informNotifier = informNotifier;
+        _approverUpdates = approverUpdates;
     }
 
     public override string Source => LeaveInboxKinds.Source;
@@ -62,6 +68,11 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
         if (before is null || after is null || state is null)
             return Result.UnprocessableEntity(NotUndoable);
         if (state.Request.Status != after.Status || state.Request.PartialCancelEffectiveDate is not null)
+            return Result.Conflict(ChangedSince);
+        // Another approver acted on it since: restoring the rows would wipe out their decision.
+        var statuses = after.Approvers.ToDictionary(a => a.Id, a => a.Status);
+        if (state.Approvers.Count != statuses.Count
+            || state.Approvers.Any(a => !statuses.TryGetValue(a.Id, out var status) || status != a.Status))
             return Result.Conflict(ChangedSince);
 
         switch (decision.Action)
@@ -150,6 +161,10 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
             }, ct);
         }
 
+        // Before any date edit is moved back, so the message names the dates those people were told.
+        if (wasCompleted && after.Status == LeaveRequestStatuses.Approved)
+            await _informNotifier.TellAboutChangeAsync(request, state.Employee, TimeOffChange.Unconfirmed, ct);
+
         // An approval that also moved the dates: move them back (re-runs the leave rules for the original range).
         if (decision.Action == LeaveInboxActions.Approve && (before.Range.StartAt != after.Range.StartAt || before.Range.EndAt != after.Range.EndAt))
         {
@@ -170,7 +185,14 @@ public sealed class LeaveDecisionReverter : InboxDecisionReverterBase
                 },
                 InboxNotificationNavigation.RelatedEntityType(LeaveInboxKinds.Source, LeaveInboxKinds.Request), request.Id, ct);
 
-        await _inboxEntries.StageAsync(state with { Approvers = state.Approvers.Where(a => !removed.Contains(a.Id)).ToList() }, ct);
+        var restored = state with { Approvers = state.Approvers.Where(a => !removed.Contains(a.Id)).ToList() };
+        // Their bell says it was settled: everyone who has to decide again is asked again (the caller knows).
+        foreach (var row in restored.Approvers.Where(a => a.ApproverEmployeeId != callerEmployeeId
+                     && after.Approvers.Any(was => was.Id == a.Id && was.Status == LeaveRequestApproverStatuses.Skipped)
+                     && LeavePendingApprovals.IsActionable(restored, a.ApproverEmployeeId)))
+            await _approverUpdates.AskAsync(restored, row.ApproverEmployeeId, ct);
+        await _approverUpdates.ChangedAsync(request, state.Employee, state.LeaveTypeName, state.Approvers, callerEmployeeId, ct);
+        await _inboxEntries.StageAsync(restored, ct);
         await _approvals.SaveChangesAsync(ct);
         return Result<InboxActionResult>.Success(new InboxActionResult(LeaveInboxSourceProvider.People(state)));
     }

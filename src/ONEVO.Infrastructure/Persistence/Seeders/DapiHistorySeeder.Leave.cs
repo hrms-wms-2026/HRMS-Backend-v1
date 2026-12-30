@@ -100,7 +100,7 @@ public sealed partial class DapiHistorySeeder
     {
         if (ctx.Approvers is not null)
         {
-            var resolution = await ctx.Approvers.ResolveAsync(DapiTenantId, employeeId, date, date, ct);
+            var resolution = await ctx.Approvers.ResolveAsync(DapiTenantId, employeeId, date, date, [], ct);
             var first = resolution.Approvers.OrderBy(a => a.SequenceOrder).Select(a => (Guid?)a.ApproverEmployeeId).FirstOrDefault();
             if (first is Guid found && found != employeeId)
                 return found;

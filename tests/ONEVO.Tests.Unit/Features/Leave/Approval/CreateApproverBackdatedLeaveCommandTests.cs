@@ -47,7 +47,7 @@ public sealed class CreateApproverBackdatedLeaveCommandTests
             };
             Harness.Employees.Setup(x => x.GetByUserIdAsync(Harness.TenantId, ApproverUserId, It.IsAny<CancellationToken>())).ReturnsAsync(Approver);
             var chain = callerIsInTheChain ? Approver.Id : Guid.NewGuid();
-            Harness.Approvers.Setup(x => x.ResolveAsync(Harness.TenantId, Harness.Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            Harness.Approvers.Setup(x => x.ResolveAsync(Harness.TenantId, Harness.Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersionApprover>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new LeaveApproverResolution([new LeaveApproverResolutionRow(chain, 1, null), new LeaveApproverResolutionRow(Guid.NewGuid(), 2, null)]));
             Harness.Requests.Setup(x => x.AddPendingRequestAsync(It.IsAny<LeaveRequestWriteSet>(), It.IsAny<CancellationToken>()))
                 .Callback((LeaveRequestWriteSet w, CancellationToken _) => { w.Entitlement.PendingHours += w.Request.PaidHours; Written.Add(w); })

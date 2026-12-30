@@ -43,7 +43,13 @@ public sealed record InboxItem(
     InboxPerson? RequestedBy, InboxPerson? RequestedTo,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     IReadOnlyList<InboxAction> AvailableActions, int UnreadMessages, bool IsPending,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> Facets);
+    IReadOnlyDictionary<string, IReadOnlyList<string>> Facets)
+{
+    /// <summary>A closed item the caller was asked about but someone else decided. It stays where they already saw it;
+    /// no new chat is started for it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SettledByOthers { get; init; }
+}
 
 public sealed record InboxStep(string Key, string Label, InboxPerson? Actor, DateTimeOffset? At, string State, string? Note);
 

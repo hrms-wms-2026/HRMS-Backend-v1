@@ -12,7 +12,11 @@ public sealed record ResolvedLeavePolicy(
     IReadOnlyList<LeavePolicyBlackoutPeriod> Blackouts,
     string SourceKind,
     Guid SourceTargetId,
-    string SourceTargetName);
+    string SourceTargetName)
+{
+    /// <summary>The version's approver steps in order; empty means the employee's usual approver.</summary>
+    public IReadOnlyList<LeavePolicyVersionApprover> Approvers { get; init; } = [];
+}
 
 /// <summary>One (employee, leave type, date) question for <see cref="ILeavePolicyResolver.ResolveManyAsync"/>.</summary>
 public sealed record LeavePolicyLookup(Guid EmployeeId, Guid LeaveTypeId, DateOnly AsOf);

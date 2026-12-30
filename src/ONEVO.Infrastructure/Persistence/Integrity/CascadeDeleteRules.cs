@@ -27,6 +27,8 @@ public static class CascadeDeleteRules
         "fk_dashboard_widgets_user_dashboards_dashboard_id",
         // A future leave policy version is hard-deleted with its blackout periods.
         "fk_leave_policy_blackout_periods_leave_policy_versions_leave_policy_version_id",
+        // ... and with its approver steps.
+        "fk_leave_policy_version_approvers_leave_policy_versions_leave_policy_version_id",
         // PermissionCatalogSynchronizer removes a retired permission; its grants and overrides go by cascade.
         "fk_role_permissions_permissions_permission_id",
         "fk_user_permission_overrides_permissions_permission_id",

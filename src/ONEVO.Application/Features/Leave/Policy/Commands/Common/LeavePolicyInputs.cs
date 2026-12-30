@@ -13,7 +13,11 @@ public sealed record LeavePolicyRulesInput(
     decimal? MaxRequestHours,
     decimal? MaxTeamAbsencePercent,
     string ApprovalMode,
-    IReadOnlyList<LeavePolicyBlackoutInput> Blackouts);
+    IReadOnlyList<LeavePolicyBlackoutInput> Blackouts,
+    IReadOnlyList<LeavePolicyApproverInput> Approvers);
+
+/// <summary>One approver step, in order. An empty list means the employee's usual approver.</summary>
+public sealed record LeavePolicyApproverInput(string Kind, Guid? EmployeeId);
 
 public sealed record LeavePolicyBlackoutInput(DateOnly StartDate, DateOnly EndDate, string? Reason);
 

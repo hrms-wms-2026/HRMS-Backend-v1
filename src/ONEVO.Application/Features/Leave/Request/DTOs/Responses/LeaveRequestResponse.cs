@@ -18,7 +18,9 @@ public sealed record LeaveRequestResponse(
     IReadOnlyList<LeaveRequestApproverResponse> Approvers,
     LeaveRequestConflictSnapshotResponse ConflictSnapshot,
     DateTimeOffset CreatedAt,
-    decimal ExceedsBalanceByHours = 0m);
+    decimal ExceedsBalanceByHours = 0m,
+    // How several approvers decide (LeaveApprovalModes); only the preview fills it in.
+    string? ApprovalMode = null);
 
 public sealed record LeaveRequestBalanceImpactResponse(
     decimal CurrentRemainingHours,

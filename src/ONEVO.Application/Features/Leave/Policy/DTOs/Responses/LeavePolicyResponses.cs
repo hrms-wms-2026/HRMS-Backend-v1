@@ -46,7 +46,15 @@ public sealed record LeavePolicyVersionResponse(
     string ApprovalMode,
     IReadOnlyList<LeavePolicyBlackoutResponse> Blackouts,
     DateTimeOffset CreatedAt,
-    string? CreatedByName);
+    string? CreatedByName,
+    IReadOnlyList<LeavePolicyApproverResponse> Approvers);
+
+/// <summary>One approver step. Kind "usual" has no person. CanApprove is false once a named person left or lost the
+/// permission: HR stands in for them until the policy names someone else.</summary>
+public sealed record LeavePolicyApproverResponse(string Kind, Guid? EmployeeId, string? Name, bool CanApprove);
+
+/// <summary>Someone who can be named as an approver.</summary>
+public sealed record LeaveApproverOption(Guid EmployeeId, string Name, string? PositionName, Guid? AvatarFileId);
 
 public sealed record LeavePolicyBlackoutResponse(DateOnly StartDate, DateOnly EndDate, string? Reason);
 

@@ -91,7 +91,7 @@ public sealed class LeaveTakenReportHandlerTests
                 HoursUnit = 8m, PaidHoursUnit = 8m - unpaidPerDay, UnpaidHoursUnit = unpaidPerDay,
                 Status = LeaveRequestDayAllocationStatuses.Active,
             });
-        var typeName = (type ?? Annual) == Unpaid ? "Unpaid leave" : "Annual leave";
+        var typeName = (type ?? Annual) == Unpaid ? "Unpaid time off" : "Annual leave";
         _requests.Add(new LeaveReportRequestRow(request, typeName, paid,
             status == LeaveRequestStatuses.Approved ? "Bob Boss" : null, allocations));
         return request;
@@ -214,10 +214,10 @@ public sealed class LeaveTakenReportHandlerTests
         approved.Totals.Should().Be(new LeaveTakenReportTotals(2, 1, 3, 16m, 8m));
         approved.Rows[1].Paid.Should().Be("Unpaid");
         benOnly.Rows.Select(r => r.Status).Should().Equal("Pending", "Rejected");
-        unpaid.Rows.Should().ContainSingle().Which.LeaveType.Should().Be("Unpaid leave");
+        unpaid.Rows.Should().ContainSingle().Which.LeaveType.Should().Be("Unpaid time off");
         search.Rows.Should().HaveCount(3);
         approved.Departments.Select(d => d.Name).Should().Equal("Alpha", "Beta");
-        approved.LeaveTypes.Select(t => t.Name).Should().Equal("Annual leave", "Unpaid leave");
+        approved.LeaveTypes.Select(t => t.Name).Should().Equal("Annual leave", "Unpaid time off");
     }
 
     [Fact]
@@ -243,8 +243,8 @@ public sealed class LeaveTakenReportHandlerTests
             From, To, null, null, null, "csv", ["leaveType", "daysInRange"]), default)).Value!;
         var lines = Encoding.UTF8.GetString(file.Content).TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
-        file.FileName.Should().Be("leave-taken-2026-11-01-to-2026-11-30.csv");
-        lines[0].Should().Be("Employee No,Name,Leave type,Days in range");
+        file.FileName.Should().Be("time-off-taken-2026-11-01-to-2026-11-30.csv");
+        lines[0].Should().Be("Employee No,Name,Time off type,Days in range");
         lines[1].Should().Be("UT1,Ann,Annual leave,2");
     }
 
@@ -258,7 +258,7 @@ public sealed class LeaveTakenReportHandlerTests
         var file = (await Handler().Handle(new ExportLeaveTakenReportQuery(
             From, To, null, null, null, null, null, ["pending"]), default)).Value!;
         using var book = new XLWorkbook(new MemoryStream(file.Content));
-        var sheet = book.Worksheet("Leave taken");
+        var sheet = book.Worksheet("Time off taken");
 
         sheet.LastRowUsed()!.RowNumber().Should().Be(2);
         sheet.Row(1).Cells().Select(c => c.GetString()).Should().Contain("Status");

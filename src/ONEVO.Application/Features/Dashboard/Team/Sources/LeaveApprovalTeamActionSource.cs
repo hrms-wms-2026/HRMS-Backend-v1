@@ -42,7 +42,7 @@ public sealed class LeaveApprovalTeamActionSource(
         var topItems = ordered.Take(top).Select(x => new ActionItem(
             Key,
             x.Row.Request.Id,
-            $"Leave request - {x.Row.EmployeeName}",
+            $"Time off request - {x.Row.EmployeeName}",
             x.Row.Request.EmployeeId,
             x.Row.EmployeeName,
             x.CreatedAt,

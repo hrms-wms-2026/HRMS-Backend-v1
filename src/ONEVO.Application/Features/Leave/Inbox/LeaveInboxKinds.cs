@@ -13,7 +13,7 @@ public static class LeaveInboxKinds
     public const string Renderer = "leave-request";
 
     public static readonly InboxKindDescriptor Descriptor = new(
-        Source, Request, "Leave request", InboxCategories.Request,
+        Source, Request, "Time off request", InboxCategories.Request,
         InboxCapabilities.Chat | InboxCapabilities.EditBeforeApprove | InboxCapabilities.Revert
         | InboxCapabilities.Cancel | InboxCapabilities.Escalate,
         Renderer);
@@ -27,6 +27,9 @@ public static class LeaveInboxActions
     public const string Cancel = "cancel";
     /// <summary>The current approver hands their step to someone else (journal action "escalate").</summary>
     public const string Escalate = "escalate";
+    /// <summary>Opens the "Let others know?" popup. It has its own Leave endpoint, not an Inbox action to run: telling
+    /// people is not a decision, so it is not in the journal and cannot be undone.</summary>
+    public const string InformOthers = "inform_others";
 }
 
 public sealed record LeaveApproverRowSnapshot(Guid Id, Guid ApproverEmployeeId, string Status, string? Comment, DateTimeOffset? DecidedAt);

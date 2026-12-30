@@ -37,8 +37,8 @@ public sealed record CreateApproverBackdatedLeaveCommand(Guid EmployeeId, Guid L
 public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler<CreateApproverBackdatedLeaveCommand, Result<Guid>>
 {
     public const string ApprovePermission = PermissionCatalog.Leave.Approve;
-    public const string NotAnApprover = "Only a leave approver of this employee can turn a day into leave.";
-    public const string NotPast = "Only a past day can be turned into leave.";
+    public const string NotAnApprover = "Only a time off approver of this employee can turn a day into time off.";
+    public const string NotPast = "Only a past day can be turned into time off.";
 
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
@@ -203,7 +203,7 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
                 HoursChanged = -request.PaidHours,
                 BalanceAfter = LeaveApprovalMapper.CalculateRemaining(
                     entitlement.TotalHours, entitlement.CarriedForwardHours, entitlement.UsedHours, entitlement.PendingHours),
-                Reason = "Leave approved by the approver (converted from an attendance alert)",
+                Reason = "Time off approved by the approver (converted from an attendance alert)",
                 RelatedRequestId = requestId,
                 CreatedAt = now,
                 CreatedBy = _currentUser.UserId,

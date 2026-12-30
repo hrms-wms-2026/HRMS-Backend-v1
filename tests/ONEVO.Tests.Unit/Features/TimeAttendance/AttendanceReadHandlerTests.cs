@@ -897,7 +897,44 @@ public sealed class AttendanceReadHandlerTests
         shot.Url.Should().Be("https://r2.example/shot.jpg");
     }
 
-    private static Fixture CreateFixture(string localTimeUtc = "2026-08-21T10:00:00+00:00", string workModeCode = "remote", int employmentTypeId = 1, bool hasMonitoringRead = false, IActivityLiveDaySummary? liveActivity = null, IInactivityCaptureAttemptRepository? activityCheckRepo = null, IFaceVerificationAttemptRepository? faceCheckRepo = null, IExceptionRepository? exceptionRepo = null, IEmployeeAttendancePeriodReader? periodReader = null, bool mayApprove = false)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task History_ADayGivenBackIsNoLongerWorkDuringTimeOff(bool givenBack)
+    {
+        var day = new DateOnly(2026, 8, 19);
+        var leaves = new Mock<ONEVO.Application.Features.Leave.Request.RepositoryInterfaces.ILeaveRequestReadRepository>();
+        leaves.Setup(x => x.ListApprovedCoveringAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequest
+            {
+                Id = Guid.NewGuid(), EmployeeId = EmployeeId,
+                StartAt = DateTimeOffset.Parse("2026-08-19T03:30:00+00:00"), EndAt = DateTimeOffset.Parse("2026-08-19T12:00:00+00:00"),
+            }]);
+        IReadOnlyDictionary<string, IReadOnlySet<DateOnly>> decided = new Dictionary<string, IReadOnlySet<DateOnly>>
+        {
+            ["worked_during_time_off"] = givenBack ? new HashSet<DateOnly> { day } : new HashSet<DateOnly>(),
+        };
+        var lookup = new Mock<ONEVO.Application.Features.TimeAttendance.Alerts.IAttendanceAlertResolutionLookup>();
+        lookup.Setup(x => x.ExcusedDatesForEmployeesAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, IReadOnlyDictionary<string, IReadOnlySet<DateOnly>>> { [EmployeeId] = decided });
+        var fixture = CreateFixture(leaveRequests: leaves.Object, alertResolutions: lookup.Object);
+        var record = new AttendanceRecord
+        {
+            Id = Guid.NewGuid(), EmployeeId = EmployeeId, Date = day, ExpectedWorkingDay = true,
+            ScheduledStart = new(9, 0), ScheduledEnd = new(17, 30), ScheduleTimezone = "Asia/Colombo",
+            ActualStart = DateTimeOffset.Parse("2026-08-19T03:30:00+00:00"), ActualEnd = DateTimeOffset.Parse("2026-08-19T12:00:00+00:00"),
+        };
+        fixture.Attendance.Setup(x => x.ListRecordsAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new List<AttendanceRecord> { record }, 1));
+        fixture.Attendance.Setup(x => x.ListBreaksForEmployeesAsync(TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var result = await fixture.Handler.Handle(new GetMyAttendanceHistoryQuery(new(2026, 8, 1), new(2026, 8, 21), new PagedRequest()), CancellationToken.None);
+
+        (result.Value!.Items.Single().Status == "worked_during_time_off").Should().Be(!givenBack);
+    }
+
+    private static Fixture CreateFixture(string localTimeUtc = "2026-08-21T10:00:00+00:00", string workModeCode = "remote", int employmentTypeId = 1, bool hasMonitoringRead = false, IActivityLiveDaySummary? liveActivity = null, IInactivityCaptureAttemptRepository? activityCheckRepo = null, IFaceVerificationAttemptRepository? faceCheckRepo = null, IExceptionRepository? exceptionRepo = null, IEmployeeAttendancePeriodReader? periodReader = null, bool mayApprove = false, ONEVO.Application.Features.Leave.Request.RepositoryInterfaces.ILeaveRequestReadRepository? leaveRequests = null, ONEVO.Application.Features.TimeAttendance.Alerts.IAttendanceAlertResolutionLookup? alertResolutions = null)
     {
         var currentUser = new Mock<ICurrentUser>();
         currentUser.SetupGet(x => x.IsAuthenticated).Returns(true);
@@ -974,7 +1011,9 @@ public sealed class AttendanceReadHandlerTests
                 activityChecks: activityCheckRepo,
                 faceChecks: faceCheckRepo,
                 exceptionCases: exceptionRepo,
-                periodReader: periodReader),
+                periodReader: periodReader,
+                leaveRequests: leaveRequests,
+                alertResolutions: alertResolutions),
             attendance,
             policies,
             authority,

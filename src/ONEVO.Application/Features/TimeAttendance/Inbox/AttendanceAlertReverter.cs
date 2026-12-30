@@ -9,18 +9,19 @@ using ONEVO.Application.Features.Leave.Cancellation.Commands;
 using ONEVO.Application.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Leave.Common;
+using ONEVO.Domain.Features.TimeAttendance.Alerts;
 
 namespace ONEVO.Application.Features.TimeAttendance.Inbox;
 
 /// <summary>
 /// The 30-minute undo of an attendance alert resolution (plan E2): the alert goes back to open. A conversion to leave
 /// also cancels the created leave through the Leave module's own cancel command (its approver-created-leave path,
-/// reason "Reverted from Inbox"), which restores the balance. Blocked when the alert or that leave changed since.
+/// reason "Reverted from Inbox"), which restores the balance. Time off that was given back is taken again. Blocked when the alert or that leave changed since.
 /// </summary>
 public sealed class AttendanceAlertReverter : InboxDecisionReverterBase
 {
     public const string ChangedSince = "This alert changed after your decision, so it can no longer be undone.";
-    public const string LeaveChangedSince = "The leave created from this alert changed after your decision, so it can no longer be undone.";
+    public const string LeaveChangedSince = "The time off created from this alert changed after your decision, so it can no longer be undone.";
     public const string RevertReason = "Reverted from Inbox";
 
     private readonly IAttendanceAlertRepository _alerts;
@@ -77,8 +78,18 @@ public sealed class AttendanceAlertReverter : InboxDecisionReverterBase
         {
             var cancelled = await _sender.Send(new CancelLeaveRequestCommand(leaveId, RevertReason, null, null, RevertOfApproverBackdatedLeave: true), ct);
             if (!cancelled.IsSuccess)
-                return Result<InboxActionResult>.Failure(cancelled.Error ?? "The leave could not be cancelled.", cancelled.StatusCode ?? 409);
+                return Result<InboxActionResult>.Failure(cancelled.Error ?? "The time off could not be cancelled.", cancelled.StatusCode ?? 409);
         }
+        var returned = AttendanceAlertSnapshot.Parse(decision.AfterJson)?.ReturnedDays;
+        if (returned is { Count: > 0 })
+        {
+            var taken = await _sender.Send(new UndoReturnWorkedTimeOffCommand(alert.EmployeeId, alert.WorkDate,
+                returned.Select(d => new TimeOffDayKey(d.LeaveRequestId, d.AllocationId)).ToList()), ct);
+            if (!taken.IsSuccess)
+                return Result<InboxActionResult>.Failure(taken.Error ?? LeaveChangedSince, taken.StatusCode ?? 409);
+        }
+        if (alert.SignalKey == AttendanceAlertSignals.WorkedDuringTimeOff)
+            await _inbox.NotifyTimeOffDecisionAsync(tenantId, alert, callerEmployeeId, returned, undone: true, ct);
         var before = AttendanceAlertSnapshot.Parse(decision.BeforeJson)!;
         alert.Status = before.Status;
         alert.Outcome = before.Outcome;

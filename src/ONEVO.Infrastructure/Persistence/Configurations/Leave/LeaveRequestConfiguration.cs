@@ -54,6 +54,24 @@ public class LeaveRequestApproverConfiguration : IEntityTypeConfiguration<LeaveR
     }
 }
 
+public class LeaveRequestInformedPersonConfiguration : IEntityTypeConfiguration<LeaveRequestInformedPerson>
+{
+    public void Configure(EntityTypeBuilder<LeaveRequestInformedPerson> builder)
+    {
+        builder.ToTable("leave_request_informed_people");
+        builder.HasKey(p => p.Id);
+
+        // One row per person: nobody is told about the same request twice.
+        builder.HasIndex(p => new { p.TenantId, p.LeaveRequestId, p.EmployeeId })
+            .IsUnique()
+            .HasDatabaseName("ux_leave_request_informed_people_request_employee");
+
+        builder.HasOne<LeaveRequest>().WithMany().HasForeignKey(p => p.LeaveRequestId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Employee>().WithMany().HasForeignKey(p => p.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Employee>().WithMany().HasForeignKey(p => p.InformedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public class LeaveRequestDocumentConfiguration : IEntityTypeConfiguration<LeaveRequestDocument>
 {
     public void Configure(EntityTypeBuilder<LeaveRequestDocument> builder)

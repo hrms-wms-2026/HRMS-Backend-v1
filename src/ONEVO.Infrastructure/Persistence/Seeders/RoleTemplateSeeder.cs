@@ -61,7 +61,7 @@ public sealed class RoleTemplateSeeder : IHostedService
             {
                 Id = new Guid("f0000000-0000-4000-8000-000000000001"),
                 Name = "HR Manager",
-                Description = "Core HR operations: employees, leave, and attendance (read-focused).",
+                Description = "Core HR operations: employees, time off, and attendance (read-focused).",
                 ModuleKeysJson = """["core_hr","leave"]""",
                 PermissionCodesJson = HrManagerPermissionCodesJson,
                 IsSystem = true,

@@ -61,6 +61,7 @@ public sealed class ForeignKeyRulesTests
         ["fk_dashboard_widget_layouts_dashboard_widgets_widget_id"] = "layout rows: DashboardLayoutSupport clears widget.Layouts",
         ["fk_dashboard_widgets_user_dashboards_dashboard_id"] = "layout rows: DashboardLayoutSupport removes a widget from dashboard.Widgets",
         ["fk_leave_policy_blackout_periods_leave_policy_versions_leave_policy_version_id"] = "part of a version: a future policy version is hard-deleted",
+        ["fk_leave_policy_version_approvers_leave_policy_versions_leave_policy_version_id"] = "part of a version: a future policy version is hard-deleted",
         ["fk_role_permissions_permissions_permission_id"] = "PermissionCatalogSynchronizer removes a retired permission and relies on the cascade",
         ["fk_user_permission_overrides_permissions_permission_id"] = "PermissionCatalogSynchronizer removes a retired permission and relies on the cascade",
         ["fk_role_permissions_roles_role_id"] = "ArchiveRole removes the role through EF; EF cascades its tracked parts",

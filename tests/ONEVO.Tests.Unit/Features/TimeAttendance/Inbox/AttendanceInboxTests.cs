@@ -126,7 +126,9 @@ public class AttendanceInboxTests
             CurrentUser.Object, Employees.Object, Authority.Object, Alerts.Object, Entitlements.Object, LeaveApprovals.Object, Sender.Object,
             Journal, new FakeUnitOfWork(), Clock,
             new ONEVO.Application.Features.TimeAttendance.Alerts.AttendanceDeductionService(DeductionRepo.Object, Entitlements.Object, LeaveApprovals.Object, Clock),
-            DeductionRepo.Object, Periods);
+            DeductionRepo.Object, Periods, Notifications.Object);
+
+        public Mock<INotificationDispatcher> Notifications { get; } = new();
 
         public ONEVO.Domain.Features.TimeAttendance.Alerts.AttendanceAlert Alert(Guid employeeId, string signal = ONEVO.Domain.Features.TimeAttendance.Alerts.AttendanceAlertSignals.AbsentDays) => new()
         {
@@ -508,6 +510,96 @@ public class AttendanceInboxTests
         alert.Status.Should().Be(ONEVO.Domain.Features.TimeAttendance.Alerts.AttendanceAlertStatuses.Open);
         alert.ConvertedLeaveRequestId.Should().BeNull();
         f.Journal.Entries.Should().BeEmpty();
+    }
+
+    private static (Fixture F, ONEVO.Domain.Features.TimeAttendance.Alerts.AttendanceAlert Alert, Guid LeaveId) WorkedOnTimeOff()
+    {
+        var f = new Fixture();
+        f.Scope.Add(f.Worker.Id);
+        var alert = f.Alert(f.Worker.Id, ONEVO.Domain.Features.TimeAttendance.Alerts.AttendanceAlertSignals.WorkedDuringTimeOff);
+        f.OpenAlerts.Add(alert);
+        DateTimeOffset At(int hour) => new(alert.WorkDate.ToDateTime(new TimeOnly(hour, 0)), TimeSpan.Zero);
+        var leave = new ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequest { Id = Guid.NewGuid(), EmployeeId = f.Worker.Id, StartAt = At(9), EndAt = At(17) };
+        var record = new AttendanceRecord { Date = alert.WorkDate, ScheduledStart = new(9, 0), ScheduledEnd = new(17, 0), ActualStart = At(10), ActualEnd = At(16) };
+        var periods = new Mock<ONEVO.Application.Features.TimeAttendance.Services.IEmployeeAttendancePeriodReader>();
+        periods.Setup(p => p.LoadAsync(f.TenantId, f.Worker.Id, f.LegalEntityId, It.IsAny<ONEVO.Application.Features.CoreHr.Employee.Helpers.EmployeePeriod>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ONEVO.Application.Features.TimeAttendance.Services.AttendancePeriodData(
+                [record], TimeZoneInfo.Utc, Now, new DateOnly(2026, 10, 14), 60, new Dictionary<DateOnly, int>(), [leave], At(0), At(23),
+                ONEVO.Application.Features.TimeAttendance.Services.ExpectedWorkdayCalendar.Build(new HashSet<int> { 1, 2, 3, 4, 5 }, new HashSet<DateOnly>(),
+                    alert.WorkDate, alert.WorkDate, new DateOnly(2020, 1, 1), null, new DateOnly(2026, 10, 14))));
+        f.Periods = periods.Object;
+        return (f, alert, leave.Id);
+    }
+
+    private static Task<Result<InboxActionResult>> Decide(Fixture f, Guid alertId, string outcome) => f.Provider().ExecuteActionAsync(
+        f.TenantId, AttendanceInboxKinds.Alert, alertId, AttendanceInboxActions.Resolve, Body(new { outcome }), f.Approver.Id, default);
+
+    private static List<string> Notices(Fixture f) => f.Notifications.Invocations
+        .Where(i => (Guid)i.Arguments[1] == f.Worker.UserId && (string)i.Arguments[2] == "worked_time_off_reviewed")
+        .Select(i => ((IReadOnlyDictionary<string, string>)i.Arguments[3])["message"]).ToList();
+
+    [Fact]
+    public async Task Work_during_time_off_offers_give_back_or_keep_and_shows_the_hours()
+    {
+        var (f, alert, _) = WorkedOnTimeOff();
+
+        var detail = await f.Provider().GetDetailAsync(f.TenantId, AttendanceInboxKinds.Alert, alert.Id, f.Approver.Id, default);
+
+        detail!.Item.AvailableActions.Single().Meta!["outcomes"].Should().Be("time_off_returned,time_off_kept");
+        detail.EditablePayloadJson.Should().Contain("time_off_kept");
+        JsonSerializer.Serialize(detail.ChangeSet).Should().Contain("10:00 AM - 4:00 PM").And.Contain("6 h");
+        (await Decide(f, alert.Id, "confirmed")).StatusCode.Should().Be(422);
+        var absence = f.Alert(f.Worker.Id);
+        f.OpenAlerts.Add(absence);
+        (await Decide(f, absence.Id, "time_off_returned")).StatusCode.Should().Be(422);
+    }
+
+    [Fact]
+    public async Task Giving_worked_time_off_back_returns_the_day_tells_the_employee_and_can_be_undone()
+    {
+        var (f, alert, leaveId) = WorkedOnTimeOff();
+        var day = new ONEVO.Application.Features.Leave.Cancellation.Commands.ReturnedTimeOffDay(leaveId, Guid.NewGuid(), "Annual Leave", 8m, 8m);
+        var ok = Result<IReadOnlyList<ONEVO.Application.Features.Leave.Cancellation.Commands.ReturnedTimeOffDay>>.Success([day]);
+        f.Sender.Setup(s => s.Send(It.Is<ONEVO.Application.Features.Leave.Cancellation.Commands.ReturnWorkedTimeOffCommand>(c =>
+            c.EmployeeId == f.Worker.Id && c.WorkDate == alert.WorkDate && c.LeaveRequestIds.Single() == leaveId), It.IsAny<CancellationToken>())).ReturnsAsync(ok);
+        f.Sender.Setup(s => s.Send(It.Is<ONEVO.Application.Features.Leave.Cancellation.Commands.UndoReturnWorkedTimeOffCommand>(c => c.Days.Single().AllocationId == day.AllocationId), It.IsAny<CancellationToken>())).ReturnsAsync(ok);
+
+        (await Decide(f, alert.Id, "time_off_returned")).IsSuccess.Should().BeTrue();
+
+        (alert.Status, alert.Outcome, alert.ConvertedLeaveRequestId).Should().Be(("resolved", "time_off_returned", (Guid?)null));
+        Notices(f).Should().ContainSingle().Which.Should().Contain("8 h of Annual Leave returned to your balance");
+
+        var undone = await AlertReverter(f).RevertAsync(f.TenantId, AlertRef(alert), f.Approver.Id, null, default);
+
+        undone.IsSuccess.Should().BeTrue(undone.Error);
+        alert.Status.Should().Be("open");
+        f.Sender.Verify(s => s.Send(It.IsAny<ONEVO.Application.Features.Leave.Cancellation.Commands.UndoReturnWorkedTimeOffCommand>(), It.IsAny<CancellationToken>()), Times.Once);
+        Notices(f).Last().Should().Contain("counts as time off again");
+    }
+
+    [Fact]
+    public async Task Keeping_worked_time_off_changes_no_balance_and_still_tells_the_employee()
+    {
+        var (f, alert, _) = WorkedOnTimeOff();
+
+        (await Decide(f, alert.Id, "time_off_kept")).IsSuccess.Should().BeTrue();
+
+        alert.Outcome.Should().Be("time_off_kept");
+        f.Sender.Invocations.Should().BeEmpty();
+        Notices(f).Should().ContainSingle().Which.Should().Contain("Your balance is unchanged");
+    }
+
+    [Fact]
+    public async Task A_refused_give_back_leaves_the_alert_open_and_tells_nobody()
+    {
+        var (f, alert, _) = WorkedOnTimeOff();
+        f.Sender.Setup(s => s.Send(It.IsAny<ONEVO.Application.Features.Leave.Cancellation.Commands.ReturnWorkedTimeOffCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<IReadOnlyList<ONEVO.Application.Features.Leave.Cancellation.Commands.ReturnedTimeOffDay>>.Conflict("changed"));
+
+        (await Decide(f, alert.Id, "time_off_returned")).StatusCode.Should().Be(409);
+
+        alert.Status.Should().Be("open");
+        Notices(f).Should().BeEmpty();
     }
 
     private static AttendanceAlertReverter AlertReverter(Fixture f)

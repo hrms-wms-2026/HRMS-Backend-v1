@@ -3,10 +3,10 @@ namespace ONEVO.Application.Features.Leave.Entitlement.Helpers;
 public static class LeaveEntitlementMessages
 {
     public const string DuplicateEmployeeTypeYear =
-        "Cannot duplicate the same employee, leave type, and year.";
+        "Cannot duplicate the same employee, time off type, and year.";
 
     public const string NoPolicyAssigned =
-        "No leave policy assigned to employee legal entity";
+        "No time off policy assigned to employee legal entity";
 
     public const string InactiveEmployee = "Employee is inactive";
 
@@ -14,9 +14,9 @@ public static class LeaveEntitlementMessages
 
     public const string EmployeeNotFound = "Employee was not found.";
 
-    public const string LeaveTypeNotFound = "The selected leave type no longer exists.";
+    public const string LeaveTypeNotFound = "The selected time off type no longer exists.";
 
-    public const string EntitlementNotFound = "Leave entitlement was not found.";
+    public const string EntitlementNotFound = "Time off entitlement was not found.";
 
     public const string NoEmployeeRecord = "No employee record is linked to the current user.";
 

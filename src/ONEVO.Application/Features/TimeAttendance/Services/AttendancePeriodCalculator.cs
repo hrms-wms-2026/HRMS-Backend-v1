@@ -27,6 +27,9 @@ public sealed record AttendancePeriodClassification(
     IReadOnlyList<EmployeeAttendanceDay> Days,
     AttendanceViolationDates Dates);
 
+/// <summary>A time off request the employee worked during on one day, and for how long.</summary>
+public sealed record WorkedTimeOff(LeaveRequest Leave, int Minutes);
+
 public sealed record OverBreakDay(DateOnly Date, int MinutesOver);
 
 /// <summary>
@@ -123,7 +126,7 @@ public static class AttendancePeriodCalculator
                 if (isLate) late.Add(d);
                 if (isEarly) early.Add(d);
                 if (!expected) offDayWork.Add(d);
-                else if (onLeave) leaveWork.Add(d);
+                else if (WorkedDuringTimeOff(record, data).Count > 0) leaveWork.Add(d);
                 days.Add(new(d, isMissing ? "missing_clock_out" : isLate ? "late" : "present"));
             }
             else if (!expected) days.Add(new(d, "off"));
@@ -133,12 +136,13 @@ public static class AttendancePeriodCalculator
             else days.Add(new(d, "none"));
         }
 
-        // Alerts a reviewer excused (or converted to leave) stop counting; the day list still shows what happened.
+        // Alerts a reviewer excused (or converted to leave, or gave the time off back for) stop counting; the day list still shows what happened.
         absent = Keep(absent, data, AttendanceAlertSignals.AbsentDays);
         late = Keep(late, data, AttendanceAlertSignals.LateClockIns);
         early = Keep(early, data, AttendanceAlertSignals.EarlyClockOuts);
         missing = Keep(missing, data, AttendanceAlertSignals.MissingClockOuts);
         offDayWork = Keep(offDayWork, data, AttendanceAlertSignals.OffScheduleWork);
+        leaveWork = Keep(leaveWork, data, AttendanceAlertSignals.WorkedDuringTimeOff);
 
         return new AttendancePeriodClassification(
             w.Count - notRequired, attended, late.Count, early.Count, missing.Count, absent.Count, leave,
@@ -241,6 +245,34 @@ public static class AttendancePeriodCalculator
         var late = record.ActualStart is DateTimeOffset actualStart && actualStart > start ? actualStart - start : TimeSpan.Zero;
         var early = record.ActualEnd is DateTimeOffset actualEnd && actualEnd < end ? end - actualEnd : TimeSpan.Zero;
         return (late, early);
+    }
+
+    /// <summary>Part-day time off: starting or finishing the other half a little into it is not working through it.</summary>
+    private static readonly TimeSpan PartDayTimeOffGrace = TimeSpan.FromMinutes(15);
+
+    /// <summary>The time off this session ran into, by clock time: working the other half of a half day off doesn't count.
+    /// Any work counts on a full day off. A session with no clock-out has no known length, so it counts only once the
+    /// clock-out is corrected.</summary>
+    public static IReadOnlyList<WorkedTimeOff> WorkedDuringTimeOff(AttendanceRecord record, AttendancePeriodData data)
+    {
+        if (record.ActualStart is not DateTimeOffset start || record.ActualEnd is not DateTimeOffset end)
+            return [];
+        (DateTimeOffset Start, DateTimeOffset End)? shift = null;
+        if (record.ScheduledStart is TimeOnly from && record.ScheduledEnd is TimeOnly to)
+            shift = (LocalInstant(record.Date, from, data.Timezone),
+                LocalInstant(to <= from ? record.Date.AddDays(1) : record.Date, to, data.Timezone));
+
+        var standing = data.ApprovedLeaves.Concat((data.PartlyCancelledLeaves ?? [])
+            .Where(l => l.PartialCancelEffectiveDate is DateOnly cancelledFrom && record.Date < cancelledFrom));
+        var worked = new List<WorkedTimeOff>();
+        foreach (var leave in standing)
+        {
+            var overlap = (end < leave.EndAt ? end : leave.EndAt) - (start > leave.StartAt ? start : leave.StartAt);
+            var fullDay = shift is not { } s || (leave.StartAt <= s.Start && leave.EndAt >= s.End);
+            if (overlap > TimeSpan.Zero && (fullDay || overlap >= PartDayTimeOffGrace))
+                worked.Add(new WorkedTimeOff(leave, (int)Math.Floor(overlap.TotalMinutes)));
+        }
+        return worked;
     }
 
     private static DateTimeOffset LocalInstant(DateOnly date, TimeOnly time, TimeZoneInfo timezone)

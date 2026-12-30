@@ -109,9 +109,22 @@ public class EfLeaveRequestRepository : ILeaveRequestRepository
                 progress[count.RequestId] = (count.Approved, count.Total);
         }
 
+        // One approval is enough under "any one", so "0 of 3 approved" would be wrong: count that as a single step.
+        var versionIds = rows
+            .Where(x => x.request.Status == LeaveRequestStatuses.Pending && progress.GetValueOrDefault(x.request.Id).Total > 1)
+            .Select(x => x.request.LeavePolicyVersionId).OfType<Guid>().Distinct().ToList();
+        var anyOneVersions = versionIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await _db.LeavePolicyVersions.AsNoTracking()
+                .Where(v => v.TenantId == tenantId && versionIds.Contains(v.Id) && v.ApprovalMode == LeaveApprovalModes.AnyOne)
+                .Select(v => v.Id)
+                .ToListAsync(ct)).ToHashSet();
+
         return rows.Select(x =>
         {
             var (approved, total) = progress.GetValueOrDefault(x.request.Id);
+            if (x.request.LeavePolicyVersionId is { } versionId && anyOneVersions.Contains(versionId))
+                total = Math.Min(total, 1);
             return new LeaveRequestListRow(
                 x.request,
                 x.leaveType.Name,

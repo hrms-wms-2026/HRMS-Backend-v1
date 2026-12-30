@@ -209,7 +209,7 @@ public sealed class JoinersLeaversReportHandler(
     private static string StatusLabel(int statusId) => statusId switch
     {
         EmploymentStatusIds.Active => "Active",
-        EmploymentStatusIds.OnLeave => "On leave",
+        EmploymentStatusIds.OnLeave => "On time off",
         EmploymentStatusIds.Suspended => "Suspended",
         EmploymentStatusIds.Terminated => "Terminated",
         EmploymentStatusIds.Offboarding => "Offboarding",

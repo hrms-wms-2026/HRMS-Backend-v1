@@ -23,7 +23,7 @@ public static class EmployeeSignalCatalogue
         {
             Add("absent_days", 1, "critical", "attendance", a.Absent, "days", a.WorkingDays,
                 $"{a.Absent} absent {S(a.Absent, "day", "days")}",
-                $"No clock-in or approved leave on {a.Absent} of {a.WorkingDays} working days");
+                $"No clock-in or approved time off on {a.Absent} of {a.WorkingDays} working days");
             Add("missing_clock_outs", 2, "critical", "attendance", a.MissingClockOuts, "count", a.Present,
                 $"{a.MissingClockOuts} missing clock-{S(a.MissingClockOuts, "out", "outs")}", "Time entries need review");
         }
