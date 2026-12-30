@@ -68,16 +68,14 @@ public class InviteTenantAdminCommandHandlerTests
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(404);
         _invitationService.Verify(
-            s => s.InviteOwnerAsync(It.IsAny<Guid>(), It.IsAny<TenantOwnerInviteRequest>(), It.IsAny<CancellationToken>()),
+            s => s.InviteAdminAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<TenantOwnerInviteRequest>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
     [Theory]
-    [InlineData(TenantStatus.Trial)]
-    [InlineData(TenantStatus.Active)]
     [InlineData(TenantStatus.Suspended)]
     [InlineData(TenantStatus.Cancelled)]
-    public async Task Handle_TenantNotInProvisioningStatus_ReturnsConflict(TenantStatus status)
+    public async Task Handle_TenantSuspendedOrCancelled_ReturnsConflict(TenantStatus status)
     {
         _currentUser.SetupGet(c => c.IsAuthenticated).Returns(true);
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>()))
@@ -88,21 +86,25 @@ public class InviteTenantAdminCommandHandlerTests
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(409);
         _invitationService.Verify(
-            s => s.InviteOwnerAsync(It.IsAny<Guid>(), It.IsAny<TenantOwnerInviteRequest>(), It.IsAny<CancellationToken>()),
+            s => s.InviteAdminAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<TenantOwnerInviteRequest>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
-    [Fact]
-    public async Task Handle_ValidRequest_DelegatesToInvitationService_WithMappedRequest()
+    [Theory]
+    [InlineData(TenantStatus.Provisioning)]
+    [InlineData(TenantStatus.Trial)]
+    [InlineData(TenantStatus.Active)]
+    public async Task Handle_ValidRequest_DelegatesToInvitationService_WithMappedRequest(TenantStatus status)
     {
         _currentUser.SetupGet(c => c.IsAuthenticated).Returns(true);
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(MakeTenant());
+            .ReturnsAsync(MakeTenant(status));
 
         var expected = new TenantInvitationDto(Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(7));
         _invitationService
-            .Setup(s => s.InviteOwnerAsync(
+            .Setup(s => s.InviteAdminAsync(
                 TenantId,
+                RoleId,
                 It.Is<TenantOwnerInviteRequest>(r =>
                     r.Email == "owner@acme.com" &&
                     r.FirstName == "Ada" &&
@@ -125,7 +127,7 @@ public class InviteTenantAdminCommandHandlerTests
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(MakeTenant());
         _invitationService
-            .Setup(s => s.InviteOwnerAsync(TenantId, It.IsAny<TenantOwnerInviteRequest>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.InviteAdminAsync(TenantId, RoleId, It.IsAny<TenantOwnerInviteRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<TenantInvitationDto>.Conflict("An invitation is already pending for this tenant."));
 
         var result = await BuildSut().Handle(MakeCommand(), CancellationToken.None);

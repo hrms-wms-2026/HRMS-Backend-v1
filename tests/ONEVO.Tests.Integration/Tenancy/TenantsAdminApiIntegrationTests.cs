@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
@@ -371,6 +372,44 @@ public sealed class TenantsAdminApiIntegrationTests : IClassFixture<TenantsAdmin
         db.InvitationTokens.Count(i => i.TenantId == tenantId).Should().Be(1);
         db.UserRoles.Count(ur => ur.RoleId == ownerRoleId).Should().Be(1);
         db.Users.Count(u => u.TenantId == tenantId).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task PostInviteAdmin_AfterTheInvitationExpired_RenewsTheSameUser()
+    {
+        var tenantId = await _fixture.CreateDraftAsync("reinvite-co", "Reinvite Co");
+        var ownerRoleId = _fixture.GetOwnerRoleId(tenantId);
+        var invite = new
+        {
+            email = "owner@reinvite-co.example",
+            first_name = "Owner",
+            last_name = "Person",
+            role_id = ownerRoleId
+        };
+        var url = $"/admin/v1/tenants/{tenantId}/invite-admin";
+
+        var first = await _fixture.Client.PostAsJsonAsync(url, invite);
+        first.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _fixture.Client.PostAsJsonAsync(url, invite)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var token = await db.InvitationTokens.SingleAsync(i => i.TenantId == tenantId);
+            token.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+            await db.SaveChangesAsync();
+        }
+
+        var second = await _fixture.Client.PostAsJsonAsync(url, invite);
+
+        second.StatusCode.Should().Be(HttpStatusCode.OK);
+        var firstUserId = (await _fixture.ReadJsonAsync(first)).GetProperty("userId").GetGuid();
+        (await _fixture.ReadJsonAsync(second)).GetProperty("userId").GetGuid().Should().Be(firstUserId);
+        using var check = _fixture.Factory.Services.CreateScope();
+        var after = check.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        after.Users.Count(u => u.TenantId == tenantId).Should().Be(1);
+        after.UserRoles.Count(ur => ur.RoleId == ownerRoleId).Should().Be(1);
+        after.InvitationTokens.Count(i => i.TenantId == tenantId).Should().Be(2);
     }
 
     [Fact]

@@ -41,9 +41,9 @@ public class InviteTenantAdminCommandHandler
         if (tenant is null)
             return Result<TenantInvitationDto>.NotFound($"Tenant '{request.TenantId}' not found.");
 
-        if (tenant.Status != TenantStatus.Provisioning)
+        if (tenant.Status is not (TenantStatus.Provisioning or TenantStatus.Trial or TenantStatus.Active))
             return Result<TenantInvitationDto>.Conflict(
-                "Tenant owner invite can only be sent while the tenant is in provisioning status.");
+                "An admin can be invited only while the tenant is in provisioning, trial or active status.");
 
         var inviteRequest = new TenantOwnerInviteRequest(
             Email: request.Email,
@@ -53,6 +53,6 @@ public class InviteTenantAdminCommandHandler
             AllowGoogleEmailMismatch: request.AllowGoogleEmailMismatch,
             AllowedEmailDomains: request.AllowedEmailDomains);
 
-        return await _invitationService.InviteOwnerAsync(request.TenantId, inviteRequest, ct);
+        return await _invitationService.InviteAdminAsync(request.TenantId, request.RoleId, inviteRequest, ct);
     }
 }

@@ -74,6 +74,17 @@ public class EfInvitationTokenRepository : IInvitationTokenRepository
         return invitationTokens;
     }
 
+    public async Task<IReadOnlyList<InvitationToken>> ListByUserIdAsync(
+        Guid tenantId,
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        return await _db.InvitationTokens
+            .AsNoTracking()
+            .Where(i => i.TenantId == tenantId && i.UserId == userId)
+            .ToListAsync(ct);
+    }
+
     public async Task AddAsync(InvitationToken invitation, CancellationToken ct = default)
     {
         await _db.InvitationTokens.AddAsync(invitation, ct);

@@ -53,4 +53,6 @@ public sealed class EfUserRoleRepository : IUserRoleRepository
         var addTask = _db.UserRoles.AddAsync(userRole, ct).AsTask();
         return addTask;
     }
+
+    public void Remove(UserRole userRole) => _db.UserRoles.Remove(userRole);
 }

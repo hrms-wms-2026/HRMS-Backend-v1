@@ -57,8 +57,9 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
         _clock = clock;
     }
 
-    public async Task<Result<TenantInvitationDto>> InviteOwnerAsync(
+    public async Task<Result<TenantInvitationDto>> InviteAdminAsync(
         Guid tenantId,
+        Guid roleId,
         TenantOwnerInviteRequest request,
         CancellationToken ct)
     {
@@ -67,15 +68,16 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
         if (tenant is null)
             return Result<TenantInvitationDto>.NotFound($"Tenant '{tenantId}' not found.");
 
-        // Require the Owner system role to already exist (seeded during provisioning).
-        // Creating a permissionless role inline would yield a broken authorization setup.
-        var ownerRole = await _roles.GetByNameForTenantAsync(tenant.Id, OwnerRoleName, ct);
-        if (ownerRole is null)
-            return Result<TenantInvitationDto>.Failure(
-                "Tenant does not have a system Owner role. Run tenant provisioning first.",
-                409);
+        var role = await _roles.GetByIdForTenantAsync(tenant.Id, roleId, ct);
+        if (role is null)
+            return Result<TenantInvitationDto>.Failure("The selected role does not exist in this tenant.");
 
-        var pendingResult = await CreateInviteRecordsAsync(tenant.Id, ownerRole.Id, request, ct);
+        // The first admin activates the tenant, so it needs an Owner.
+        if (tenant.Status == TenantStatus.Provisioning && role.Name != OwnerRoleName)
+            return Result<TenantInvitationDto>.Failure(
+                $"The first admin of a tenant must have the {OwnerRoleName} role.");
+
+        var pendingResult = await CreateInviteRecordsAsync(tenant.Id, role.Id, request, ct);
         if (!pendingResult.IsSuccess)
             return Result<TenantInvitationDto>.Failure(
                 pendingResult.Error ?? "Failed to create invite records.",
@@ -98,7 +100,7 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
         CancellationToken ct = default)
     {
         // NOTE: deliberately no tenant existence check here. The caller (either the
-        // standalone InviteOwnerAsync or CreateTenantCommandHandler) is responsible
+        // standalone InviteAdminAsync or CreateTenantCommandHandler) is responsible
         // for tenant existence. The handler may have just added an unsaved Tenant in
         // the DbContext that GetByIdAsync (FirstOrDefaultAsync) cannot see.
 
@@ -111,7 +113,7 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
                 $"An active invite for '{normalizedEmail}' already exists for this tenant.");
 
         var existingUser = await _users.GetByTenantAndEmailAsync(tenantId, normalizedEmail, ct);
-        if (existingUser is not null)
+        if (existingUser is not null && !await NeverAcceptedAdminInviteAsync(existingUser, ct))
             return Result<PendingOwnerInvite>.Conflict(
                 $"A user with email '{normalizedEmail}' already exists in this tenant.");
 
@@ -122,30 +124,27 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
         var lastName = request.LastName.Trim();
         var fullName = $"{firstName} {lastName}".Trim();
 
-        var user = new User
+        var user = existingUser;
+        if (user is null)
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Email = normalizedEmail,
-            FirstName = firstName,
-            LastName = lastName,
-            PasswordHash = string.Empty,
-            IsActive = false,
-            MustChangePassword = true,
-            PasswordSetByAdmin = false,
-            TemporaryPasswordExpiresAt = expiresAt
-        };
-        await _users.AddAsync(user, ct);
+            user = new User
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                Email = normalizedEmail,
+                PasswordHash = string.Empty,
+                IsActive = false,
+                MustChangePassword = true,
+                PasswordSetByAdmin = false
+            };
+            await _users.AddAsync(user, ct);
+        }
 
-        var userRole = new UserRole
-        {
-            TenantId = tenantId,
-            UserId = user.Id,
-            RoleId = roleId,
-            AssignedAt = now,
-            AssignedBy = _currentUser.UserId
-        };
-        await _userRoles.AddAsync(userRole, ct);
+        user.FirstName = firstName;
+        user.LastName = lastName;
+        user.TemporaryPasswordExpiresAt = expiresAt;
+
+        await SetOnlyRoleAsync(tenantId, user.Id, roleId, isNewUser: existingUser is null, now, ct);
 
         var invitation = new InvitationToken
         {
@@ -172,7 +171,7 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
         // Tenant name is best-effort: the caller may still be holding an unsaved Tenant
         // in the DbContext, in which case GetByIdAsync returns null. We pass an empty
         // tenant name and let the caller (CreateTenantCommandHandler) override it via
-        // a richer overload if needed. The standalone InviteOwnerAsync path will resolve
+        // a richer overload if needed. The standalone InviteAdminAsync path will resolve
         // it from the already-persisted tenant before calling TrySendInviteEmailAsync.
         var tenantName = string.Empty;
         var tenant = await _tenants.GetByIdAsync(tenantId, ct);
@@ -190,6 +189,48 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
             FirstName: firstName);
 
         return Result<PendingOwnerInvite>.Success(pending);
+    }
+
+    /// <summary>
+    /// True for a user made by an admin invite that nobody accepted. An employee joiner has their
+    /// own invitation flow, and a user who signed in once is a real account: neither may be re-invited here.
+    /// </summary>
+    private async Task<bool> NeverAcceptedAdminInviteAsync(User user, CancellationToken ct)
+    {
+        if (user.IsActive || !string.IsNullOrEmpty(user.PasswordHash))
+            return false;
+
+        var invitations = await _invitations.ListByUserIdAsync(user.TenantId, user.Id, ct);
+        return invitations.Count > 0
+            && invitations.All(i => i.UsedAt is null
+                && i.EmployeeId is null
+                && i.Purpose != InvitationToken.EmployeeOnboardingPurpose);
+    }
+
+    /// <summary>A renewed invitation can name another role; the role of the old one must not stay.</summary>
+    private async Task SetOnlyRoleAsync(
+        Guid tenantId, Guid userId, Guid roleId, bool isNewUser, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!isNewUser)
+        {
+            var current = await _userRoles.ListActiveByUserIdAsync(userId, now, ct);
+            foreach (var old in current.Where(r => r.RoleId != roleId))
+                _userRoles.Remove(old);
+
+            if (current.Any(r => r.RoleId == roleId))
+                return;
+        }
+
+        await _userRoles.AddAsync(
+            new UserRole
+            {
+                TenantId = tenantId,
+                UserId = userId,
+                RoleId = roleId,
+                AssignedAt = now,
+                AssignedBy = _currentUser.UserId
+            },
+            ct);
     }
 
     public Task QueueInviteEmailAsync(
