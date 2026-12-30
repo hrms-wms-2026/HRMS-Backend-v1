@@ -2,6 +2,7 @@ using MediatR;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Common.Models;
+using ONEVO.Application.Common.Tenancy;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 
@@ -46,6 +47,15 @@ public class UpdateTenantCommandHandler : IRequestHandler<UpdateTenantCommand, R
         if (request.Slug is not null)
         {
             var slug = request.Slug.Trim().ToLowerInvariant();
+            // The edit form sends the slug on every save, so only a changed slug is held to the rules.
+            if (slug != tenant.Slug)
+            {
+                if (!TenantSlugRules.IsValidFormat(slug))
+                    return Result.Failure(TenantSlugRules.FormatMessage);
+                if (TenantSlugRules.IsReserved(slug))
+                    return Result.Failure(TenantSlugRules.ReservedMessage);
+            }
+
             if (await _tenants.SlugExistsAsync(slug, excludeId: tenant.Id, ct))
                 return Result.Failure($"slug '{slug}' is already taken.", 409);
             tenant.Slug = slug;

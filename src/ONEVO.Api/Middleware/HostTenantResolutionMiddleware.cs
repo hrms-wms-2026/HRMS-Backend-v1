@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Caching.Memory;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Common.Tenancy;
@@ -21,20 +20,6 @@ public sealed class HostTenantResolutionMiddleware
     /// run on a .test root. The deployment validator rejects a non-empty list outside Development.
     /// </summary>
     private readonly HashSet<string> _localRootHostAliases;
-
-    private static readonly HashSet<string> AdminSubdomainSet =
-        new(StringComparer.OrdinalIgnoreCase) { "admin", "console" };
-
-    internal static IReadOnlySet<string> AdminSubdomains => AdminSubdomainSet;
-
-    private static readonly HashSet<string> SystemSubdomains =
-        new(StringComparer.OrdinalIgnoreCase) { "www", "assets" };
-
-    private static readonly HashSet<string> RejectedSubdomains =
-        new(StringComparer.OrdinalIgnoreCase) { "api" };
-
-    private static readonly Regex SlugPattern =
-        new(@"^[a-z0-9][a-z0-9\-]{1,61}[a-z0-9]$", RegexOptions.Compiled);
 
     public HostTenantResolutionMiddleware(
         RequestDelegate next,
@@ -105,27 +90,27 @@ public sealed class HostTenantResolutionMiddleware
             return;
         }
 
-        if (AdminSubdomains.Contains(subdomain))
+        if (TenantSlugRules.AdminSubdomains.Contains(subdomain))
         {
             writableCtx.SetAdminMode();
             await _next(context);
             return;
         }
 
-        if (SystemSubdomains.Contains(subdomain))
+        if (TenantSlugRules.SystemSubdomains.Contains(subdomain))
         {
             writableCtx.SetSystemMode();
             await _next(context);
             return;
         }
 
-        if (RejectedSubdomains.Contains(subdomain))
+        if (TenantSlugRules.RejectedSubdomains.Contains(subdomain))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
 
-        if (!SlugPattern.IsMatch(subdomain))
+        if (!TenantSlugRules.IsValidFormat(subdomain))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
@@ -186,10 +171,7 @@ public sealed class HostTenantResolutionMiddleware
             return;
         }
 
-        if (AdminSubdomainSet.Contains(slug)
-            || SystemSubdomains.Contains(slug)
-            || RejectedSubdomains.Contains(slug)
-            || !SlugPattern.IsMatch(slug))
+        if (TenantSlugRules.IsReserved(slug) || !TenantSlugRules.IsValidFormat(slug))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;

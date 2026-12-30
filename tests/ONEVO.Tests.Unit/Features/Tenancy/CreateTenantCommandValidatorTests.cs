@@ -29,6 +29,11 @@ public class CreateTenantCommandValidatorTests
     [InlineData("abc-")]    // ends with hyphen
     [InlineData("ABC")]     // uppercase
     [InlineData("ab_cd")]   // underscore not allowed
+    [InlineData("admin")]   // reserved: platform admin host
+    [InlineData("console")]
+    [InlineData("www")]
+    [InlineData("assets")]
+    [InlineData("api")]
     public void Slug_InvalidValues_FailValidation(string slug)
     {
         var command = ValidCommand() with { Slug = slug };
