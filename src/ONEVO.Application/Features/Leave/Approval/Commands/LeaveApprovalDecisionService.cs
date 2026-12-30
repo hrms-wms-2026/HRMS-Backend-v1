@@ -35,6 +35,7 @@ public sealed class LeaveApprovalDecisionService
     private readonly ILeaveBlackoutWarningService _blackouts;
     private readonly ITimeOffInformNotifier _informNotifier;
     private readonly ILeaveApproverUpdates _approverUpdates;
+    private readonly ONEVO.Application.Features.Leave.Covering.TaskCoverService? _covers;
 
     public LeaveApprovalDecisionService(
         ICurrentUser currentUser,
@@ -48,7 +49,8 @@ public sealed class LeaveApprovalDecisionService
         LeaveInboxEntrySync inboxEntries,
         ILeaveBlackoutWarningService blackouts,
         ITimeOffInformNotifier informNotifier,
-        ILeaveApproverUpdates approverUpdates)
+        ILeaveApproverUpdates approverUpdates,
+        ONEVO.Application.Features.Leave.Covering.TaskCoverService? covers = null)
     {
         _currentUser = currentUser;
         _clock = clock;
@@ -62,6 +64,7 @@ public sealed class LeaveApprovalDecisionService
         _blackouts = blackouts;
         _informNotifier = informNotifier;
         _approverUpdates = approverUpdates;
+        _covers = covers;
     }
 
     public Task<Result<LeaveApprovalDecisionResponse>> ApproveAsync(Guid requestId, string? comment, CancellationToken ct) =>
@@ -119,6 +122,8 @@ public sealed class LeaveApprovalDecisionService
             ["startDate"] = state.Request.StartAt.ToString("yyyy-MM-dd"),
             ["endDate"] = state.Request.EndAt.ToString("yyyy-MM-dd")
         }, ct);
+        if (_covers is not null)
+            await _covers.ApprovedAsync(state.Request, state.Employee, [], ct);
         await _inboxEntries.StageAsync(state, ct);
         await _repository.SaveChangesAsync(ct);
         return Result<LeaveApprovalDecisionResponse>.Success(await MapAsync(state, state.Request.PaidHours, ct));
@@ -164,6 +169,8 @@ public sealed class LeaveApprovalDecisionService
             ["endDate"] = state.Request.EndAt.ToString("yyyy-MM-dd"),
             ["reason"] = reason.Trim()
         }, ct);
+        if (_covers is not null)
+            await _covers.EndedAsync(state.Request, state.Employee, ct);
 
         await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         await _inboxEntries.StageAsync(state, ct);
@@ -259,6 +266,8 @@ public sealed class LeaveApprovalDecisionService
         }, ct);
 
         await _informNotifier.TellAboutChangeAsync(state.Request, state.Employee, TimeOffChange.Cancelled, ct);
+        if (_covers is not null)
+            await _covers.EndedAsync(state.Request, state.Employee, ct);
 
         await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
         await _inboxEntries.StageAsync(state, ct);
@@ -353,6 +362,8 @@ public sealed class LeaveApprovalDecisionService
             }, ct);
             // Only someone told about an earlier approval of this request (undone or changed since) hears it again here.
             await _informNotifier.TellAboutChangeAsync(state.Request, state.Employee, TimeOffChange.Confirmed, ct);
+            if (_covers is not null)
+                await _covers.ApprovedAsync(state.Request, state.Employee, state.Approvers.Select(a => a.ApproverEmployeeId).ToList(), ct);
         }
         else
         {
@@ -492,6 +503,8 @@ public sealed class LeaveApprovalDecisionService
             }, ct);
             // Only someone told about an earlier approval of this request (undone or changed since) hears it again here.
             await _informNotifier.TellAboutChangeAsync(state.Request, state.Employee, TimeOffChange.Confirmed, ct);
+            if (_covers is not null)
+                await _covers.ApprovedAsync(state.Request, state.Employee, state.Approvers.Select(a => a.ApproverEmployeeId).ToList(), ct);
         }
         else
         {

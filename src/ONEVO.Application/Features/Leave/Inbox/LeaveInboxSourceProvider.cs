@@ -60,13 +60,15 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
     private readonly ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository? _people;
     private readonly ONEVO.Application.Features.WorkManagement.Common.Services.ICallerIdentityResolver? _identity;
     private readonly ILeaveInformedPeopleRepository _informed;
+    private readonly ONEVO.Application.Features.Leave.Covering.TaskCoverService? _covers;
 
     public LeaveInboxSourceProvider(
         ICurrentUser currentUser, IEmployeeRepository employees, ILeaveApprovalRepository approvals, ILeaveRequestRepository requests,
         ISender sender, IInboxDecisionJournal journal, IUnitOfWork unitOfWork,
         IConversationRepository conversations, IDateTimeProvider clock, ILeaveInformedPeopleRepository informed,
         IInboxEscalationRecorder? escalations = null, IPermissionRepository? permissions = null, IEmployeeAuthorityResolver? authority = null,
-        ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository? people = null, ONEVO.Application.Features.WorkManagement.Common.Services.ICallerIdentityResolver? identity = null)
+        ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository? people = null, ONEVO.Application.Features.WorkManagement.Common.Services.ICallerIdentityResolver? identity = null,
+        ONEVO.Application.Features.Leave.Covering.TaskCoverService? covers = null)
     {
         _people = people;
         _identity = identity;
@@ -83,6 +85,7 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         _conversations = conversations;
         _clock = clock;
         _informed = informed;
+        _covers = covers;
     }
 
     public string Source => LeaveInboxKinds.Source;
@@ -237,6 +240,9 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
         // Only the requester can cancel from the Inbox; approvers decide (approve/reject/change decision).
         if (isRequester)
             actions.AddRange(SentActions(state.Request, caller.Id));
+        if (_covers is not null && state.Request.EmployeeId == caller.Id && _covers.IsWanted(state.Request)
+            && await _covers.HasUncoveredAsync(state.Request, state.Employee, ct))
+            actions.Add(new InboxAction(LeaveInboxActions.ChooseCover, "Pick cover", "neutral", NeedsComment: false, NeedsPayload: true));
 
         var direction = actionable || isApprover ? InboxDirections.Received : isRequester ? InboxDirections.Sent : InboxDirections.Info;
         var item = Item(ListRow.Of(state), direction, actionable || (isRequester && IsOpen(state.Request)), actions);
@@ -262,6 +268,8 @@ public sealed class LeaveInboxSourceProvider : IInboxSourceProvider, IInboxPerso
             facts.Add(new InboxFact("People told", string.Join(", ", told
                 .Where(t => people.ContainsKey(t.EmployeeId)).Select(t => TimeOffInformNotifier.Name(people[t.EmployeeId])))));
         }
+        if (showWhoWasTold && _covers is not null)
+            facts.AddRange(await _covers.DescribeAsync(state.Request, state.Employee, ct));
         return facts.Count == 0 ? null : facts;
     }
 

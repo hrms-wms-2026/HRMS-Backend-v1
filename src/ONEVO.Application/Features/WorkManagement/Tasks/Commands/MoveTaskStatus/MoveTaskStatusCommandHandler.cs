@@ -26,6 +26,7 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
     private readonly IObjectiveRepository _objectives;
     private readonly IWorkHierarchyService _hierarchy;
     private readonly ITaskAssignmentRepository _assignments;
+    private readonly ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader? _covers;
     private readonly IWorkNotificationEngine _notifications;
     private readonly ISprintRepository _sprints;
     private readonly IUnitOfWork _unitOfWork;
@@ -48,7 +49,8 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
         ITaskStatusChangeLogRepository statusChangeLogs,
         ITaskPercentageLogRepository percentageLogs,
         ITaskClockingSessionRepository clockingSessions,
-        IProjectRepository projects)
+        IProjectRepository projects,
+        ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader? covers = null)
 
     {
         _currentUser = currentUser;
@@ -65,6 +67,7 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
         _percentageLogs = percentageLogs;
         _clockingSessions = clockingSessions;
         _projects = projects;
+        _covers = covers;
 
     }
 
@@ -101,7 +104,9 @@ public class MoveTaskStatusCommandHandler : IRequestHandler<MoveTaskStatusComman
         // Moving a task's status never needs approval (user decision 2026-09-28), but only the task's
         // creator, its assignees, or a module owner at or above its creator position may do it.
         // Private statuses stay parent-only.
-        if (!isParent && !isAssignee && !isCreator)
+        // Someone covering the task for an assignee who is away today counts as one.
+        if (!isParent && !isAssignee && !isCreator
+            && (_covers is null || !await _covers.IsCoveringAsync(tenantId, task.Id, callerEmployeeId.Value, ct)))
             return Result.Forbidden("Only the task's creator, its assignees, or a module owner above it can change its status.");
         if (newStatus.Visibility == TaskStatusVisibilities.Private && !isParent)
             return Result.Forbidden("Only the module owner can move a task into this status.");

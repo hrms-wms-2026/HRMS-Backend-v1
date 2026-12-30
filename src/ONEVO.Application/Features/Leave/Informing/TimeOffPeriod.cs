@@ -12,6 +12,27 @@ namespace ONEVO.Application.Features.Leave.Informing;
 /// "on 5 Jan" or "on 5 Jan, 9:00 AM – 1:00 PM". It never says what kind of time off it is.</summary>
 public sealed record TimeOffPeriod(DateOnly From, DateOnly To, string Text, bool HasStarted)
 {
+    public bool HasEnded { get; init; }
+    public DateOnly Today { get; init; }
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Utc;
+
+    /// <summary>The last day first asked for, before part of it was cancelled.</summary>
+    public DateOnly BookedTo { get; init; }
+
+    /// <summary>The first day that is not over yet.</summary>
+    public DateOnly Next => From > Today ? From : Today;
+
+    /// <summary>The instants these whole local days start and end.</summary>
+    public (DateTimeOffset Start, DateTimeOffset End) Window(DateOnly firstDay, DateOnly lastDay)
+    {
+        DateTimeOffset Midnight(DateOnly day)
+        {
+            var local = day.ToDateTime(TimeOnly.MinValue);
+            return new DateTimeOffset(local, Zone.GetUtcOffset(local));
+        }
+        return (Midnight(firstDay), Midnight(lastDay.AddDays(1)));
+    }
+
     /// <summary>The last day away: an end at exactly midnight belongs to the day before, and a partly cancelled request
     /// stops the day before its cancellation.</summary>
     public static DateOnly LastDay(LeaveRequest request, TimeZoneInfo zone)
@@ -24,7 +45,14 @@ public sealed record TimeOffPeriod(DateOnly From, DateOnly To, string Text, bool
     {
         var from = Local(request.StartAt, zone);
         var to = LastDay(request, zone);
-        return new TimeOffPeriod(from, to, Describe(request, zone, schedule, from, to, now), request.StartAt <= now);
+        var today = Local(now, zone);
+        return new TimeOffPeriod(from, to, Describe(request, zone, schedule, from, to, now), request.StartAt <= now)
+        {
+            HasEnded = request.EndAt <= now || to < today,
+            Today = today,
+            Zone = zone,
+            BookedTo = Local(request.EndAt.AddTicks(-1), zone),
+        };
     }
 
     public static string Day(DateOnly date, DateTimeOffset now)

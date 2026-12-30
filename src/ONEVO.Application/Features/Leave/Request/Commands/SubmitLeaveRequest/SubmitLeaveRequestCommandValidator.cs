@@ -13,5 +13,6 @@ public sealed class SubmitLeaveRequestCommandValidator : AbstractValidator<Submi
             .WithMessage(LeaveRequestMessages.EndAtNotAfterStartAt);
         RuleFor(x => x.EmployeeId).NotEmpty().When(x => x.IsOnBehalfRequest);
         RuleFor(x => x.Reason).MaximumLength(2000);
+        RuleFor(x => x.Cover!.WithoutCoverReason).MaximumLength(ONEVO.Application.Features.Leave.Covering.TaskCoverChoice.MaxReasonLength).When(x => x.Cover is not null);
     }
 }

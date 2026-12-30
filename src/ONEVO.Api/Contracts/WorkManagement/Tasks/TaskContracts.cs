@@ -76,7 +76,7 @@ public sealed record WorkTaskViewModel(
     IReadOnlyList<TaskAssigneeIdentityViewModel> Assignees,
     Guid? ParentTaskId, int SubtaskTotalCount, int SubtaskCompletedCount,
     IReadOnlyList<Guid> SubtaskAssigneeEmployeeIds, DateTimeOffset CreatedAt,
-    bool HasPendingApproval = false);
+    bool HasPendingApproval = false, bool IsCovering = false);
 
 // RequiresApproval/ApproverId below: dead fields - see TaskStatus.RequiresApproval's doc comment (WM-01).
 public sealed record TaskStatusViewModel(
@@ -101,7 +101,7 @@ public sealed record WorkNotificationNavigationViewModel(
 
 public sealed record MyTaskItemViewModel(
     Guid TaskId, string ShortId, string Title, DateOnly DueDate, bool IsOverdue,
-    Guid ProjectId, string ProjectName, Guid ObjectiveId, string Priority);
+    Guid ProjectId, string ProjectName, Guid ObjectiveId, string Priority, bool IsCovering);
 
 public sealed record MyTasksViewModel(IReadOnlyList<MyTaskItemViewModel> Tasks);
 
@@ -110,7 +110,7 @@ public static class MyTasksViewModelMapper
     public static MyTasksViewModel ToViewModel(this MyTasksResponse dto) =>
         new(dto.Tasks.Select(t => new MyTaskItemViewModel(
             t.TaskId, t.ShortId, t.Title, t.DueDate, t.IsOverdue,
-            t.ProjectId, t.ProjectName, t.ObjectiveId, t.Priority)).ToList());
+            t.ProjectId, t.ProjectName, t.ObjectiveId, t.Priority, t.IsCovering)).ToList());
 }
 
 public sealed record TaskProgressViewModel(

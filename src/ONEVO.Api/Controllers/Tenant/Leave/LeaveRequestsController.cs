@@ -32,8 +32,30 @@ public sealed class LeaveRequestsController : ControllerBase
             request.EndAt,
             request.Reason,
             request.FileRecordIds ?? [],
-            false), ct);
+            false,
+            request.Cover), ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>The caller's tasks due in a period, the covers they gave, and who can't be picked to cover.</summary>
+    [HttpGet("cover-options")]
+    [RequirePermission(PermissionCatalog.Leave.ReadOwn)]
+    [ProducesResponseType(typeof(ONEVO.Application.Features.Leave.Covering.TaskCoverOptionsResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> CoverOptions(
+        [FromQuery] DateTimeOffset startAt, [FromQuery] DateTimeOffset endAt, [FromQuery] Guid? requestId, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new ONEVO.Application.Features.Leave.Covering.GetTaskCoverOptionsQuery(startAt, endAt, requestId), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Picks cover for tasks nobody covers yet, on the caller's own request.</summary>
+    [HttpPost("{requestId:guid}/cover")]
+    [RequirePermission(PermissionCatalog.Leave.ReadOwn)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ChooseCover(Guid requestId, [FromBody] ChooseTaskCoverRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new ONEVO.Application.Features.Leave.Covering.ChooseTaskCoverCommand(requestId, request.Picks, request.Replacements), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
     [HttpPost("documents")]
@@ -74,7 +96,8 @@ public sealed class LeaveRequestsController : ControllerBase
             request.EndAt,
             request.Reason,
             request.FileRecordIds ?? [],
-            true), ct);
+            true,
+            request.Cover), ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
