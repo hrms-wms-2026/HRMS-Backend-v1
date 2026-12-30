@@ -11,6 +11,7 @@ using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.Storage.File.Entities;
 using ONEVO.Infrastructure.Configuration;
 using ONEVO.Infrastructure.ExternalServices.Storage;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Storage.File;
 
@@ -83,7 +84,7 @@ public sealed class FileStorageService : IFileStorageService
 
         var reservation = new FileUploadReservation
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             ReservedBytes = fileSizeBytes,
             Status = FileUploadReservationStatus.Active,
@@ -189,7 +190,7 @@ public sealed class FileStorageService : IFileStorageService
         }
         var fileRecord = new FileRecord
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             StorageKey = storageKey,
             OriginalFileName = originalFileName,

@@ -6,6 +6,7 @@ using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Tasks.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.PushTask;
 
@@ -76,7 +77,7 @@ public class PushTaskCommandHandler : IRequestHandler<PushTaskCommand, Result<Wo
 
             await _percentageLogs.AddAsync(new TaskPercentageLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                 EmployeeId = callerEmployeeId.Value, PreviousPercent = previousPercent,
                 NewPercent = task.ProgressPercent, Source = TaskPercentageLogSources.Push,
                 ClockingSessionId = trackedSession.Id, Reason = request.Reason?.Trim(), ChangedAt = now

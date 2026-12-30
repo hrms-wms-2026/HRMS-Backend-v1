@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ONEVO.Infrastructure.Persistence.SqlServer;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
 using ONEVO.Domain.Features.Dashboard.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.Dashboard;
 
@@ -95,14 +96,14 @@ public class EfUserDashboardRepository : IUserDashboardRepository
     /// <summary>Assigns missing ids and propagates the dashboard's TenantId to children that have none.</summary>
     public static void PrepareGraph(UserDashboard dashboard)
     {
-        if (dashboard.Id == Guid.Empty) dashboard.Id = Guid.NewGuid();
+        if (dashboard.Id == Guid.Empty) dashboard.Id = SequentialGuid.NewId();
         foreach (var widget in dashboard.Widgets)
         {
-            if (widget.Id == Guid.Empty) widget.Id = Guid.NewGuid();
+            if (widget.Id == Guid.Empty) widget.Id = SequentialGuid.NewId();
             if (widget.TenantId == Guid.Empty) widget.TenantId = dashboard.TenantId;
             foreach (var layout in widget.Layouts)
             {
-                if (layout.Id == Guid.Empty) layout.Id = Guid.NewGuid();
+                if (layout.Id == Guid.Empty) layout.Id = SequentialGuid.NewId();
                 if (layout.TenantId == Guid.Empty) layout.TenantId = dashboard.TenantId;
             }
         }

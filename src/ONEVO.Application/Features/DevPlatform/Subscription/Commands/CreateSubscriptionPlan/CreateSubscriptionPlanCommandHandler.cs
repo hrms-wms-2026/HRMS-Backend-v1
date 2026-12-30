@@ -8,6 +8,7 @@ using ONEVO.Application.Features.DevPlatform.Subscription.Helpers;
 using ONEVO.Application.Features.DevPlatform.Subscription.Mappers;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Subscription.Commands.CreateSubscriptionPlan;
 
@@ -62,7 +63,7 @@ public sealed class CreateSubscriptionPlanCommandHandler
 
         var plan = new SubscriptionPlan
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Name = request.Name,
             Code = request.Code,
             Tier = request.Tier,

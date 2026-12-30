@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.RespondToCalendarEvent;
 
@@ -67,7 +68,7 @@ public sealed class RespondToCalendarEventCommandHandler(
         var now = clock?.UtcNow ?? DateTimeOffset.UtcNow;
         await events.AddRsvpHistoryAsync(new CalendarEventParticipantRsvpHistory
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ParticipantId = participant.Id, EventId = request.EventId, EmployeeId = employee.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ParticipantId = participant.Id, EventId = request.EventId, EmployeeId = employee.Id,
             FromStatus = participant.ResponseStatus, ToStatus = normalizedStatus, ChangedAt = now, Reason = request.Reason, CreatedAt = now,
         }, ct);
         participant.ResponseStatus = normalizedStatus;

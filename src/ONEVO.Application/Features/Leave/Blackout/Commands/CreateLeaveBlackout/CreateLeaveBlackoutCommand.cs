@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Leave.Blackout.Mappers;
 using ONEVO.Application.Features.Leave.Blackout.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Blackout.Validation;
 using ONEVO.Domain.Features.Leave.Blackout.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Blackout.Commands.CreateLeaveBlackout;
 
@@ -42,7 +43,7 @@ public sealed class CreateLeaveBlackoutCommandHandler : IRequestHandler<CreateLe
 
         var entity = new LeaveBlackoutPeriod
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             CreatedAt = _clock.UtcNow,
             IsActive = true

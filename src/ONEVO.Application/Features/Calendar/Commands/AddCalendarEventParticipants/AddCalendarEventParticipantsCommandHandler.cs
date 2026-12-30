@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Calendar.DTOs.Responses;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.AddCalendarEventParticipants;
 
@@ -66,7 +67,7 @@ public sealed class AddCalendarEventParticipantsCommandHandler(
                 var revivedEmployeeIds = removedRows.Select(r => r.EmployeeId).ToHashSet();
                 var newParticipants = newEmployeeIds.Where(id => !revivedEmployeeIds.Contains(id)).Select(employeeId => new CalendarEventParticipant
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, EventId = existing.Id, EmployeeId = employeeId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = existing.Id, EmployeeId = employeeId,
                     ResponseStatus = CalendarEventParticipantStatuses.Pending
                 }).ToList();
                 if (newParticipants.Count > 0)

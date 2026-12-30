@@ -13,6 +13,7 @@ using ONEVO.Application.Features.Auth.Roles.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Application.Features.Auth.Roles.DTOs.Responses;
 using AuthPermission = ONEVO.Domain.Features.Auth.Entities.Permission;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Roles.Commands.CreateRole;
 
@@ -81,7 +82,7 @@ public class CreateRoleCommandHandler : IRequestHandler<CreateRoleCommand, Resul
 
         var role = new Role
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = name,
             Description = request.Description?.Trim() ?? string.Empty,

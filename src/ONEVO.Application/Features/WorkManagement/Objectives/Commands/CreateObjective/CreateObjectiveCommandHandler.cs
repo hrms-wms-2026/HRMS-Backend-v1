@@ -12,6 +12,7 @@ using ONEVO.Application.Features.WorkManagement.ProjectInvitations.RepositoryInt
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.WorkManagement.Objectives.Entities;
 using ONEVO.Domain.Features.WorkManagement.ProjectInvitations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Objectives.Commands.CreateObjective;
 
@@ -99,7 +100,7 @@ public class CreateObjectiveCommandHandler : IRequestHandler<CreateObjectiveComm
 
             var objective = new Objective
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = parent.ProjectId,
                 ParentObjectiveId = parent.Id,
@@ -128,7 +129,7 @@ public class CreateObjectiveCommandHandler : IRequestHandler<CreateObjectiveComm
             {
                 await _invitations.AddAsync(new ProjectMemberInvitation
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = objective.ProjectId, ObjectiveId = objective.Id,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = objective.ProjectId, ObjectiveId = objective.Id,
                     InvitedEmployeeId = proposedHeadAssignee.Id,
                     InviteType = ProjectInvitationTypes.Leader, Status = ProjectInvitationStatuses.Pending,
                     InvitedById = callerEmployeeId.Value, CreatedById = userId, CreatedAt = now
@@ -139,7 +140,7 @@ public class CreateObjectiveCommandHandler : IRequestHandler<CreateObjectiveComm
             {
                 await _invitations.AddAsync(new ProjectMemberInvitation
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = objective.ProjectId, ObjectiveId = objective.Id,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = objective.ProjectId, ObjectiveId = objective.Id,
                     InvitedEmployeeId = invitee.EmployeeId,
                     InviteType = invitee.Type, Status = ProjectInvitationStatuses.Pending,
                     InvitedById = callerEmployeeId.Value, CreatedById = userId, CreatedAt = now

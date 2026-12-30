@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Calendar.DTOs.Responses;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Calendar.Commands;
 
@@ -93,7 +94,7 @@ public sealed class CreateLeaveHolidayCommandHandler
         var end = command.EndDate ?? command.Date;
         var entity = new CalendarEvent
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             Title = command.Name.Trim(),
             StartDate = new DateTimeOffset(command.Date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)),

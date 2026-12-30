@@ -2,6 +2,7 @@ using ONEVO.Application.Features.Monitoring.Notifications.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.Monitoring.Notifications.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Services;
 
@@ -61,7 +62,7 @@ public sealed class BreakAllowanceMonitor(
         var allowance = snapshot.AllowanceMinutes!.Value;
         await notifications.AddAsync(new Notification
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = context.Employee.TenantId,
             EmployeeId = context.Employee.Id,
             Type = NotificationType.BreakAllowanceExceeded,

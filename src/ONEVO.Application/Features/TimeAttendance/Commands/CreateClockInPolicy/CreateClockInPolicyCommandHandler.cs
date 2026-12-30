@@ -7,6 +7,7 @@ using ONEVO.Application.Features.TimeAttendance.Mappers;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.CreateClockInPolicy;
 
@@ -78,7 +79,7 @@ public class CreateClockInPolicyCommandHandler
         var now = _dateTimeProvider.UtcNow;
         var policy = new ClockInPolicy
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LegalEntityId = request.LegalEntityId,
             Name = request.Name.Trim(),
@@ -101,7 +102,7 @@ public class CreateClockInPolicyCommandHandler
         {
             policy.LateDeductionRules.Add(new ClockInLateDeductionRule
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ClockInPolicyId = policy.Id,
                 LateArrivalMinute = rule.LateArrivalMinute,

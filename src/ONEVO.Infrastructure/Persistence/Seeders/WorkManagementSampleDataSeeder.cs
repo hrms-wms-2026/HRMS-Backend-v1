@@ -10,6 +10,7 @@ using ONEVO.Domain.Features.WorkManagement.ProjectMembers.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
 using ONEVO.Domain.Features.WorkManagement.ReleaseCalendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Versions.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Seeders;
 
@@ -151,7 +152,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
             var category = new ProjectCategory
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 Name = name,
                 IsActive = true,
@@ -198,7 +199,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
             var project = new Project
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 OwningLegalEntityId = legalEntityId,
                 CategoryId = category.Id,
@@ -217,7 +218,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
             var defaultObjective = new Objective
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 ParentObjectiveId = null,
@@ -237,7 +238,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
             var creatorMembership = new ProjectMember
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 ObjectiveId = defaultObjective.Id,
@@ -251,7 +252,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
             var defaultVersion = new ProjectVersion
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 Name = "Initial Release",
@@ -262,7 +263,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
             var releaseReminder = new ReleaseCalendarEntry
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ProjectId = project.Id,
                 VersionId = defaultVersion.Id,
@@ -284,7 +285,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
             {
                 var milestone = new Objective
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     ProjectId = project.Id,
                     ParentObjectiveId = defaultObjective.Id,
@@ -305,7 +306,7 @@ public sealed class WorkManagementSampleDataSeeder : IHostedService
 
                 var milestoneMembership = new ProjectMember
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     ProjectId = project.Id,
                     ObjectiveId = milestone.Id,

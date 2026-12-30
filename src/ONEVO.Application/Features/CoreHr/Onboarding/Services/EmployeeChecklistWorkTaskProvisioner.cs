@@ -14,6 +14,7 @@ using ONEVO.Domain.Features.WorkManagement.ProjectMembers.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
 using ONEVO.Domain.Lookups;
 using EmployeeEntity = ONEVO.Domain.Features.CoreHr.Entities.Employee;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Onboarding.Services;
 
@@ -115,7 +116,7 @@ public sealed class EmployeeChecklistWorkTaskProvisioner(
             var now = DateTimeOffset.UtcNow;
             var workTask = new WorkTask
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = employee.TenantId,
                 ProjectId = office.ProjectId,
                 ObjectiveId = office.ObjectiveId,
@@ -140,7 +141,7 @@ public sealed class EmployeeChecklistWorkTaskProvisioner(
             await workTasks.AddAsync(workTask, ct);
             await assignments.AddAsync(new TaskAssignment
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TaskId = workTask.Id,
                 UserId = assignee.UserId,
                 EmployeeId = assignee.Id,
@@ -154,7 +155,7 @@ public sealed class EmployeeChecklistWorkTaskProvisioner(
             {
                 await members.AddAsync(new ProjectMember
                 {
-                    Id = Guid.NewGuid(), TenantId = employee.TenantId,
+                    Id = SequentialGuid.NewId(), TenantId = employee.TenantId,
                     ProjectId = office.ProjectId, ObjectiveId = office.ObjectiveId,
                     EmployeeId = assignee.Id, MembershipSource = ProjectMembershipSources.System,
                     IsActive = true, JoinedAt = now, CreatedById = actingUserId, CreatedAt = now

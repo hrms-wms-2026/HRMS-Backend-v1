@@ -13,6 +13,7 @@ using ONEVO.Domain.Features.Monitoring.Notifications.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using ONEVO.Infrastructure.Persistence;
 using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Monitoring.Notifications;
 
@@ -162,7 +163,7 @@ public sealed class LocationRuleEvaluatorJob : BackgroundService
 
                 await notifications.AddAsync(new Notification
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     EmployeeId = employeeId,
                     Type = NotificationType.OutsideWorkLocationAlert,

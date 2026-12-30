@@ -8,6 +8,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.OrgStructure;
 
@@ -87,7 +88,7 @@ public sealed class ReportingLineMoveService(
         var changes = plan.Value.Impact.Changes;
         await db.ReportingManagerChanges.AddRangeAsync(changes.Select(change => new ReportingManagerChange
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             BatchId = batchId,
             LegalEntityId = legalEntityId,
@@ -188,7 +189,7 @@ public sealed class ReportingLineMoveService(
 
         var notifications = messagesByUserId.Select(entry => new Notification
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             RecipientUserId = entry.Key,
             TemplateCode = NotificationTemplateCode,

@@ -13,6 +13,7 @@ using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using EmployeeEntity = ONEVO.Domain.Features.CoreHr.Entities.Employee;
 using CoreEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.LocationChangeRequests;
 
@@ -75,7 +76,7 @@ public sealed class LocationChangeRequestWorkflow(
 
                 var request = new LocationChangeRequest
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     EmployeeId = employee.Id,
                     LegalEntityId = legalEntity.Id,
@@ -174,7 +175,7 @@ public sealed class LocationChangeRequestWorkflow(
                 {
                     await workLocations.AddAsync(new Domain.Features.TimeAttendance.Entities.EmployeeWorkLocation
                     {
-                        Id = Guid.NewGuid(),
+                        Id = SequentialGuid.NewId(),
                         TenantId = tenantId,
                         EmployeeId = request.EmployeeId,
                         Latitude = request.RequestedLatitude,

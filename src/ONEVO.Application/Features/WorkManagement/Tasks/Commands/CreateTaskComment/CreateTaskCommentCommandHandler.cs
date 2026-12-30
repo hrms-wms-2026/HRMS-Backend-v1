@@ -13,6 +13,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
 using ONEVO.Domain.Features.WorkManagement.Notifications.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.CreateTaskComment;
 
@@ -80,7 +81,7 @@ public sealed class CreateTaskCommentCommandHandler : IRequestHandler<CreateTask
         var task = access.Value!.Task;
         var comment = new TaskComment
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             TaskId = taskId,
             EmployeeId = access.Value!.CallerEmployeeId,

@@ -8,6 +8,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Leave.Cancellation.Helpers;
 using ONEVO.Application.Features.Leave.Cancellation.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Entitlement.Mappers;
+using ONEVO.Domain.Common;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
@@ -118,7 +119,7 @@ public sealed class ReturnWorkedTimeOffCommandHandler(
                 state.Entitlement.UpdatedAt = now;
                 await repository.AddBalanceAuditAsync(new LeaveBalanceAudit
                 {
-                    Id = Guid.NewGuid(), TenantId = currentUser.TenantId, EmployeeId = state.Request.EmployeeId,
+                    Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = state.Request.EmployeeId,
                     LeaveTypeId = state.Request.LeaveTypeId, ChangeType = LeaveBalanceChangeTypes.Adjustment, HoursChanged = hours,
                     BalanceAfter = LeaveEntitlementMapper.Remaining(state.Entitlement),
                     Reason = giveBack ? $"Worked on {day}: time off given back" : $"Undone: time off given back for {day}",

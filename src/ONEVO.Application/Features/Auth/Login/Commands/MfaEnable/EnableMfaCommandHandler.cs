@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Auth.Permission.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Roles.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Application.Features.Auth.Login.DTOs.Responses;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.MfaEnable;
 
@@ -61,7 +62,7 @@ public class EnableMfaCommandHandler : IRequestHandler<EnableMfaCommand, Result<
 
         await _userMfas.AddAsync(new UserMfa
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             UserId = user.Id,
             MethodType = "totp",

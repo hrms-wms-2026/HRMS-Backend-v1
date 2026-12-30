@@ -3,6 +3,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Delivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Realtime;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Notifications;
 
@@ -29,7 +30,7 @@ public sealed class NotificationInAppDeliveryHandler : INotificationChannelDeliv
         {
             var notification = new Notification
             {
-                Id = Guid.NewGuid(), TenantId = delivery.TenantId, RecipientUserId = delivery.RecipientUserId,
+                Id = SequentialGuid.NewId(), TenantId = delivery.TenantId, RecipientUserId = delivery.RecipientUserId,
                 TemplateCode = delivery.EventKey, Title = delivery.Title, Body = delivery.Body,
                 RelatedEntityType = delivery.RelatedEntityType, RelatedEntityId = delivery.RelatedEntityId,
                 IsRead = false, CreatedAt = now

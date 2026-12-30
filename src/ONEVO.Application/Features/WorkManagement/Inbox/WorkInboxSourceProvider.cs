@@ -26,6 +26,7 @@ using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
 using ONEVO.Domain.Features.WorkManagement.Monitoring.Entities;
 using ONEVO.Domain.Features.WorkManagement.ProjectInvitations.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Inbox;
 
@@ -467,7 +468,7 @@ public sealed class WorkInboxSourceProvider : IInboxSourceProvider
         var now = _clock.UtcNow;
         var entry = new ONEVO.Domain.Features.Inbox.Entities.InboxDecisionJournalEntry
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, Source = Source, Kind = WorkInboxKinds.Approval, ItemId = id, Action = action,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, Source = Source, Kind = WorkInboxKinds.Approval, ItemId = id, Action = action,
             ActorEmployeeId = caller, BeforeJson = JsonSerializer.Serialize(new { status = before }),
             AfterJson = JsonSerializer.Serialize(new { status = after }),
             Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), DecidedAt = now, CreatedAt = now,

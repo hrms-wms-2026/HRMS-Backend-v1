@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Auth.Login.OutboxHandlers;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.ResetAdminPassword;
 
@@ -84,7 +85,7 @@ public sealed class ResetAdminPasswordCommandHandler : IRequestHandler<ResetAdmi
 
             await _authEvents.AddAsync(new PlatformAuthEvent
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 UserId = userId.Value,
                 EventType = PlatformAuthEvent.AdminPasswordResetCompleted,
                 MetadataJson = "{}",

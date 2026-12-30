@@ -10,6 +10,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformProviders.Repo
 using ONEVO.Domain.Features.DevPlatform.SystemConfig.PlatformProviders.Entities;
 using ONEVO.Domain.Features.DevPlatform.SystemConfig.PlatformServiceKeys.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformServiceKeys.Commands.CreatePlatformServiceKey;
 
@@ -105,7 +106,7 @@ public sealed class CreatePlatformServiceKeyCommandHandler
 
         var entity = new PlatformServiceKey
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             ServiceKey = request.ServiceKey,
             DisplayName = request.DisplayName.Trim(),
             ApiKeyEncrypted = apiKeyEncrypted,

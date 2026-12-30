@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Monitoring.Screenshots.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Screenshots.Commands.SubmitInactivityCaptureAttempt;
 
@@ -158,7 +159,7 @@ public class SubmitInactivityCaptureAttemptCommandHandler
 
             var asset = new MonitoringEvidenceAsset
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = employeeId,
                 AgentDeviceId = deviceId,

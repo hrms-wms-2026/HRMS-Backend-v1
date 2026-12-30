@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
 using System.Security.Cryptography;
 using System.Text;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.TrayActivation.Commands.StartDeviceAuthorization;
 
@@ -63,7 +64,7 @@ public sealed class StartDeviceAuthorizationCommandHandler
         var userCode = GenerateUserCode();
         var authorization = new TrayDeviceAuthorization
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             DeviceCodeHash = _tokenService.HashToken(deviceCode),
             UserCodeHash = _tokenService.HashToken(userCode),
             DeviceFingerprintHash = fingerprintHash,

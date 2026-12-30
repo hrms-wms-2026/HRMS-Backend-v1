@@ -9,6 +9,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.Commands.DeleteTaskPending
 using ONEVO.Application.Features.WorkManagement.Tasks.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.TaskDrafts;
 
@@ -67,7 +68,7 @@ public sealed class SaveTaskDraftCommandHandler(ITaskDraftRepository drafts, IUn
         }
         else
         {
-            draft = new TaskDraft { Id = Guid.NewGuid(), TenantId = tenantId, OwnerUserId = userId, CreatedById = userId, CreatedAt = now };
+            draft = new TaskDraft { Id = SequentialGuid.NewId(), TenantId = tenantId, OwnerUserId = userId, CreatedById = userId, CreatedAt = now };
             await drafts.AddAsync(draft, ct);
         }
 

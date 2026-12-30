@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Objectives.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.AddConversationParticipants;
 
@@ -144,7 +145,7 @@ public sealed class AddConversationParticipantsCommandHandler
 
         var row = new ConversationParticipant
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = context.Conversation.Id, EmployeeId = employeeId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = context.Conversation.Id, EmployeeId = employeeId,
             JoinReason = ConversationJoinReasons.Added, AddedByEmployeeId = caller, AddedAt = now,
             CreatedById = _currentUser.UserId, CreatedAt = now
         };
@@ -156,7 +157,7 @@ public sealed class AddConversationParticipantsCommandHandler
         Guid tenantId, Guid conversationId, Guid by, Guid employee, string byName, string employeeName, DateTimeOffset now)
         => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversationId, AuthorEmployeeId = null,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversationId, AuthorEmployeeId = null,
             Kind = ConversationMessageKinds.System,
             BodyHtml = $"{WebUtility.HtmlEncode(byName)} added {WebUtility.HtmlEncode(employeeName)}",
             SystemEventJson = JsonSerializer.Serialize(new { type = ParticipantAddedEvent, by, employee }),

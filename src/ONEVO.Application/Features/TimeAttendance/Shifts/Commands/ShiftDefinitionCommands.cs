@@ -4,6 +4,7 @@ using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Domain.Common;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Shifts.Commands;
@@ -90,12 +91,12 @@ public sealed class CreateShiftCommandHandler(
                 var now = clock.UtcNow;
                 var shift = new Shift
                 {
-                    Id = Guid.NewGuid(), TenantId = currentUser.TenantId, LegalEntityId = request.LegalEntityId, Name = name,
+                    Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, LegalEntityId = request.LegalEntityId, Name = name,
                     Colour = request.Colour, IsActive = request.IsActive, CreatedByUserId = currentUser.UserId, CreatedAt = now,
                 };
                 var time = new ShiftTime
                 {
-                    Id = Guid.NewGuid(), TenantId = currentUser.TenantId, ShiftId = shift.Id, EffectiveFrom = company.Value!.Today,
+                    Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, ShiftId = shift.Id, EffectiveFrom = company.Value!.Today,
                     Start = request.Hours.Start, End = request.Hours.End, BreakMinutes = request.Hours.BreakMinutes,
                     CreatedByUserId = currentUser.UserId, CreatedAt = now,
                 };
@@ -178,7 +179,7 @@ public sealed class UpdateShiftCommandHandler(
             shifts.Update(changed);
             return new ShiftDefinition(shift.Shift, [.. kept, changed]);
         }
-        var row = NewRow(Guid.NewGuid(), currentUser.UserId, clock.UtcNow);
+        var row = NewRow(SequentialGuid.NewId(), currentUser.UserId, clock.UtcNow);
         shifts.Add(row);
         return new ShiftDefinition(shift.Shift, [.. kept, row]);
 

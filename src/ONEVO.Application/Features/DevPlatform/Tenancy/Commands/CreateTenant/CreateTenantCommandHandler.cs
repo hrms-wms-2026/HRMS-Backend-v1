@@ -19,6 +19,7 @@ using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.Commands.CreateTenant;
 
@@ -118,7 +119,7 @@ public class CreateTenantCommandHandler
         // 4. Tenant entity
         var tenant = new Tenant
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Slug = slug,
             Name = name,
             IndustryProfile = request.IndustryProfile.Trim(),
@@ -132,7 +133,7 @@ public class CreateTenantCommandHandler
         // 5. Legal entity
         var primaryLegalEntity = new LegalEntity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenant.Id,
             Name = request.LegalEntityName.Trim(),
             RegistrationNumber = request.RegistrationNumber?.Trim(),
@@ -156,7 +157,7 @@ public class CreateTenantCommandHandler
         await _authPolicies.AddAsync(
             new TenantAuthPolicy
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenant.Id,
                 PasswordCompletionAllowed = true,
                 GoogleCompletionAllowed = true,
@@ -175,7 +176,7 @@ public class CreateTenantCommandHandler
 
         var subscription = new TenantSubscription
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenant.Id,
             PlanId = plan.Id,
             BillingCycle = billingCycle,

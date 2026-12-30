@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Monitoring.Screenshots.RepositoryInterfaces;
 using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.Screenshots.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Screenshots.Commands.SubmitPeriodicScreenshot;
 
@@ -105,7 +106,7 @@ public class SubmitPeriodicScreenshotCommandHandler
         var now = _clock.UtcNow;
         var asset = new MonitoringEvidenceAsset
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             AgentDeviceId = deviceId,

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Features.DevPlatform.AppCatalog.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.AppCatalog.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.DevPlatform.AppCatalog;
 
@@ -40,7 +41,7 @@ public sealed class EfGlobalApplicationRepository(ApplicationDbContext db) : IGl
                 WHEN NOT MATCHED THEN
                     INSERT (id, app_name, process_name, is_public, is_productive_default,
                             first_seen_at, last_seen_at, created_at)
-                    VALUES ({Guid.NewGuid()}, {GlobalApplication.DefaultDisplayName(processName)}, {processName},
+                    VALUES ({SequentialGuid.NewId()}, {GlobalApplication.DefaultDisplayName(processName)}, {processName},
                             1, 0, {observedAt}, {observedAt}, {observedAt});
                 """, ct);
         }

@@ -5,6 +5,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.Commands.ChangeTenantStatus;
 
@@ -58,7 +59,7 @@ public class ChangeTenantStatusCommandHandler : IRequestHandler<ChangeTenantStat
 
         var history = new TenantStatusHistory
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenant.Id,
             FromStatus = previousStatus,
             ToStatus = target.Value,

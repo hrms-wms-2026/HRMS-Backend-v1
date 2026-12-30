@@ -10,6 +10,7 @@ using ONEVO.Application.Features.DevPlatform.Support.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Support.Services;
 using ONEVO.Domain.Features.DevPlatform.Support.Entities;
 using ONEVO.Application.Features.DevPlatform.Support.Validation;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Support.Admin;
 
@@ -59,7 +60,7 @@ public sealed class CreateSupportTicketCommandHandler : IRequestHandler<CreateSu
 
         var ticket = new SupportTicket
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Subject = request.Subject!.Trim(),
             Description = request.Description!.Trim(),
@@ -213,7 +214,7 @@ public sealed class AddSupportTicketCommentCommandHandler
         var now = _clock.UtcNow;
         var comment = new SupportTicketComment
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = ticket.TenantId,
             TicketId = ticket.Id,
             AuthorPlatformUserId = request.ActorPlatformUserId,

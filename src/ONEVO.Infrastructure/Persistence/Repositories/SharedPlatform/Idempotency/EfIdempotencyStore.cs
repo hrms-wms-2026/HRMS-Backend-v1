@@ -3,6 +3,7 @@ using ONEVO.Infrastructure.Persistence.SqlServer;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.SharedPlatform.Idempotency;
 
@@ -29,7 +30,7 @@ public sealed class EfIdempotencyStore : IIdempotencyStore
 
         var record = new IdempotencyRecord
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Key = key,
             Scope = scope,
             RequesterId = requesterId,

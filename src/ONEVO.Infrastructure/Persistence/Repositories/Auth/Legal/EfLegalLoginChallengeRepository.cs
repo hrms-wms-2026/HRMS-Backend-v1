@@ -5,6 +5,7 @@ using ONEVO.Application.Features.Auth.Legal.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Repositories.Auth.Legal;
 
@@ -41,7 +42,7 @@ public sealed class EfLegalLoginChallengeRepository : ILegalLoginChallengeReposi
 
         var challenge = new LegalLoginChallenge
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = userId,
             ChallengeHash = _tokens.HashToken(rawChallenge),
@@ -116,7 +117,7 @@ public sealed class EfLegalLoginChallengeRepository : ILegalLoginChallengeReposi
             replacementRawCsrf = _tokens.GenerateCsrfToken();
             replacement = new LegalLoginChallenge
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = expectedState.TenantId,
                 UserId = expectedState.UserId,
                 ChallengeHash = _tokens.HashToken(replacementRawChallenge),

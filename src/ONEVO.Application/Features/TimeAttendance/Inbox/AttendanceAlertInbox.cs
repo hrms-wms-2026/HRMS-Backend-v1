@@ -18,6 +18,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using Employee = ONEVO.Domain.Features.CoreHr.Entities.Employee;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Inbox;
 
@@ -428,7 +429,7 @@ public sealed class AttendanceAlertInbox
                     : null;
                 await _journal.RecordAsync(new InboxDecisionJournalEntry
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, Source = AttendanceInboxKinds.Source, Kind = AttendanceInboxKinds.Alert,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, Source = AttendanceInboxKinds.Source, Kind = AttendanceInboxKinds.Alert,
                     ItemId = alert.Id, Action = InboxJournalActions.Resolve(stored), ActorEmployeeId = callerEmployeeId,
                     BeforeJson = before.ToJson(), AfterJson = (Snapshot(alert) with { LeaveUpdatedAt = leaveUpdatedAt, ReturnedDays = returned }).ToJson(),
                     Comment = alert.Note, DecidedAt = now, CreatedAt = now,

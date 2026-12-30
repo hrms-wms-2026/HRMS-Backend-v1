@@ -6,6 +6,7 @@ using ONEVO.Application.Common.Authorization;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Infrastructure.Persistence.SqlServer;
 using ONEVO.Infrastructure.Services.DevPlatform.Tenancy;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Seeders;
 
@@ -228,7 +229,7 @@ public sealed class PermissionCatalogSynchronizer
 
             row = new Permission
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Code = definition.Code,
                 Description = definition.Description,
                 Module = definition.Module,
@@ -396,7 +397,7 @@ public sealed class PermissionCatalogSynchronizer
         run.Ledger.Add(changeKey);
         _db.PermissionChanges.Add(new PermissionChange
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             ChangeKey = changeKey,
             Kind = kind,
             Code = code,

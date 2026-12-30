@@ -11,6 +11,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
 using IEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.TrayActivation.Services;
 
@@ -81,7 +82,7 @@ public sealed class TrayEnrollmentService : ITrayEnrollmentService
 
             await _deviceChangeRequests.UpsertPendingAsync(new DeviceChangeRequest
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = request.TenantId,
                 EmployeeId = employee.Id,
                 LegalEntityId = legalEntityId,
@@ -99,7 +100,7 @@ public sealed class TrayEnrollmentService : ITrayEnrollmentService
         var now = _clock.UtcNow;
         var device = new TrayDeviceRegistration
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = request.TenantId,
             UserId = request.UserId,
             LegalEntityId = request.LegalEntityId,
@@ -116,7 +117,7 @@ public sealed class TrayEnrollmentService : ITrayEnrollmentService
         var rawRefreshToken = _tokenService.GenerateRawRefreshToken();
         var refreshToken = new TrayDeviceRefreshToken
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = request.TenantId,
             UserId = request.UserId,
             DeviceRegistrationId = device.Id,

@@ -10,6 +10,7 @@ using ONEVO.Application.Features.CoreHr.OnboardingDraft.OutboxHandlers;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using IUnitOfWork = ONEVO.Application.Common.RepositoryInterfaces.IUnitOfWork;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.ResendEmployeeInvitation;
 
@@ -95,7 +96,7 @@ public sealed class ResendEmployeeInvitationCommandHandler
 
         var invitation = new InvitationToken
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = current.UserId,
             RoleId = null,

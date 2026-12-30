@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
 using ONEVO.Application.Features.Dashboard.Layout.Services;
 using ONEVO.Domain.Features.Dashboard.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Dashboard.Layout.Commands.AddDashboardWidget;
 
@@ -53,7 +54,7 @@ public sealed class AddDashboardWidgetCommandHandler(
 
         var widget = new DashboardWidget
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, DashboardId = dashboard.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, DashboardId = dashboard.Id,
             WidgetKey = def.Key, SettingsJson = "{}",
         };
 

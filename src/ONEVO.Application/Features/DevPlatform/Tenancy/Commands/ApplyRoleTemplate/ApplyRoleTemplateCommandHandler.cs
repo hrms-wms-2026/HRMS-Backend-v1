@@ -12,6 +12,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.DTOs.Responses;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.Commands.ApplyRoleTemplate;
 
@@ -165,7 +166,7 @@ public sealed class ApplyRoleTemplateCommandHandler
 
             role = new Role
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = request.TenantId,
                 Name = finalName,
                 Description = template.Description,

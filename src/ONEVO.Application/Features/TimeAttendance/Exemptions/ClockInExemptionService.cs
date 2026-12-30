@@ -1,6 +1,7 @@
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Services;
+using ONEVO.Domain.Common;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Exemptions;
@@ -92,7 +93,7 @@ public sealed class ClockInExemptionService(
 
     private ClockInExemption NewExemption(Guid tenantId, Guid employeeId, DateOnly startsOn, Guid actingUserId) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = SequentialGuid.NewId(),
         TenantId = tenantId,
         EmployeeId = employeeId,
         StartsOn = startsOn,

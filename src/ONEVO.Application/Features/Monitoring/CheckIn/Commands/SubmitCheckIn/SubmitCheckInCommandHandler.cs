@@ -13,6 +13,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.Monitoring.CheckIn.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using CoreEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.CheckIn.Commands.SubmitCheckIn;
 
@@ -94,7 +95,7 @@ public class SubmitCheckInCommandHandler
 
         var checkIn = new EmployeeCheckIn
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _device.TenantId,
             UserId = _device.UserId,
             DeviceRegistrationId = _device.DeviceRegistrationId,
@@ -143,7 +144,7 @@ public class SubmitCheckInCommandHandler
                         {
                             await _workLocations.AddAsync(new EmployeeWorkLocation
                             {
-                                Id = Guid.NewGuid(),
+                                Id = SequentialGuid.NewId(),
                                 TenantId = _device.TenantId,
                                 EmployeeId = employee.Id,
                                 Latitude = latitude,

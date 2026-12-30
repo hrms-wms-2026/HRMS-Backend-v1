@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Helpers;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
 using ONEVO.Domain.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Seeders;
 
@@ -96,7 +97,7 @@ public sealed class PlatformOAuthProviderMetadataSeeder : IHostedService
 
             db.PlatformOAuthApps.Add(new PlatformOAuthApp
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Provider = definition.Provider,
                 AppName = definition.DisplayName,
                 LogoUrl = null,

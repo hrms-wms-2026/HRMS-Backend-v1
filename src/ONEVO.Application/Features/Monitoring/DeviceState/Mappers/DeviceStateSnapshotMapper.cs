@@ -1,5 +1,6 @@
 using ONEVO.Application.Features.Monitoring.DeviceState.Commands.IngestDeviceStateSnapshots;
 using ONEVO.Domain.Features.Monitoring.DeviceState.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.DeviceState.Mappers;
 
@@ -14,7 +15,7 @@ public static class DeviceStateSnapshotMapper
     {
         return new DeviceStateSnapshot
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             AgentDeviceId = agentDeviceId,

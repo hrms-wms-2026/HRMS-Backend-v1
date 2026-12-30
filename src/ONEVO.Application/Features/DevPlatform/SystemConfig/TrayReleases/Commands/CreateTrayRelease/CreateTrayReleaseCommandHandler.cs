@@ -7,6 +7,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.TrayReleases.Mappers;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.TrayReleases.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.SystemConfig.TrayReleases.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.TrayReleases.Commands.CreateTrayRelease;
 
@@ -60,7 +61,7 @@ public sealed class CreateTrayReleaseCommandHandler
         var now = DateTimeOffset.UtcNow;
         var entity = new TrayAppRelease
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Version = req.Version,
             Channel = req.Channel,
             DownloadUrl = req.DownloadUrl,

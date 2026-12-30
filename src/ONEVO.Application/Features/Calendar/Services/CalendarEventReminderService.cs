@@ -4,6 +4,7 @@ using ONEVO.Application.Features.Calendar.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Meetings.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Services;
 
@@ -100,7 +101,7 @@ public sealed class CalendarEventReminderService(
             await notifications.NotifyEventReminderAsync(tenantId, person.UserId, occurrence.Title, occurrence.Start, ct);
             logs.Add(new CalendarEventReminderLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EventId = occurrence.SeriesId, OccurrenceStart = occurrence.Start,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = occurrence.SeriesId, OccurrenceStart = occurrence.Start,
                 EmployeeId = employeeId, SentAt = now, CreatedAt = now,
             });
         }

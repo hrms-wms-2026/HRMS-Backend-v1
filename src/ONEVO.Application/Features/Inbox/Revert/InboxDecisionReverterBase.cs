@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Inbox.Contracts;
 using ONEVO.Domain.Features.Inbox.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Inbox.Revert;
 
@@ -68,7 +69,7 @@ public abstract class InboxDecisionReverterBase : IInboxDecisionReverter
 
                 var revert = new InboxDecisionJournalEntry
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, Source = decision.Source, Kind = decision.Kind, ItemId = decision.ItemId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, Source = decision.Source, Kind = decision.Kind, ItemId = decision.ItemId,
                     Action = InboxJournalActions.Revert, ActorEmployeeId = callerEmployeeId, BeforeJson = decision.AfterJson,
                     AfterJson = decision.BeforeJson, Comment = comment, DecidedAt = _clock.UtcNow,
                 };

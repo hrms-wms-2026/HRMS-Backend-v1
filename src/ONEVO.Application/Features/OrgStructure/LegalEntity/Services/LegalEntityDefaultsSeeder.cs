@@ -4,6 +4,7 @@ using ONEVO.Application.Features.OrgStructure.Mappers;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using LegalEntityEntity = ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.OrgStructure.Services;
 
@@ -80,7 +81,7 @@ public sealed class LegalEntityDefaultsSeeder : ILegalEntityDefaultsSeeder
         var now = _clock.UtcNow;
         await _clockInPolicies.AddAsync(new ClockInPolicy
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = legalEntity.TenantId,
             LegalEntityId = legalEntity.Id,
             Name = DefaultClockInPolicyName,

@@ -1,6 +1,7 @@
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.TimeAttendance;
 
@@ -30,7 +31,7 @@ public class WorkModeSeeder : IWorkModeSeeder
         {
             await _workModes.AddAsync(new WorkMode
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 LegalEntityId = legalEntityId,
                 Name = defaults[i],

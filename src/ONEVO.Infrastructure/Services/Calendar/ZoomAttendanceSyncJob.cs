@@ -10,6 +10,7 @@ using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Calendar;
 
@@ -185,7 +186,7 @@ public sealed class ZoomAttendanceSyncJob(IServiceProvider services, ILogger<Zoo
 
         var toAdd = records.Select(r => new CalendarEventMeetingAttendance
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventMeetingId = meeting.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventMeetingId = meeting.Id,
             ExternalParticipantName = r.ParticipantName, ExternalParticipantEmail = r.ParticipantEmail,
             JoinedAt = r.JoinedAt, LeftAt = r.LeftAt,
             DurationSeconds = r.LeftAt.HasValue ? (int)(r.LeftAt.Value - r.JoinedAt).TotalSeconds : null,

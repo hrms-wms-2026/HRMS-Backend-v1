@@ -5,6 +5,7 @@ using ONEVO.Application.Features.Leave.Policy.Commands.CreateLeavePolicy;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Policy.Services;
 
@@ -50,7 +51,7 @@ public sealed class LeavePolicyCreationService
 
         var policy = new LeavePolicy
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LeaveTypeId = leaveType.Id,
             Name = name,

@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.MfaDisable;
 
@@ -63,7 +64,7 @@ public class DisableMfaCommandHandler : IRequestHandler<DisableMfaCommand, Resul
 
         await _auditLog.AddAsync(new AuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             UserId = _currentUser.UserId,
             Action = "user.mfa_disabled",

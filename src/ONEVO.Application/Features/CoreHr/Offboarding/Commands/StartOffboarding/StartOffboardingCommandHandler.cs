@@ -5,6 +5,7 @@ using ONEVO.Application.Features.CoreHr.Offboarding.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Offboarding.ServiceInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using IEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Offboarding.Commands.StartOffboarding;
 
@@ -37,7 +38,7 @@ public class StartOffboardingCommandHandler(
 
         var record = new OffboardingRecord
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employee.Id,
             Reason = request.Reason,

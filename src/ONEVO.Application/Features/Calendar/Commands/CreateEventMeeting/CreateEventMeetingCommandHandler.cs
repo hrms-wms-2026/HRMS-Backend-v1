@@ -6,6 +6,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.CreateEventMeeting;
 
@@ -79,7 +80,7 @@ public sealed class CreateEventMeetingCommandHandler(
         {
             var row = new CalendarEventMeeting
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventId = existing.Id, ExternalCalendarConnectionId = connection.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventId = existing.Id, ExternalCalendarConnectionId = connection.Id,
                 Provider = request.Provider, Status = CalendarEventMeetingStatuses.Provisioning, LinkGeneration = 1,
                 ProvisioningStartedAt = now, CreatedAt = now, InvitesPending = request.InvitesHeldBack
             };

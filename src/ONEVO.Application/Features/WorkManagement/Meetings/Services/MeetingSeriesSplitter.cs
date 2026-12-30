@@ -5,6 +5,7 @@ using ONEVO.Application.Features.WorkManagement.Meetings.Contracts;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -87,7 +88,7 @@ public sealed class MeetingSeriesSplitter : IMeetingSeriesSplitter
         // 2. The new series, with the attendees.
         var target = new MeetingSeries
         {
-            Id = Guid.NewGuid(), TenantId = tenantId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId,
             ProjectId = newPlacement?.ProjectId ?? source.ProjectId, ObjectiveId = newPlacement?.ObjectiveId ?? source.ObjectiveId,
             OrganizerEmployeeId = source.OrganizerEmployeeId, Title = template.Title, Description = template.Description,
             Location = template.Location, IsPrivate = template.IsPrivate, DtStart = template.DtStart.ToUniversalTime(),
@@ -100,14 +101,14 @@ public sealed class MeetingSeriesSplitter : IMeetingSeriesSplitter
         _meetings.AddParticipants((await _meetings.ListSeriesParticipantsAsync(tenantId, source.Id, ct)).Where(p => !p.IsDeleted)
             .Select(p => new CalendarEventParticipant
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = target.Id, EmployeeId = p.EmployeeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = target.Id, EmployeeId = p.EmployeeId,
                 ResponseStatus = resetRsvp && p.EmployeeId != source.OrganizerEmployeeId ? CalendarEventParticipantStatuses.Pending : p.ResponseStatus,
                 ResponseReason = resetRsvp ? null : p.ResponseReason,
                 RespondedAt = resetRsvp && p.EmployeeId != source.OrganizerEmployeeId ? null : p.RespondedAt,
             }));
         _meetings.AddGuests((await _meetings.ListSeriesGuestsAsync(tenantId, source.Id, ct)).Select(g => new CalendarEventGuest
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, MeetingSeriesId = target.Id, Email = g.Email, CreatedAt = now,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, MeetingSeriesId = target.Id, Email = g.Email, CreatedAt = now,
         }));
         // The new series shares the link through an inherited reference: no provider call, no email (spec 5.5, 5.7).
         await _links.AddInheritedReferenceAsync(tenantId, source.Id, target.Id, now, ct);

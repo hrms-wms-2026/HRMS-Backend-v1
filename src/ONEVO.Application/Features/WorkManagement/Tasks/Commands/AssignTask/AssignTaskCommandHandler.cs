@@ -11,6 +11,7 @@ using ONEVO.Application.Features.WorkManagement.Notifications.Services;
 using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
 using ONEVO.Domain.Features.WorkManagement.Notifications.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.AssignTask;
 
@@ -93,7 +94,7 @@ public class AssignTaskCommandHandler : IRequestHandler<AssignTaskCommand, Resul
 
             await _assignments.AddAsync(new TaskAssignment
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TaskId = task.Id,
                 UserId = assignee.UserId,
                 EmployeeId = assignee.Id,

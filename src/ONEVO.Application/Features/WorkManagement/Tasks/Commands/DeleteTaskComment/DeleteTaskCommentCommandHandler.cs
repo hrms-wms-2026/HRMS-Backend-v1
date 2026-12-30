@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.DeleteTaskComment;
 
@@ -53,7 +54,7 @@ public sealed class DeleteTaskCommentCommandHandler : IRequestHandler<DeleteTask
 
         await _logs.AddAsync(new TaskCommentLog
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, TaskId = comment.TaskId, CommentId = comment.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = comment.TaskId, CommentId = comment.Id,
             EmployeeId = comment.EmployeeId, Action = TaskCommentLogActions.Deleted,
             OccurredAt = now, CreatedById = userId, CreatedAt = now
         }, ct);

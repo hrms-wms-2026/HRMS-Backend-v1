@@ -3,6 +3,7 @@ using ONEVO.Application.Features.Dashboard.Layout.Grid;
 using ONEVO.Application.Features.Dashboard.Layout.Registry;
 using ONEVO.Application.Features.Dashboard.Layout.RepositoryInterfaces;
 using ONEVO.Domain.Features.Dashboard.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Dashboard.Layout.Services;
 
@@ -46,7 +47,7 @@ public static class DashboardLayoutSupport
         {
             widget.Layouts.Add(new DashboardWidgetLayout
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, WidgetId = widget.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, WidgetId = widget.Id,
                 Breakpoint = breakpoint, X = rect.X, Y = rect.Y, W = rect.W, H = rect.H,
             });
             return;

@@ -21,6 +21,7 @@ using ONEVO.Application.Features.TimeAttendance.Services;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Commands.AttendanceCorrections;
 
@@ -323,7 +324,7 @@ public sealed class AttendanceCorrectionWorkflow(
                 var now = dateTime.UtcNow;
                 var correction = new AttendanceCorrection
                 {
-                    Id = Guid.NewGuid(), TenantId = currentUser.TenantId, EmployeeId = employee.Id,
+                    Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = employee.Id,
                     LegalEntityId = legalEntity.Id, AttendanceRecordId = record.Id, WorkDate = request.WorkDate,
                     CorrectionType = AttendanceCorrection.TypeClockOut,
                     OriginalClockInAt = record.ActualStart, OriginalClockOutAt = null,
@@ -341,7 +342,7 @@ public sealed class AttendanceCorrectionWorkflow(
                     await DeleteBreakAsync(item.Id, transactionCt);
                     await attendance.AddBreakAsync(new BreakRecord
                     {
-                        Id = Guid.NewGuid(), TenantId = currentUser.TenantId, EmployeeId = employee.Id,
+                        Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = employee.Id,
                         BreakStart = item.BreakStart, BreakEnd = request.ClockOutAt, BreakType = item.BreakType,
                         AutoDetected = item.AutoDetected, CreatedAt = item.CreatedAt
                     }, transactionCt);
@@ -581,7 +582,7 @@ public sealed class AttendanceCorrectionWorkflow(
             .ToArray();
         return new AttendanceCorrection
         {
-            Id = Guid.NewGuid(), TenantId = currentUser.TenantId, EmployeeId = value.Employee.Id,
+            Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = value.Employee.Id,
             LegalEntityId = value.LegalEntity.Id, AttendanceRecordId = value.Record.Id,
             WorkDate = value.WorkDate,
             CorrectionType = request.CorrectionType.Trim().ToLowerInvariant(),
@@ -627,7 +628,7 @@ public sealed class AttendanceCorrectionWorkflow(
             foreach (var item in requested)
                 await attendance.AddBreakAsync(new BreakRecord
                 {
-                    Id = Guid.NewGuid(), TenantId = currentUser.TenantId, EmployeeId = record.EmployeeId,
+                    Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = record.EmployeeId,
                     BreakStart = item.BreakStart, BreakEnd = item.BreakEnd, BreakType = item.BreakType,
                     AutoDetected = false, CreatedAt = dateTime.UtcNow
                 }, ct);
@@ -672,7 +673,7 @@ public sealed class AttendanceCorrectionWorkflow(
         AttendanceScheduleResolution resolution, DateTimeOffset now)
         => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, Date = date,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, Date = date,
             ExpectedWorkingDay = resolution.Schedule.IsWorkingDay, WorkTimeType = AttendanceRecord.WorkTimeTypeFixed,
             ScheduledStart = resolution.Schedule.Start, ScheduledEnd = resolution.Schedule.End,
             RequiredWorkMinutes = resolution.Schedule.RequiredWorkMinutes, ScheduleTimezone = resolution.Timezone,

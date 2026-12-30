@@ -10,6 +10,7 @@ using ONEVO.Domain.Features.WorkManagement.ProjectMembers.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
 using ONEVO.Domain.Lookups;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.CoreHr;
 
@@ -176,7 +177,7 @@ public sealed class OfficeProjectReconciler(
         {
             db.ProjectMembers.Add(new ProjectMember
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = projectId, ObjectiveId = rootObjectiveId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = projectId, ObjectiveId = rootObjectiveId,
                 EmployeeId = owner.EmployeeId, MembershipSource = ProjectMembershipSources.System,
                 IsActive = true, JoinedAt = now, CreatedById = owner.UserId, CreatedAt = now
             });

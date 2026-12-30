@@ -12,6 +12,7 @@ using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.DTOs;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Settings.Mappers;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.SharedPlatform.Notifications.Settings.Commands.UpdateNotificationSetting;
 
@@ -77,7 +78,7 @@ public sealed class UpdateNotificationSettingCommandHandler
                 return Result<NotificationSettingResponse>.Conflict(StaleSetting);
             rule = new TenantNotificationRule
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EventKey = definition.Key, Revision = 1, CreatedAt = now
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EventKey = definition.Key, Revision = 1, CreatedAt = now
             };
             await _rules.AddAsync(rule, ct);
         }
@@ -98,7 +99,7 @@ public sealed class UpdateNotificationSettingCommandHandler
 
         await _auditLogs.AddAsync(new AuditLog
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, UserId = _currentUser.UserId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, UserId = _currentUser.UserId,
             Action = "notification_settings.updated", ResourceType = "NotificationEvent",
             NewValuesJson = JsonSerializer.Serialize(new
             {

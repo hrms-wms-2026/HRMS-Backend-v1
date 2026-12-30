@@ -9,6 +9,7 @@ using ONEVO.Application.Features.DevPlatform.Support.Mappers;
 using ONEVO.Application.Features.DevPlatform.Support.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.Support.Entities;
 using ONEVO.Application.Features.DevPlatform.Support.Validation;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Support.Announcements;
 
@@ -98,7 +99,7 @@ public sealed class CreatePlatformAnnouncementCommandHandler
 
         var announcement = new PlatformAnnouncement
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Title = request.Title!.Trim(),
             Body = request.Body!.Trim(),
             Severity = request.Severity!,

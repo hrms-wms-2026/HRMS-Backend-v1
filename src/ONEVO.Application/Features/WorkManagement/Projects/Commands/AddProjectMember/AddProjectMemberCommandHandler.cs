@@ -12,6 +12,7 @@ using ONEVO.Application.Features.WorkManagement.ProjectInvitations.RepositoryInt
 using ONEVO.Application.Features.WorkManagement.Projects.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.ProjectInvitations.Entities;
 using ONEVO.Application.Features.WorkManagement.Notifications.Services;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Projects.Commands.AddProjectMember;
 
@@ -86,7 +87,7 @@ public class AddProjectMemberCommandHandler : IRequestHandler<AddProjectMemberCo
 
         var invitation = new ProjectMemberInvitation
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             ProjectId = defaultObjective.ProjectId,
             ObjectiveId = defaultObjective.Id,

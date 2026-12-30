@@ -7,6 +7,7 @@ using ONEVO.Application.Features.CoreHr.Employee.Documents;
 using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.Storage.EntityAssets.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.AddMyDocument;
 
@@ -79,7 +80,7 @@ public sealed class AddMyDocumentCommandHandler : IRequestHandler<AddMyDocumentC
         var metadataJson = new EmployeeDocumentMetadata(request.DocumentType, displayName).ToJson();
         var asset = new EntityAsset
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             OwnerType = EntityAssetOwnerTypes.EmployeeDocument,
             OwnerId = employee.Id,

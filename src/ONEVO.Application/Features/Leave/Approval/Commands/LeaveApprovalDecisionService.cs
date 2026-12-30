@@ -18,6 +18,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Approval.Commands;
 
@@ -94,7 +95,7 @@ public sealed class LeaveApprovalDecisionService
         {
             await _repository.AddBalanceAuditAsync(new LeaveBalanceAudit
             {
-                Id = Guid.NewGuid(), TenantId = _currentUser.TenantId,
+                Id = SequentialGuid.NewId(), TenantId = _currentUser.TenantId,
                 EmployeeId = state.Request.EmployeeId, LeaveTypeId = state.Request.LeaveTypeId,
                 ChangeType = LeaveBalanceChangeTypes.Deduction,
                 HoursChanged = -state.Request.PaidHours,
@@ -229,7 +230,7 @@ public sealed class LeaveApprovalDecisionService
             state.Entitlement.UpdatedAt = now;
             await _repository.AddBalanceAuditAsync(new LeaveBalanceAudit
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = _currentUser.TenantId,
                 EmployeeId = state.Request.EmployeeId,
                 LeaveTypeId = state.Request.LeaveTypeId,
@@ -320,7 +321,7 @@ public sealed class LeaveApprovalDecisionService
             {
                 await _repository.AddBalanceAuditAsync(new LeaveBalanceAudit
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = _currentUser.TenantId,
                     EmployeeId = state.Request.EmployeeId,
                     LeaveTypeId = state.Request.LeaveTypeId,
@@ -389,7 +390,7 @@ public sealed class LeaveApprovalDecisionService
         approverRow.DecidedAt = now;
         var handedTo = new LeaveRequestApprover
         {
-            Id = Guid.NewGuid(), TenantId = _currentUser.TenantId, LeaveRequestId = state.Request.Id, ApproverEmployeeId = targetEmployeeId,
+            Id = SequentialGuid.NewId(), TenantId = _currentUser.TenantId, LeaveRequestId = state.Request.Id, ApproverEmployeeId = targetEmployeeId,
             SequenceOrder = approverRow.SequenceOrder, Status = LeaveRequestApproverStatuses.Pending,
         };
         await _repository.AddApproverAsync(handedTo, ct);
@@ -461,7 +462,7 @@ public sealed class LeaveApprovalDecisionService
             {
                 await _repository.AddBalanceAuditAsync(new LeaveBalanceAudit
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = _currentUser.TenantId,
                     EmployeeId = state.Request.EmployeeId,
                     LeaveTypeId = state.Request.LeaveTypeId,

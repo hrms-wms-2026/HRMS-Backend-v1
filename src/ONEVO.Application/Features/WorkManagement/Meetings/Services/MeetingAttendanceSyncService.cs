@@ -9,6 +9,7 @@ using ONEVO.Application.Features.WorkManagement.Meetings.Contracts;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -300,7 +301,7 @@ public sealed class MeetingAttendanceSyncService
             {
                 row = new MeetingAttendanceSession
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventMeetingId = link.Id, ProviderSessionId = session.ProviderSessionId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventMeetingId = link.Id, ProviderSessionId = session.ProviderSessionId,
                     SessionStart = session.Start, CreatedAt = now,
                 };
                 _attendance.AddSession(row);
@@ -348,7 +349,7 @@ public sealed class MeetingAttendanceSyncService
                 }
                 var added = new CalendarEventMeetingAttendance
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, CalendarEventMeetingId = link.Id, EmployeeId = employeeId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, CalendarEventMeetingId = link.Id, EmployeeId = employeeId,
                     ExternalParticipantName = record.Name, ExternalParticipantEmail = record.Email, JoinedAt = record.JoinedAt, LeftAt = record.LeftAt,
                     DurationSeconds = duration, OccurrenceTaskId = row.OccurrenceTaskId, AttendanceSessionId = row.Id,
                     ParticipantKey = record.ParticipantKey, CreatedAt = now,

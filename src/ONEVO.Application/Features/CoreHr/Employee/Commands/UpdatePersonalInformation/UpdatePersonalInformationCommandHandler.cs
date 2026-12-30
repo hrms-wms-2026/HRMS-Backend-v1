@@ -6,6 +6,7 @@ using ONEVO.Application.Features.CoreHr.Employee.Helpers;
 using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 using ONEVO.Application.Features.CoreHr.Employee.ServiceInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Employee.Commands.UpdatePersonalInformation;
 
@@ -59,7 +60,7 @@ public class UpdatePersonalInformationCommandHandler : IRequestHandler<UpdatePer
         _profile.ReplaceAddresses(tenantId, tracked.Id, request.Addresses
             .Select(a => new EmployeeAddress
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = tracked.Id,
                 AddressType = a.AddressType,

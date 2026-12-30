@@ -9,6 +9,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.RateLimits.Helpers;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.RateLimits.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.RateLimiting;
 using ONEVO.Domain.Features.SharedPlatform.RateLimiting.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.RateLimits.Services;
 
@@ -200,7 +201,7 @@ public sealed class RateLimitAdminService
         var now = _clock.UtcNow;
         _repository.AddChange(new RateLimitSettingChange
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             ChangedAt = now,
             PlatformUserId = actor.Value,
             Scope = target.Scope,
@@ -223,7 +224,7 @@ public sealed class RateLimitAdminService
         {
             _repository.Add(new RateLimitSetting
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Scope = target.Scope,
                 SubscriptionPlanId = target.SubscriptionPlanId,
                 TenantId = target.TenantId,

@@ -8,6 +8,7 @@ using ONEVO.Application.Features.DevPlatform.Billing.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Subscription.Helpers;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.SharedPlatform.Webhooks.Stripe;
 
@@ -131,7 +132,7 @@ public sealed class ProcessStripeEventCommandHandler : IRequestHandler<ProcessSt
 
         var invoice = existing ?? new SubscriptionInvoice
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = subscription.TenantId,
             TenantSubscriptionId = subscription.Id,
             ExternalInvoiceId = request.ExternalInvoiceId,
@@ -149,7 +150,7 @@ public sealed class ProcessStripeEventCommandHandler : IRequestHandler<ProcessSt
 
         await _auditLogRepo.AddAsync(new BillingAuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = subscription.TenantId,
             InvoiceId = invoice.Id,
             Action = "invoice.synced_from_stripe",

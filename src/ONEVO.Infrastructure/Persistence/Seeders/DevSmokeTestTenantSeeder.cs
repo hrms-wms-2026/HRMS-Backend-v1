@@ -17,6 +17,7 @@ using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.OrgStructure.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
 using ONEVO.Domain.Features.SharedPlatform.TenantIntegrations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Seeders;
 
@@ -522,7 +523,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         {
             db.TenantAuthPolicies.Add(new TenantAuthPolicy
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 PasswordCompletionAllowed = true,
                 GoogleCompletionAllowed = true,
@@ -709,7 +710,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         {
             db.Employees.Add(new Employee
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 UserId = user.Id,
                 EmployeeNumber = definition.EmployeeNumber,
@@ -879,7 +880,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         {
             app = new PlatformOAuthApp
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Provider = GitHubProvider,
                 AppName = "CROWNUS GitHub Development",
                 ClientId = clientId!.Trim(),
@@ -934,7 +935,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
 
         db.PlatformOAuthAppCredentials.Add(new PlatformOAuthAppCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             PlatformOAuthAppId = appId,
             ClientSecretEncrypted = encryption.Encrypt(clientSecret.Trim()),
             EncryptionKeyVersion = "v1",
@@ -1016,7 +1017,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         {
             db.TenantIntegrationCredentials.Add(new TenantIntegrationCredential
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 IntegrationKey = GitHubIntegrationKey,
                 Status = "connected",
@@ -1045,7 +1046,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         {
             db.LegalDocumentVersions.Add(new ONEVO.Domain.Features.DevPlatform.Compliance.Entities.LegalDocumentVersion
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 DocumentType = "terms",
                 Version = "1.0",
                 Title = "Crownus Terms & Conditions (Bootstrap Dev)",
@@ -1069,7 +1070,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
         {
             db.LegalDocumentVersions.Add(new ONEVO.Domain.Features.DevPlatform.Compliance.Entities.LegalDocumentVersion
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 DocumentType = "privacy_notice",
                 Version = "1.0",
                 Title = "Crownus Privacy Notice (Bootstrap Dev)",
@@ -1122,7 +1123,7 @@ public sealed class DevSmokeTestTenantSeeder : IHostedService
 
                 db.LegalAcceptanceRecords.Add(new LegalAcceptanceRecord
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     UserId = userId,
                     DocumentType = documentType,

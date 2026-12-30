@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Helpers;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Persistence.Seeders;
 
@@ -185,7 +186,7 @@ public class PlatformAccessSeeder : IHostedService
 
             db.PlatformRoles.Add(new PlatformRole
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Name = definition.Name,
                 Description = definition.Description,
                 IsSystem = true,
@@ -258,7 +259,7 @@ public class PlatformAccessSeeder : IHostedService
         {
             user = new PlatformUser
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Email = email,
                 FullName = string.IsNullOrWhiteSpace(bootstrapFullName) ? email : bootstrapFullName.Trim(),
                 Status = PlatformUser.StatusActive,
@@ -353,7 +354,7 @@ public class PlatformAccessSeeder : IHostedService
         var now = DateTimeOffset.UtcNow;
         db.PlatformUserCredentials.Add(new PlatformUserCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             PlatformUserId = user.Id,
             CredentialType = PlatformUserCredential.PasswordType,
             PasswordHash = passwordHasher.Hash(bootstrapPassword),

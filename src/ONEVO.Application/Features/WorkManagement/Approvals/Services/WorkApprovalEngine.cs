@@ -8,6 +8,7 @@ using ONEVO.Application.Features.WorkManagement.Notifications.Services;
 using ONEVO.Application.Features.WorkManagement.Projects.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
 using ONEVO.Domain.Features.WorkManagement.Notifications.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Approvals.Services;
 
@@ -82,7 +83,7 @@ public sealed class WorkApprovalEngine : IWorkApprovalEngine
 
         var request = new WorkApprovalRequest
         {
-            Id = Guid.NewGuid(), TenantId = action.TenantId, ProjectId = action.ProjectId,
+            Id = SequentialGuid.NewId(), TenantId = action.TenantId, ProjectId = action.ProjectId,
             ActionType = action.ActionType, TargetType = action.TargetType, TargetId = action.TargetId,
             TargetTitle = action.TargetTitle, PositionObjectiveId = position, ApproverSource = source,
             ApproverEmployeeId = approver.Value, RequestedByEmployeeId = action.ActorEmployeeId,

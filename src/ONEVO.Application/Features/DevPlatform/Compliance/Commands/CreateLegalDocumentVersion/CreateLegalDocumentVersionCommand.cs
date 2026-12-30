@@ -9,6 +9,7 @@ using ONEVO.Application.Features.DevPlatform.Compliance.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.Compliance.Entities;
 using ONEVO.Application.Common.Auditing;
 using ONEVO.Application.Features.DevPlatform.Compliance.Validation;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Compliance.Commands.CreateLegalDocumentVersion;
 
@@ -102,7 +103,7 @@ public sealed class CreateLegalDocumentVersionCommandHandler
         var now = _clock.UtcNow;
         var entity = new LegalDocumentVersion
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             DocumentType = request.DocumentType,
             Version = request.Version,
             Title = request.Title.Trim(),

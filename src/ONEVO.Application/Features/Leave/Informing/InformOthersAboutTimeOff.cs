@@ -6,6 +6,7 @@ using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
+using ONEVO.Domain.Common;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
@@ -130,7 +131,7 @@ public sealed class InformOthersAboutTimeOffHandler(
         var now = clock.UtcNow;
         await informed.AddAsync(recipients.Select(r => new LeaveRequestInformedPerson
         {
-            Id = Guid.NewGuid(), TenantId = currentUser.TenantId, LeaveRequestId = state.Request.Id,
+            Id = SequentialGuid.NewId(), TenantId = currentUser.TenantId, LeaveRequestId = state.Request.Id,
             EmployeeId = r.Id, InformedByEmployeeId = caller.Id, InformedAt = now,
         }).ToList(), ct);
         await notifier.InformAsync(state.Request, state.Employee, recipients, caller, command.Note, ct);

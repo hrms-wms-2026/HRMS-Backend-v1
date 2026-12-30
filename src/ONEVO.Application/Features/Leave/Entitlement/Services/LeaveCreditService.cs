@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Leave.Policy.Services;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Entitlement.Services;
 
@@ -309,7 +310,7 @@ public sealed class LeaveCreditService : ILeaveCreditService
             var revaluation = group.Any(x => x.Value.Month >= asOf.Month && x.Delta != x.Value.Hours);
             result.Add(new LeaveBalanceAudit
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, LeaveTypeId = leaveTypeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, LeaveTypeId = leaveTypeId,
                 ChangeType = LeaveBalanceChangeTypes.Accrual, HoursChanged = amount, BalanceAfter = running,
                 Reason = revaluation ? "Policy change" : first.Value.Month == last.Value.Month
                     ? $"Credit for {new DateOnly(year, first.Value.Month, 1):MMM yyyy}"
@@ -345,7 +346,7 @@ public sealed class LeaveCreditService : ILeaveCreditService
 
     private static LeaveEntitlement NewEntitlement(Guid tenantId, Guid employeeId, Guid leaveTypeId, int year) => new()
     {
-        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, LeaveTypeId = leaveTypeId,
+        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, LeaveTypeId = leaveTypeId,
         Year = year, Source = LeaveEntitlementSources.Auto, CreatedAt = DateTimeOffset.UtcNow
     };
 
@@ -354,7 +355,7 @@ public sealed class LeaveCreditService : ILeaveCreditService
         decimal changed, decimal balanceAfter, string reason, Guid? actorId,
         Guid? policyId, Guid? versionId) => new()
     {
-        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId, LeaveTypeId = leaveTypeId,
+        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId, LeaveTypeId = leaveTypeId,
         ChangeType = type, HoursChanged = Round(changed), BalanceAfter = Round(balanceAfter), Reason = reason,
         LeavePolicyId = policyId, LeavePolicyVersionId = versionId, Year = year,
         CreatedAt = DateTimeOffset.UtcNow, CreatedBy = actorId

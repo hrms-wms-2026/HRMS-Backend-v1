@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Calendar.Helpers;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.AddCalendarEventGuests;
 
@@ -61,7 +62,7 @@ public sealed class AddCalendarEventGuestsCommandHandler(
             {
                 var newGuests = newEmails.Select(email => new CalendarEventGuest
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, EventId = existing.Id, Email = email
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = existing.Id, Email = email
                 }).ToList();
                 await events.AddGuestsAsync(newGuests, innerCt);
                 currentGuests.AddRange(newGuests);

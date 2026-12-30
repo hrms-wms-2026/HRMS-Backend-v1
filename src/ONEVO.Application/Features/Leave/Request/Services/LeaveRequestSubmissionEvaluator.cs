@@ -23,6 +23,7 @@ using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
 using ONEVO.Domain.Features.Leave.Type.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Request.Services;
 
@@ -187,7 +188,7 @@ public sealed class LeaveRequestSubmissionEvaluator
             tenantId, target.Id, leaveTypeId, startDate.Year, ct);
         entitlement ??= new LeaveEntitlement
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = target.Id,
             LeaveTypeId = leaveTypeId,

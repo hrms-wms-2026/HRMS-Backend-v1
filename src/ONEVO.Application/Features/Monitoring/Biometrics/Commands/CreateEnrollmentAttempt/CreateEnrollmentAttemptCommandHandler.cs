@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Monitoring.Biometrics.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
 using ONEVO.Domain.Errors;
 using ONEVO.Domain.Features.Monitoring.Biometrics.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Biometrics.Commands.CreateEnrollmentAttempt;
 
@@ -65,7 +66,7 @@ public class CreateEnrollmentAttemptCommandHandler
 
         var attempt = new BiometricEnrollmentAttempt
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             AgentDeviceId = _device.DeviceRegistrationId,

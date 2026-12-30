@@ -9,6 +9,7 @@ using ONEVO.Application.Features.DevPlatform.Billing.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Billing.Commands.CreateInvoice;
 
@@ -72,7 +73,7 @@ public sealed class CreateInvoiceCommandHandler
 
         var invoice = new SubscriptionInvoice
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = request.TenantId,
             TenantSubscriptionId = request.TenantSubscriptionId,
             InvoiceNumber = invoiceNumber,
@@ -94,7 +95,7 @@ public sealed class CreateInvoiceCommandHandler
 
         var auditLog = new BillingAuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = invoice.TenantId,
             InvoiceId = invoice.Id,
             ActorAdminUserId = _platformUser.UserId,

@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.MarkConversationRead;
 
@@ -61,7 +62,7 @@ public sealed class MarkConversationReadCommandHandler : IRequestHandler<MarkCon
             // A base participant who has not opened the chat since becoming one (e.g. a new position holder).
             await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = context.Conversation.Id, EmployeeId = caller.Value,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = context.Conversation.Id, EmployeeId = caller.Value,
                 JoinReason = ConversationJoinReasons.Base, AddedAt = now, LastReadAt = now, CreatedById = _currentUser.UserId
             }, ct);
         }

@@ -5,6 +5,7 @@ using ONEVO.Application.Features.Monitoring.Exceptions.RepositoryInterfaces;
 using ONEVO.Application.Features.TimeAttendance.RepositoryInterfaces;
 using ONEVO.Domain.Features.Monitoring.Exceptions.Entities;
 using MonitoringException = ONEVO.Domain.Features.Monitoring.Exceptions.Entities.Exception;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Exceptions.Services;
 
@@ -66,7 +67,7 @@ public sealed class CameraVerificationSkippedDetector
 
             cases.Add(new MonitoringException
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employee.Id, Type = ExceptionType.IdentityAnomaly,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employee.Id, Type = ExceptionType.IdentityAnomaly,
                 Status = ExceptionStatus.Open, Title = "Camera verification skipped",
                 Description = "Clocked in without completing the required camera verification.", DetectedAt = now,
                 MetadataJson = new ExceptionMetadata

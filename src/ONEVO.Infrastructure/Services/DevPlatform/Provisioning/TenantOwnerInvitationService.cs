@@ -17,6 +17,7 @@ using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.DevPlatform.Provisioning;
 
@@ -124,7 +125,7 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
 
         var user = new User
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Email = normalizedEmail,
             FirstName = firstName,
@@ -149,7 +150,7 @@ public class TenantOwnerInvitationService : ITenantOwnerInvitationService
 
         var invitation = new InvitationToken
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = user.Id,
             RoleId = roleId,

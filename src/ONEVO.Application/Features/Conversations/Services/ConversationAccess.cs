@@ -1,6 +1,7 @@
 using ONEVO.Application.Features.Conversations.Contracts;
 using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Services;
 
@@ -83,7 +84,7 @@ public sealed class ConversationAccess : IConversationAccess
             {
                 await _conversations.AddParticipantIfMissingAsync(new ConversationParticipant
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversation.Id, EmployeeId = caller,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversation.Id, EmployeeId = caller,
                     JoinReason = ConversationJoinReasons.Viewer, AddedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow
                 }, ct);
                 rows = await _conversations.ListParticipantsAsync(tenantId, conversation.Id, ct);

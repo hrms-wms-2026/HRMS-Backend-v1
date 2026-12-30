@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.PostConversationMessage;
 
@@ -104,7 +105,7 @@ public sealed class PostConversationMessageCommandHandler
         var now = DateTimeOffset.UtcNow;
         var message = new ConversationMessage
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = context.Conversation.Id, AuthorEmployeeId = caller,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = context.Conversation.Id, AuthorEmployeeId = caller,
             Kind = ConversationMessageKinds.Text, BodyHtml = body!, Tag = tag, ReplyToMessageId = command.ReplyToMessageId,
             CreatedById = _currentUser.UserId, CreatedAt = now
         };
@@ -120,7 +121,7 @@ public sealed class PostConversationMessageCommandHandler
                 return Result<ConversationMessageResponse>.UnprocessableEntity(AttachmentTooLarge);
             attachments.Add(new ConversationMessageAttachment
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, MessageId = message.Id, FileRecordId = fileId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, MessageId = message.Id, FileRecordId = fileId,
                 FileName = record.Value.OriginalFileName, ContentType = record.Value.ContentType, SizeBytes = record.Value.FileSizeBytes,
                 CreatedById = _currentUser.UserId, CreatedAt = now
             });
@@ -128,7 +129,7 @@ public sealed class PostConversationMessageCommandHandler
 
         var mentions = mentionIds.Select(id => new ConversationMessageMention
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, MessageId = message.Id, EmployeeId = id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, MessageId = message.Id, EmployeeId = id,
             CreatedById = _currentUser.UserId, CreatedAt = now
         }).ToList();
         var author = (await _identity.ResolveIdentitiesByEmployeeIdAsync(tenantId, [caller.Value], ct)).GetValueOrDefault(caller.Value);

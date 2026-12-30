@@ -7,6 +7,7 @@ using ONEVO.Application.Features.WorkManagement.Sprints.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Sprints.Entities;
 using ONEVO.Domain.Features.WorkManagement.Projects.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Sprints.Services;
 
@@ -49,7 +50,7 @@ public sealed class SprintWriteService : ISprintWriteService
             return Result.Conflict("Sprints cannot be created in the system-managed Office project.");
 
         // Dry run of the task moves on a throwaway Draft sprint - PrepareAsync never mutates.
-        var probe = new Sprint { Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id, Status = SprintStatuses.Draft };
+        var probe = new Sprint { Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id, Status = SprintStatuses.Draft };
         var prepared = await _assignment.PrepareAsync(tenantId, probe, input.TaskIds, Array.Empty<Guid>(), actorEmployeeId, ct);
         return prepared.IsSuccess ? Result.Success() : Result.Failure(prepared.Error!, prepared.StatusCode ?? 400);
     }
@@ -63,7 +64,7 @@ public sealed class SprintWriteService : ISprintWriteService
 
         var sprint = new Sprint
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id,
             Name = input.Name.Trim(), Goal = input.Goal?.Trim(),
             Status = SprintStatuses.Draft, CreatedById = creatorUserId, CreatedAt = DateTimeOffset.UtcNow,
             CreatorPositionObjectiveId = creatorPositionObjectiveId

@@ -2,6 +2,7 @@ using System.Net;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Services;
 
@@ -47,7 +48,7 @@ public static class ConversationSystemMessages
         Guid tenantId, Guid conversationId, string text, string systemEventJson, DateTimeOffset now, Guid createdByUserId)
         => new()
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, ConversationId = conversationId, AuthorEmployeeId = null,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, ConversationId = conversationId, AuthorEmployeeId = null,
             Kind = ConversationMessageKinds.System, BodyHtml = WebUtility.HtmlEncode(text), SystemEventJson = systemEventJson,
             CreatedById = createdByUserId, CreatedAt = now
         };

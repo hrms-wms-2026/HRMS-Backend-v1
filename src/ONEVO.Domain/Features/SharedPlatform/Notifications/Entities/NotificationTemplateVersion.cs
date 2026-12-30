@@ -1,3 +1,5 @@
+using ONEVO.Domain.Common;
+
 namespace ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
 public static class NotificationTemplateVersionStatus
@@ -57,7 +59,7 @@ public class NotificationTemplateVersion
     {
         var draft = new NotificationTemplateVersion
         {
-            Id = Guid.NewGuid(), TemplateId = templateId, Version = version,
+            Id = SequentialGuid.NewId(), TemplateId = templateId, Version = version,
             Status = NotificationTemplateVersionStatus.Draft, Revision = 1,
             CreatedByUserId = actorUserId, CreatedAt = now
         };

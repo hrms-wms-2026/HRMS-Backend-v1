@@ -3,6 +3,7 @@ using MediatR;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.TimeAttendance.Schedules;
+using ONEVO.Domain.Common;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Shifts.Commands;
@@ -149,7 +150,7 @@ public sealed class ShiftDayService(
             {
                 var row = new EmployeeShiftOverride
                 {
-                    Id = existing?.Id ?? Guid.NewGuid(), TenantId = currentUser.TenantId, EmployeeId = employeeId,
+                    Id = existing?.Id ?? SequentialGuid.NewId(), TenantId = currentUser.TenantId, EmployeeId = employeeId,
                     Kind = EmployeeShiftOverride.KindDay, StartsOn = date, EndsOn = date, ShiftId = edit.ShiftId,
                     CreatedByUserId = existing?.CreatedByUserId ?? currentUser.UserId, CreatedAt = existing?.CreatedAt ?? clock.UtcNow,
                     UpdatedAt = existing is null ? null : clock.UtcNow,

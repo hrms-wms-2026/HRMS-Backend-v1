@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Monitoring.Settings.Mappers;
 using ONEVO.Application.Features.Monitoring.Settings.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.Settings.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Monitoring.Settings;
 
@@ -88,7 +89,7 @@ public sealed class MonitoringPolicyConfigurationService : IMonitoringPolicyConf
         {
             entity = new MonitoringPolicyOverride
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 ScopeType = normalizedScope,
                 ScopeId = scopeId,

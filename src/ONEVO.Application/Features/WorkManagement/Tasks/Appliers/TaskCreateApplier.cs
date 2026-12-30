@@ -10,6 +10,7 @@ using ONEVO.Application.Features.WorkManagement.Objectives.Services;
 using ONEVO.Application.Features.WorkManagement.Tasks.DTOs;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Approvals.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Appliers;
 
@@ -95,7 +96,7 @@ public sealed class TaskCreateApplier : IApprovalActionApplier
         {
             await _assignments.AddAsync(new TaskAssignment
             {
-                Id = Guid.NewGuid(), TaskId = task.Id, UserId = requester.UserId, EmployeeId = requester.Id,
+                Id = SequentialGuid.NewId(), TaskId = task.Id, UserId = requester.UserId, EmployeeId = requester.Id,
                 AssignedById = context.DeciderEmployeeId, AssignedAt = DateTimeOffset.UtcNow,
             }, ct);
             await _membership.UpsertMembershipAsync(request.TenantId, task.ProjectId, task.ObjectiveId, requester.Id, ct);

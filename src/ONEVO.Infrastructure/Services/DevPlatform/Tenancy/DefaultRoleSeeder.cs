@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Permission;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.DevPlatform.Tenancy;
 
@@ -36,7 +37,7 @@ public sealed class DefaultRoleSeeder : IDefaultRoleSeeder
 
         var owner = new Role
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = OwnerRoleName,
             Description = "Full access to all subscribed modules",
@@ -49,7 +50,7 @@ public sealed class DefaultRoleSeeder : IDefaultRoleSeeder
 
         var employee = new Role
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = "Employee",
             Description = "Baseline employee self-service access",

@@ -9,6 +9,7 @@ using ONEVO.Application.Features.CoreHr.Onboarding.Services;
 using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ChecklistTemplateEntity = ONEVO.Domain.Features.CoreHr.Entities.ChecklistTemplate;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Onboarding.Commands.CreateChecklistTemplate;
 
@@ -46,7 +47,7 @@ public class CreateChecklistTemplateCommandHandler(
 
         var template = new ChecklistTemplateEntity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = request.Name.Trim(),
             TemplateType = request.TemplateType,

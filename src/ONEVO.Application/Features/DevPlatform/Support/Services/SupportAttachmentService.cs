@@ -5,6 +5,7 @@ using ONEVO.Application.Features.DevPlatform.Support.Helpers;
 using ONEVO.Application.Features.Storage.File.Helpers;
 using ONEVO.Application.Features.Storage.File.ServiceInterfaces;
 using ONEVO.Domain.Features.DevPlatform.Support.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Support.Services;
 
@@ -86,7 +87,7 @@ public sealed class SupportAttachmentService : ISupportAttachmentService
         try
         {
             var safeName = _policy.SanitizeFileName(upload.FileName);
-            var id = Guid.NewGuid();
+            var id = SequentialGuid.NewId();
             // Task 23: the object name is server-generated; the client's (sanitized) name is display-only.
             var key = $"support-tickets/{ticket.TenantId:N}/{ticket.Id:N}/{id:N}/{ServerObjectName(safeName)}";
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ONEVO.Domain.Features.CoreHr.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.CoreHr.Onboarding.Models;
 
@@ -212,7 +213,7 @@ public static class ChecklistTaskJsonContract
     {
         return definitions.Select(definition => new EmployeeChecklistTask
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             TemplateId = templateId,

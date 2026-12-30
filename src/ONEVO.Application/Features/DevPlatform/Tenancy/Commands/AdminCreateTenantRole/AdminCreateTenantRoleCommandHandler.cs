@@ -14,6 +14,7 @@ using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Application.Features.Auth.Roles.DTOs.Responses;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.Commands.AdminCreateTenantRole;
 
@@ -81,7 +82,7 @@ public sealed class AdminCreateTenantRoleCommandHandler
 
         var role = new Role
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = request.TenantId,
             Name = name,
             Description = request.Description?.Trim() ?? string.Empty,

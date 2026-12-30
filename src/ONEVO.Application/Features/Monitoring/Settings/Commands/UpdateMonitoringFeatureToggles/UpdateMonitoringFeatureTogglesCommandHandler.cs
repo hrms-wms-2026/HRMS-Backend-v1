@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Monitoring.Settings.Mappers;
 using ONEVO.Application.Features.Monitoring.Settings.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.Settings.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.Settings.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Settings.Commands.UpdateMonitoringFeatureToggles;
 
@@ -85,7 +86,7 @@ public class UpdateMonitoringFeatureTogglesCommandHandler
         {
             existing = new MonitoringFeatureToggles
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 LegalEntityId = legalEntityId,
                 ActivityMonitoring = request.ActivityMonitoring,

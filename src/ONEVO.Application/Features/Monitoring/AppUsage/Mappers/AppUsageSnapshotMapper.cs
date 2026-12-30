@@ -1,5 +1,6 @@
 using ONEVO.Application.Features.Monitoring.AppUsage.Commands.IngestAppUsageSnapshots;
 using ONEVO.Domain.Features.Monitoring.AppUsage.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.AppUsage.Mappers;
 
@@ -14,7 +15,7 @@ public static class AppUsageSnapshotMapper
     {
         return new AppUsageSnapshot
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             AgentDeviceId = agentDeviceId,

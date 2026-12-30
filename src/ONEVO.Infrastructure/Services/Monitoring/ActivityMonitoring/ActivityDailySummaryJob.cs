@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Monitoring.Notifications.RepositoryInterfaces;
 using ONEVO.Domain.Features.Monitoring.Notifications.Entities;
 using ONEVO.Application.Features.Monitoring.AppUsage.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.Meetings.RepositoryInterfaces;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Monitoring.ActivityMonitoring;
 
@@ -153,7 +154,7 @@ public sealed class ActivityDailySummaryJob : BackgroundService
                 {
                     await notifications.AddAsync(new Notification
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = NotificationType.LowActivityAlert,
                         Title = "Lower activity today",
                         Message = $"Your activity score for {date:yyyy-MM-dd} was {summary.ActivityScore}.",
@@ -166,7 +167,7 @@ public sealed class ActivityDailySummaryJob : BackgroundService
                 {
                     await notifications.AddAsync(new Notification
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = NotificationType.FocusNudge,
                         Title = "Great focus today",
                         Message = $"You had {summary.FocusMinutes} minutes of deep focus across {summary.DeepFocusSessionsCount} sessions.",

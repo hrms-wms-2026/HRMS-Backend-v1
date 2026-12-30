@@ -9,6 +9,7 @@ using ONEVO.Application.Features.OrgStructure.RepositoryInterfaces;
 using ReportingHistoryEntity = ONEVO.Domain.Features.OrgStructure.Entities.PositionReportingHistory;
 using CoverageRecordEntity = ONEVO.Domain.Features.OrgStructure.Entities.ManagementCoverageRecord;
 using PositionEntity = ONEVO.Domain.Features.OrgStructure.Entities.Position;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.OrgStructure.Commands.UpdatePosition;
 
@@ -137,7 +138,7 @@ public class UpdatePositionCommandHandler
 
                 await _positions.AddReportingHistoryAsync(new ReportingHistoryEntity
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     PositionId = existing.Id,
                     ReportsToPositionId = request.ReportsToPositionId,
@@ -184,7 +185,7 @@ public class UpdatePositionCommandHandler
                 {
                     await _positions.AddManagementCoverageRecordAsync(new CoverageRecordEntity
                     {
-                        Id = Guid.NewGuid(),
+                        Id = SequentialGuid.NewId(),
                         TenantId = tenantId,
                         LegalEntityId = request.LegalEntityId,
                         OwnerPositionId = newReportsToId,

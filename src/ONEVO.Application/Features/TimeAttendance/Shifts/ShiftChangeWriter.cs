@@ -1,3 +1,4 @@
+using ONEVO.Domain.Common;
 using System.Globalization;
 using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
@@ -26,7 +27,7 @@ public sealed class ShiftChangeWriter(
         Guid employeeId, string kind, string before, string after, DateOnly from, DateOnly? to, string? details = null) =>
         shifts.Add(new ShiftAssignmentChange
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = currentUser.TenantId,
             EmployeeId = employeeId,
             Kind = kind,

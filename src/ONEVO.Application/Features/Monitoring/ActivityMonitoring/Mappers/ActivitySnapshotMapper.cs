@@ -1,5 +1,6 @@
 using ONEVO.Application.Features.Monitoring.ActivityMonitoring.Commands.IngestActivitySnapshots;
 using ONEVO.Domain.Features.Monitoring.ActivityMonitoring.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.ActivityMonitoring.Mappers;
 
@@ -14,7 +15,7 @@ public static class ActivitySnapshotMapper
     {
         return new ActivitySnapshot
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = employeeId,
             AgentDeviceId = agentDeviceId,

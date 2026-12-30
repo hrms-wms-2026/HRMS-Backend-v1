@@ -5,6 +5,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.DTOs;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.PaymentGateway.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.Commands.RotatePaymentGatewayCredential;
 
@@ -72,7 +73,7 @@ public sealed class RotatePaymentGatewayCredentialCommandHandler
         // 5. Create new active version row
         var newCredential = new PaymentGatewayCredential
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             PaymentGatewayConfigId = request.GatewayConfigId,
             SecretEncrypted = secretEncrypted,
             WebhookSecretEncrypted = webhookSecretEncrypted,

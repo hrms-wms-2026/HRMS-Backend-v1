@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Leave.Entitlement.Mappers;
 using ONEVO.Application.Features.Leave.Entitlement.RepositoryInterfaces;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Entitlement.Commands.AdjustEntitlement;
 
@@ -59,7 +60,7 @@ public class AdjustEntitlementCommandHandler
 
         var audit = new LeaveBalanceAudit
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = entitlement.EmployeeId,
             LeaveTypeId = entitlement.LeaveTypeId,

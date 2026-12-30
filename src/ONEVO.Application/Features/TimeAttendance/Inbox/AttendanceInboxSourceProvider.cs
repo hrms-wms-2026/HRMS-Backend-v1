@@ -21,6 +21,7 @@ using ONEVO.Domain.Features.Inbox.Entities;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 using Employee = ONEVO.Domain.Features.CoreHr.Entities.Employee;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Inbox;
 
@@ -543,7 +544,7 @@ public sealed class AttendanceInboxSourceProvider : IInboxSourceProvider, IInbox
                 var now = _clock.UtcNow;
                 await _journal.RecordAsync(new InboxDecisionJournalEntry
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, Source = Source, Kind = kind, ItemId = id, Action = action,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, Source = Source, Kind = kind, ItemId = id, Action = action,
                     ActorEmployeeId = callerEmployeeId, BeforeJson = before.ToJson(), AfterJson = after?.ToJson(),
                     Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), DecidedAt = now, CreatedAt = now,
                 }, t);

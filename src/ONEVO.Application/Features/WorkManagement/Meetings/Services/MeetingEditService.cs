@@ -7,6 +7,7 @@ using ONEVO.Application.Features.WorkManagement.Meetings.Contracts;
 using ONEVO.Application.Features.WorkManagement.Meetings.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -108,7 +109,7 @@ public sealed class MeetingEditService
                     "This occurrence has started; only its notes can still change.", 409, MeetingErrorCodes.OccurrenceStarted);
             _meetings.AddEditLog(new TaskEditLog
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id, EmployeeId = callerEmployeeId,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id, EmployeeId = callerEmployeeId,
                 Source = TaskEditLogSources.MeetingNotes, ChangedAt = now, CreatedById = callerUserId,
                 OldValuesJson = JsonSerializer.Serialize(new { description = task.Description }, Json),
                 NewValuesJson = JsonSerializer.Serialize(new { description = edit.Description.Trim() }, Json),

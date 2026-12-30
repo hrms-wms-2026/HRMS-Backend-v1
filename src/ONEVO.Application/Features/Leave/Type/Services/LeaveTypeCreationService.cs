@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Leave.Type.DTOs.Responses;
 using ONEVO.Application.Features.Leave.Type.Mappers;
 using ONEVO.Application.Features.Leave.Type.RepositoryInterfaces;
 using LeaveTypeEntity = ONEVO.Domain.Features.Leave.Type.Entities.LeaveType;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Type.Services;
 
@@ -37,7 +38,7 @@ public sealed class LeaveTypeCreationService
 
         var entity = new LeaveTypeEntity
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             Name = name,
             Code = code,

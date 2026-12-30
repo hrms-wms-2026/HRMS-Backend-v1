@@ -14,6 +14,7 @@ using ONEVO.Application.Features.Leave.Request.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Request.Commands.SubmitLeaveRequest;
 
@@ -74,7 +75,7 @@ public sealed class SubmitLeaveRequestCommandHandler
 
         var draft = evaluation.Value!;
         var now = _clock.UtcNow;
-        var requestId = Guid.NewGuid();
+        var requestId = SequentialGuid.NewId();
         var snapshotJson = LeaveRequestMapper.ToConflictSnapshotJson(
             draft.Warnings, draft.CalendarConflicts, draft.TeamAbsencePercent);
 
@@ -103,7 +104,7 @@ public sealed class SubmitLeaveRequestCommandHandler
             ? []
             : draft.Approvers.Approvers).Select(row => new LeaveRequestApprover
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             LeaveRequestId = requestId,
             ApproverEmployeeId = row.ApproverEmployeeId,
@@ -114,7 +115,7 @@ public sealed class SubmitLeaveRequestCommandHandler
 
         var documents = command.FileRecordIds.Distinct().Select(fileId => new LeaveRequestDocument
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             LeaveRequestId = requestId,
             FileRecordId = fileId

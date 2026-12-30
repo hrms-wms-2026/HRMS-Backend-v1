@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
 using ONEVO.Infrastructure.Persistence;
 using ONEVO.Infrastructure.Persistence.SqlServer;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.SharedPlatform.Outbox;
 
@@ -31,7 +32,7 @@ public sealed class OutboxWriter : IOutboxWriter
 
         var message = new OutboxMessage
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             Type = type,
             EncryptedPayload = _encryption.Encrypt(payloadJson),
             TenantId = tenantId,
@@ -66,7 +67,7 @@ public sealed class OutboxWriter : IOutboxWriter
                 INSERT INTO outbox_messages
                     (id, type, encrypted_payload, tenant_id, status, attempt_count, created_at, next_attempt_at, deduplication_key)
                 SELECT
-                    {Guid.NewGuid()}, {type}, {encryptedPayload}, {tenantId}, {OutboxMessageStatus.Pending}, 0, {now}, {now}, {deduplicationKey}
+                    {SequentialGuid.NewId()}, {type}, {encryptedPayload}, {tenantId}, {OutboxMessageStatus.Pending}, 0, {now}, {now}, {deduplicationKey}
                 WHERE NOT EXISTS (
                     SELECT 1 FROM outbox_messages WITH (UPDLOCK, HOLDLOCK) WHERE deduplication_key = {deduplicationKey})
                 """, ct);

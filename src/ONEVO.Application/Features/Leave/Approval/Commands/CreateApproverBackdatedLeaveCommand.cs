@@ -19,6 +19,7 @@ using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 using ONEVO.Application.Features.Leave.Inbox;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Approval.Commands;
 
@@ -141,7 +142,7 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
     {
         var tenantId = _currentUser.TenantId;
         var now = _clock.UtcNow;
-        var requestId = Guid.NewGuid();
+        var requestId = SequentialGuid.NewId();
         var request = new LeaveRequest
         {
             Id = requestId,
@@ -168,7 +169,7 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
         // The caller decides their own row; the rest of the chain is skipped, as when one approval completes a request.
         var approvers = draft.Approvers.Approvers.Select(row => new LeaveRequestApprover
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             LeaveRequestId = requestId,
             ApproverEmployeeId = row.ApproverEmployeeId,
@@ -194,7 +195,7 @@ public sealed class CreateApproverBackdatedLeaveCommandHandler : IRequestHandler
         {
             await _approvals.AddBalanceAuditAsync(new LeaveBalanceAudit
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = request.EmployeeId,
                 LeaveTypeId = request.LeaveTypeId,

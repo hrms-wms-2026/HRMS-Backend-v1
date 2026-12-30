@@ -6,6 +6,7 @@ using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Application.Features.WorkManagement.Tasks.DTOs.Responses;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.ClockInTask;
 
@@ -75,7 +76,7 @@ public class ClockInTaskCommandHandler : IRequestHandler<ClockInTaskCommand, Res
             var now = DateTimeOffset.UtcNow;
             await _sessions.AddAsync(new TaskClockingSession
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                 EmployeeId = callerEmployeeId.Value, ClockInAt = now
             }, innerCt);
             TaskStatusMoveInfo? movedToStatus = null;
@@ -87,7 +88,7 @@ public class ClockInTaskCommandHandler : IRequestHandler<ClockInTaskCommand, Res
                 _tasks.Update(task);
                 await _statusChangeLogs.AddAsync(new TaskStatusChangeLog
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, TaskId = task.Id,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, TaskId = task.Id,
                     EmployeeId = callerEmployeeId.Value, FromStatusId = fromStatusId,
                     ToStatusId = moveTarget.Id, ChangedAt = now
                 }, innerCt);

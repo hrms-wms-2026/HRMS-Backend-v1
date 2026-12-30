@@ -11,6 +11,7 @@ using ONEVO.Application.Features.Leave.Type.RepositoryInterfaces;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Entitlement.Commands.CreateManualEntitlement;
 
@@ -62,7 +63,7 @@ public class CreateManualEntitlementCommandHandler
 
         var entitlement = new LeaveEntitlement
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = request.EmployeeId,
             LeaveTypeId = request.LeaveTypeId,
@@ -79,7 +80,7 @@ public class CreateManualEntitlementCommandHandler
         var remaining = LeaveEntitlementMapper.Remaining(entitlement);
         var audit = new LeaveBalanceAudit
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             EmployeeId = request.EmployeeId,
             LeaveTypeId = request.LeaveTypeId,

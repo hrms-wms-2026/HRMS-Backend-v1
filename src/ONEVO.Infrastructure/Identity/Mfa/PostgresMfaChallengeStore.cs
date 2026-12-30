@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Identity.Mfa;
 
@@ -77,7 +78,7 @@ public sealed class PostgresMfaChallengeStore : IMfaChallengeStore
 
         var challenge = new MfaChallenge
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenantId,
             UserId = userId,
             ChallengeHash = _tokens.HashToken(rawChallenge),

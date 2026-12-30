@@ -8,6 +8,7 @@ using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
 using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.TimeAttendance.Alerts;
 
@@ -63,7 +64,7 @@ public sealed class AttendanceDeductionService
         {
             deduction = new AttendanceAlertDeduction
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = alert.EmployeeId, AlertId = alert.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = alert.EmployeeId, AlertId = alert.Id,
                 LeaveTypeId = target.Rule.TimeOffTypeId, Year = alert.WorkDate.Year, Multiplier = target.Rule.Multiplier,
                 Status = AttendanceAlertDeductionStatuses.Pending, CreatedAt = _clock.UtcNow,
             };
@@ -133,7 +134,7 @@ public sealed class AttendanceDeductionService
     private static LeaveBalanceAudit Audit(
         Guid tenantId, AttendanceAlert alert, LeaveEntitlement entitlement, string changeType, decimal hours, string reason, DateTimeOffset now) => new()
     {
-        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = alert.EmployeeId, LeaveTypeId = entitlement.LeaveTypeId,
+        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = alert.EmployeeId, LeaveTypeId = entitlement.LeaveTypeId,
         ChangeType = changeType, HoursChanged = hours,
         BalanceAfter = LeaveApprovalMapper.CalculateRemaining(
             entitlement.TotalHours, entitlement.CarriedForwardHours, entitlement.UsedHours, entitlement.PendingHours),

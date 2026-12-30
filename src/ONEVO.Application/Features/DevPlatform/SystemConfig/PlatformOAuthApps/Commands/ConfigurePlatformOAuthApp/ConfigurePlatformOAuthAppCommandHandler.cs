@@ -7,6 +7,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Mapp
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.RepositoryInterfaces;
 using ONEVO.Domain.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.PlatformOAuthApps.Commands.ConfigurePlatformOAuthApp;
 
@@ -90,7 +91,7 @@ public sealed class ConfigurePlatformOAuthAppCommandHandler
         {
             app = new PlatformOAuthApp
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 Provider = provider,
                 AppName = !string.IsNullOrWhiteSpace(request.AppName)
                     ? request.AppName.Trim()
@@ -141,7 +142,7 @@ public sealed class ConfigurePlatformOAuthAppCommandHandler
             var maxVersion = await _repo.GetMaxCredentialVersionAsync(app.Id, cancellationToken);
             newCredential = new PlatformOAuthAppCredential
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 PlatformOAuthAppId = app.Id,
                 ClientSecretEncrypted = _encryption.Encrypt(request.ClientSecret),
                 PrivateKeyEncrypted = request.PrivateKey is not null

@@ -13,6 +13,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Sprints.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.DuplicateTask;
 
@@ -139,7 +140,7 @@ public class DuplicateTaskCommandHandler : IRequestHandler<DuplicateTaskCommand,
             // completion timestamps, and never a subtask - even when the source was one.
             var copy = new WorkTask
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = destinationObjective.Id,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, ProjectId = project.Id, ObjectiveId = destinationObjective.Id,
                 CreatorPositionObjectiveId = destinationObjective.Id,
                 ShortId = $"{project.Identifier}-{taskNumber}",
                 StatusId = defaultStatus.Id,
@@ -173,7 +174,7 @@ public class DuplicateTaskCommandHandler : IRequestHandler<DuplicateTaskCommand,
 
                     await _assignments.AddAsync(new TaskAssignment
                     {
-                        Id = Guid.NewGuid(), TaskId = copy.Id, UserId = assignee.UserId,
+                        Id = SequentialGuid.NewId(), TaskId = copy.Id, UserId = assignee.UserId,
                         EmployeeId = assignee.Id, AssignedById = callerEmployeeId.Value, AssignedAt = now
                     }, innerCt);
                 }
@@ -187,7 +188,7 @@ public class DuplicateTaskCommandHandler : IRequestHandler<DuplicateTaskCommand,
                 var idMap = new Dictionary<Guid, Guid>();
                 foreach (var sourceComment in sourceComments)
                 {
-                    var newId = Guid.NewGuid();
+                    var newId = SequentialGuid.NewId();
                     idMap[sourceComment.Id] = newId;
                     Guid? parentId = sourceComment.ParentCommentId.HasValue && idMap.TryGetValue(sourceComment.ParentCommentId.Value, out var mappedParentId)
                         ? mappedParentId

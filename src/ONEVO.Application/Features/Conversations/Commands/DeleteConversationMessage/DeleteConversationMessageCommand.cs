@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Conversations.RepositoryInterfaces;
 using ONEVO.Application.Features.Conversations.Services;
 using ONEVO.Application.Features.WorkManagement.Common.Services;
 using ONEVO.Domain.Features.Conversations.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Conversations.Commands.DeleteConversationMessage;
 
@@ -59,7 +60,7 @@ public sealed class DeleteConversationMessageCommandHandler : IRequestHandler<De
         {
             await _conversations.HideMessageForEmployeeAsync(new ConversationMessageHide
             {
-                Id = Guid.NewGuid(), TenantId = caller.TenantId, MessageId = message.Id, EmployeeId = caller.EmployeeId,
+                Id = SequentialGuid.NewId(), TenantId = caller.TenantId, MessageId = message.Id, EmployeeId = caller.EmployeeId,
                 CreatedById = caller.UserId, CreatedAt = DateTimeOffset.UtcNow
             }, ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -81,7 +82,7 @@ public sealed class DeleteConversationMessageCommandHandler : IRequestHandler<De
 
         await _conversations.AddRevisionAsync(new ConversationMessageRevision
         {
-            Id = Guid.NewGuid(), TenantId = caller.TenantId, MessageId = message.Id, BodyHtml = message.BodyHtml, RevisedAt = now,
+            Id = SequentialGuid.NewId(), TenantId = caller.TenantId, MessageId = message.Id, BodyHtml = message.BodyHtml, RevisedAt = now,
             RevisedByEmployeeId = caller.EmployeeId, Kind = ConversationRevisionKinds.Delete, CreatedById = caller.UserId, CreatedAt = now
         }, ct);
         message.DeletedAt = now;

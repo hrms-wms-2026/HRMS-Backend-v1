@@ -8,6 +8,7 @@ using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Meetings.Entities;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
 using Microsoft.Extensions.Options;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Meetings.Services;
 
@@ -85,7 +86,7 @@ public sealed class MeetingActionItemService
 
         _links.Add(new MeetingActionItem
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, OccurrenceTaskId = occurrenceTaskId, TaskId = taskId,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, OccurrenceTaskId = occurrenceTaskId, TaskId = taskId,
             CreatedByEmployeeId = creatorEmployeeId, CreatedAt = _clock.UtcNow,
         });
     }

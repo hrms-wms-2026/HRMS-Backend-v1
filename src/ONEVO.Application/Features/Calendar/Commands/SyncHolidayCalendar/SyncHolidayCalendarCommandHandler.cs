@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.ServiceInterfaces;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.SyncHolidayCalendar;
 
@@ -43,7 +44,7 @@ public sealed class SyncHolidayCalendarCommandHandler(
                 var startOfDay = new DateTimeOffset(holiday.Date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
                 await events.AddAsync(new CalendarEvent
                 {
-                    Id = Guid.NewGuid(),
+                    Id = SequentialGuid.NewId(),
                     TenantId = tenantId,
                     Title = holiday.Name,
                     StartDate = startOfDay,

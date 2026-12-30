@@ -4,6 +4,7 @@ using ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.DTOs;
 using ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.PaymentGateway.Entities;
 using ONEVO.Application.Common.Auditing;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.SystemConfig.PaymentGateway.Commands.UpdatePaymentGatewayMetadata;
 
@@ -225,7 +226,7 @@ public sealed class UpdatePaymentGatewayMetadataCommandHandler
 
             var newRoute = new PaymentGatewayCountryRoute
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 CountryCode = code,
                 CountryNameSnapshot = snapshot,
                 GatewayConfigId = config.Id,

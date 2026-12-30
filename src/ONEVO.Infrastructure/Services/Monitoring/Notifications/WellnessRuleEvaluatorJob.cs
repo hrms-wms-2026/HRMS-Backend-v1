@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
 using ONEVO.Domain.Features.Monitoring.Notifications.Entities;
 using ONEVO.Infrastructure.Persistence;
 using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Infrastructure.Services.Monitoring.Notifications;
 
@@ -108,7 +109,7 @@ public sealed class WellnessRuleEvaluatorJob : BackgroundService
                 {
                     await notifications.AddAsync(new Notification
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = NotificationType.BreakReminder,
                         Title = "Time for a break",
                         Message = $"You've been active for {result.StreakMinutes} minutes straight. Consider taking a short break.",
@@ -124,7 +125,7 @@ public sealed class WellnessRuleEvaluatorJob : BackgroundService
                 {
                     await notifications.AddAsync(new Notification
                     {
-                        Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = employeeId,
+                        Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = employeeId,
                         Type = NotificationType.LongIdleAlert,
                         Title = "Still there?",
                         Message = $"No activity detected for {result.StreakMinutes} minutes.",

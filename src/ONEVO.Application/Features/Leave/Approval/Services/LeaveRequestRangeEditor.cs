@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Leave.Request.Mappers;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Leave.Approval.Services;
 
@@ -90,7 +91,7 @@ public sealed class LeaveRequestRangeEditor
 
         await _repository.AddBalanceAuditAsync(new LeaveBalanceAudit
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = _currentUser.TenantId,
             EmployeeId = request.EmployeeId,
             LeaveTypeId = request.LeaveTypeId,

@@ -10,6 +10,7 @@ using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.BaseForgotPassword;
 
@@ -115,7 +116,7 @@ public class BaseForgotPasswordCommandHandler : IRequestHandler<BaseForgotPasswo
 
             await _passwordResetTokens.AddAsync(new PasswordResetToken
             {
-                Id = Guid.NewGuid(),
+                Id = SequentialGuid.NewId(),
                 UserId = candidate.UserId,
                 TenantId = candidate.TenantId,
                 TokenHash = tokenHash,

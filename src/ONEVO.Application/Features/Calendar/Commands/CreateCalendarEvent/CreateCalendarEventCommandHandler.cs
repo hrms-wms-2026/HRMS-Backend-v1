@@ -7,6 +7,7 @@ using ONEVO.Application.Features.Calendar.Helpers;
 using ONEVO.Application.Features.Calendar.RepositoryInterfaces;
 using ONEVO.Application.Features.Calendar.Services;
 using ONEVO.Domain.Features.Calendar.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Calendar.Commands.CreateCalendarEvent;
 
@@ -55,7 +56,7 @@ public sealed class CreateCalendarEventCommandHandler(
             var organizerTimezone = await timezoneResolver.ResolveForUserAsync(tenantId, currentUser.UserId, innerCt);
             var calendarEvent = new CalendarEvent
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, Title = request.Title.Trim(),
+                Id = SequentialGuid.NewId(), TenantId = tenantId, Title = request.Title.Trim(),
                 Description = request.Description, StartDate = request.StartDate, EndDate = request.EndDate,
                 SourceType = CalendarEventSourceTypes.Manual, IsAllDay = request.IsAllDay, Timezone = organizerTimezone,
                 Location = request.Location, MeetingLink = request.MeetingLink,
@@ -68,7 +69,7 @@ public sealed class CreateCalendarEventCommandHandler(
             {
                 var participants = request.ParticipantEmployeeIds.Select(employeeId => new CalendarEventParticipant
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, EventId = calendarEvent.Id, EmployeeId = employeeId,
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = calendarEvent.Id, EmployeeId = employeeId,
                     ResponseStatus = CalendarEventParticipantStatuses.Pending
                 }).ToList();
                 await events.AddParticipantsAsync(participants, innerCt);
@@ -85,7 +86,7 @@ public sealed class CreateCalendarEventCommandHandler(
             {
                 await events.AddGuestsAsync(guestEmails.Select(email => new CalendarEventGuest
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantId, EventId = calendarEvent.Id, Email = email
+                    Id = SequentialGuid.NewId(), TenantId = tenantId, EventId = calendarEvent.Id, Email = email
                 }).ToList(), innerCt);
 
                 // Guests have no account, so there is no in-app fallback the way participants get one

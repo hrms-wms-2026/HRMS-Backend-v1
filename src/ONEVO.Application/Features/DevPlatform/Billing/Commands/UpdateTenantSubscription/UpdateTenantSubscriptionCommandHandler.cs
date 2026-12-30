@@ -11,6 +11,7 @@ using ONEVO.Application.Features.DevPlatform.Subscription.Helpers;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.DevPlatform.Billing.Commands.UpdateTenantSubscription;
 
@@ -95,7 +96,7 @@ public sealed class UpdateTenantSubscriptionCommandHandler
 
         await _auditLogRepo.AddAsync(new BillingAuditLog
         {
-            Id = Guid.NewGuid(),
+            Id = SequentialGuid.NewId(),
             TenantId = tenant.Id,
             ActorAdminUserId = _platformUser.UserId,
             Action = "subscription.allocation_updated",

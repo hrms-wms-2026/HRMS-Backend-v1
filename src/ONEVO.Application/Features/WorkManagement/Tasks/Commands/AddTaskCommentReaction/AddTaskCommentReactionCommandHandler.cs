@@ -5,6 +5,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.RepositoryInterfaces;
 using ONEVO.Application.Features.WorkManagement.Tasks.Services;
 using ONEVO.Domain.Features.WorkManagement.Tasks.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.WorkManagement.Tasks.Commands.AddTaskCommentReaction;
 
@@ -58,7 +59,7 @@ public sealed class AddTaskCommentReactionCommandHandler : IRequestHandler<AddTa
 
         await _reactions.AddAsync(new TaskCommentReaction
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, CommentId = comment.Id,
+            Id = SequentialGuid.NewId(), TenantId = tenantId, CommentId = comment.Id,
             EmployeeId = access.Value.CallerEmployeeId, Emoji = request.Emoji,
             CreatedById = userId, CreatedAt = DateTimeOffset.UtcNow
         }, ct);

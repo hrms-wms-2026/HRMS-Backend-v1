@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ONEVO.Domain.Features.Auth.Entities;
 using ONEVO.Domain.Features.Monitoring.Settings.Entities;
+using ONEVO.Domain.Common;
 
 namespace ONEVO.Application.Features.Monitoring.Settings.Helpers;
 
@@ -59,7 +60,7 @@ public static class MonitoringSettingsAudit
         Guid tenantId, Guid? userId, string action, string resourceType, Guid resourceId,
         string? oldValuesJson, string? newValuesJson, DateTimeOffset at) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = SequentialGuid.NewId(),
         TenantId = tenantId,
         UserId = userId,
         Action = action,

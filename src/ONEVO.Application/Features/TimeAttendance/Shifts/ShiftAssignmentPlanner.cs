@@ -1,5 +1,6 @@
 using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Application.Features.TimeAttendance.Services;
+using ONEVO.Domain.Common;
 using ONEVO.Domain.Features.TimeAttendance.Entities;
 
 namespace ONEVO.Application.Features.TimeAttendance.Shifts;
@@ -106,7 +107,7 @@ public static class ShiftAssignmentPlanner
                     overrideChanges.Updated.Add(part);
                 else
                 {
-                    part.Id = Guid.NewGuid();
+                    part.Id = SequentialGuid.NewId();
                     overrideChanges.Added.Add(part);
                 }
                 overrides.Add(part);
@@ -131,7 +132,7 @@ public static class ShiftAssignmentPlanner
             // A row on the start date is changed in place: there can only be one per date.
             var row = new EmployeeWorkSchedule
             {
-                Id = sameDay?.Id ?? Guid.NewGuid(),
+                Id = sameDay?.Id ?? SequentialGuid.NewId(),
                 TenantId = tenantId,
                 EmployeeId = rows.EmployeeId,
                 EffectiveFrom = target.From,
@@ -158,7 +159,7 @@ public static class ShiftAssignmentPlanner
         {
             var added = new EmployeeShiftOverride
             {
-                Id = Guid.NewGuid(), TenantId = tenantId, EmployeeId = rows.EmployeeId, Kind = kind, StartsOn = from,
+                Id = SequentialGuid.NewId(), TenantId = tenantId, EmployeeId = rows.EmployeeId, Kind = kind, StartsOn = from,
                 EndsOn = to, ShiftId = shiftId, WorkingDays = workingDays, CreatedByUserId = userId, CreatedAt = now,
             };
             overrides.Add(added);
