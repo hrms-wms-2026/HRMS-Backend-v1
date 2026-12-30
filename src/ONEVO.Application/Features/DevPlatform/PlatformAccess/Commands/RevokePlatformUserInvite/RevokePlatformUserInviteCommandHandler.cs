@@ -32,6 +32,10 @@ public sealed class RevokePlatformUserInviteCommandHandler : IRequestHandler<Rev
         if (user is null)
             return Result.NotFound($"Platform user '{request.PlatformUserId}' not found.");
 
+        // An accepted invitation is an account: ending it goes through deactivation, with its own checks.
+        if (user.InviteStatus == PlatformUser.InviteAccepted)
+            return Result.Conflict("This invitation was already accepted. Deactivate the account instead.");
+
         var invite = await _invites.GetByPlatformUserIdAsync(request.PlatformUserId, ct);
         if (invite is null)
             return Result.NotFound($"No invite found for platform user '{request.PlatformUserId}'.");

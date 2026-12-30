@@ -19,6 +19,9 @@ public sealed class EfPlatformRoleRepository : IPlatformRoleRepository
     public Task<PlatformRole?> GetRoleByIdAsync(Guid roleId, CancellationToken ct = default) =>
         _db.PlatformRoles.FirstOrDefaultAsync(r => r.Id == roleId, ct);
 
+    public async Task AddAsync(PlatformRole role, CancellationToken ct = default) =>
+        await _db.PlatformRoles.AddAsync(role, ct);
+
     public void UpdateRole(PlatformRole role) =>
         _db.PlatformRoles.Update(role);
 

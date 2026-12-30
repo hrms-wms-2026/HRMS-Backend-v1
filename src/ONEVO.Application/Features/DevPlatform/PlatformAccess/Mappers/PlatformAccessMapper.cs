@@ -31,7 +31,8 @@ public static class PlatformAccessMapper
             user.CreatedAt,
             user.LastLoginAt,
             mappedRoles,
-            user.MfaStatus);
+            user.MfaStatus,
+            user.InviteStatus);
     }
 
     public static PlatformRoleResponse Map(PlatformRole role)

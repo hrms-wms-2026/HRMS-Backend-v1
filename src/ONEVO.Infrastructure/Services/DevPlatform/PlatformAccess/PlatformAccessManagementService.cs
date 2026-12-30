@@ -1,6 +1,7 @@
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Helpers;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
+using ONEVO.Domain.Errors;
 
 namespace ONEVO.Infrastructure.Services.DevPlatform.PlatformAccess;
 
@@ -48,7 +49,7 @@ public sealed class PlatformAccessManagementService : IPlatformAccessManagementS
 
         if (activeAdmins == 0)
         {
-            throw new InvalidOperationException("This action is not allowed because it would remove the last active platform user with both accounts and roles management permissions.");
+            throw new DomainException("This action is not allowed because it would remove the last active platform user with both accounts and roles management permissions.");
         }
     }
 
@@ -86,7 +87,7 @@ public sealed class PlatformAccessManagementService : IPlatformAccessManagementS
 
         if (activeAdmins == 0)
         {
-            throw new InvalidOperationException("This action is not allowed because it would remove the last active platform user with both accounts and roles management permissions.");
+            throw new DomainException("This action is not allowed because it would remove the last active platform user with both accounts and roles management permissions.");
         }
     }
 }

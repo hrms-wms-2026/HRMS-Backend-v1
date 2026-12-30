@@ -10,4 +10,6 @@ public record PlatformUserDetailResponse(
     IReadOnlyList<PlatformRoleResponse> Roles,
     // F-02: "enrolled" / "not_enrolled" / "locked", so the console can offer an MFA reset (D2).
     // The TOTP secret itself is never part of any response.
-    string MfaStatus);
+    string MfaStatus,
+    // Same values as PlatformUserResponse.InviteStatus: only an accepted account can be reactivated.
+    string InviteStatus);
