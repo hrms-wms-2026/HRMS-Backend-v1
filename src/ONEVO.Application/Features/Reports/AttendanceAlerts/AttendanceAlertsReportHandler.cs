@@ -114,7 +114,9 @@ public sealed class AttendanceAlertsReportHandler(
             rows.Count(r => r.StateKey == AttendanceAlertsFilters.Excused),
             rows.Count(r => r.StateKey == AttendanceAlertsFilters.Confirmed),
             rows.Count(r => r.StateKey == AttendanceAlertsFilters.ConvertedToLeave),
-            rows.Sum(r => r.DeductedHours ?? 0m));
+            rows.Sum(r => r.DeductedHours ?? 0m),
+            rows.Count(r => r.StateKey == AttendanceAlertsFilters.TimeOffReturned),
+            rows.Count(r => r.StateKey == AttendanceAlertsFilters.TimeOffKept));
 
         var limit = query.PreviewLimit is int asked ? Math.Clamp(asked, 1, MaxPreviewRows) : rows.Count;
         return Result<AttendanceAlertsReportResponse>.Success(new AttendanceAlertsReportResponse(
@@ -201,7 +203,9 @@ public sealed class AttendanceAlertsReportHandler(
         AttendanceAlertsFilters.Open => "Open",
         AttendanceAlertsFilters.Excused => "Excused",
         AttendanceAlertsFilters.Confirmed => "Confirmed",
-        AttendanceAlertsFilters.ConvertedToLeave => "Converted to leave",
+        AttendanceAlertsFilters.ConvertedToLeave => "Converted to time off",
+        AttendanceAlertsFilters.TimeOffReturned => "Time off given back",
+        AttendanceAlertsFilters.TimeOffKept => "Kept as time off",
         _ => state,
     };
 

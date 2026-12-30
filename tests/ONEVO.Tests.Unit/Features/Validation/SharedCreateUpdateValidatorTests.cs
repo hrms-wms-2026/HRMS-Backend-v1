@@ -140,7 +140,7 @@ public sealed class SharedCreateUpdateValidatorTests
 
         foreach (var result in new[] { create.Errors, update.Errors })
         {
-            Assert.Contains(result, e => e.ErrorMessage == "Leave type name is required and cannot exceed 100 characters.");
+            Assert.Contains(result, e => e.ErrorMessage == "Time off type name is required and cannot exceed 100 characters.");
             Assert.Contains(result, e => e.ErrorMessage == "Colour must be a #RRGGBB hex colour.");
             Assert.Contains(result, e => e.ErrorMessage == "Applicable gender must be one of: all, male, female.");
             Assert.Contains(result, e => e.ErrorMessage == "Document-required threshold must be more than 0 hours.");

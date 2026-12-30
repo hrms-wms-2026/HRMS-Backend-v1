@@ -15,13 +15,13 @@ public class LeaveEntitlementGenerationCsvBuilderTests
             Lines: [new LeaveEntitlementGenerationLineResponse(
                 Guid.NewGuid(), "EMP001", "Priya Kumar", Guid.NewGuid(), "Annual Leave",
                 20m, 5m, 25m, false, 0m, null, null)],
-            Skipped: [new LeaveEntitlementGenerationSkipResponse(Guid.NewGuid(), "Alex Roy", "No leave policy assigned to their legal entity")]);
+            Skipped: [new LeaveEntitlementGenerationSkipResponse(Guid.NewGuid(), "Alex Roy", "No time off policy assigned to their legal entity")]);
 
         var file = LeaveEntitlementGenerationCsvBuilder.Build(preview);
 
         var text = Encoding.UTF8.GetString(file.Content);
         Assert.Contains("EMP001,Priya Kumar,Annual Leave,20,5,25", text);
-        Assert.Contains("Alex Roy,,,,,Skipped,No leave policy assigned to their legal entity", text);
-        Assert.Equal("leave-entitlement-generation-2027.csv", file.FileName);
+        Assert.Contains("Alex Roy,,,,,Skipped,No time off policy assigned to their legal entity", text);
+        Assert.Equal("time-off-entitlement-generation-2027.csv", file.FileName);
     }
 }

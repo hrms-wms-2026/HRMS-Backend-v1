@@ -1,3 +1,5 @@
+using ONEVO.Application.Features.Leave.Cancellation.Commands;
+using ONEVO.Domain.Features.TimeAttendance.Alerts;
 using System.Text.Json;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Features.CoreHr.EmployeeAuthority.Models;
@@ -87,14 +89,33 @@ public static class AttendanceAlertResolveOutcomes
     public const string Confirmed = "confirmed";
     public const string ConvertToLeave = "convert_to_leave";
 
-    public static bool IsValid(string? outcome) => outcome is Excused or Confirmed or ConvertToLeave;
+    /// <summary>Worked during time off: give the day back, or keep it as time off (stored under the same names).</summary>
+    public const string TimeOffReturned = AttendanceAlertOutcomes.TimeOffReturned;
+    public const string TimeOffKept = AttendanceAlertOutcomes.TimeOffKept;
+
+    /// <summary>The outcomes a reviewer can pick for an alert.</summary>
+    public static IReadOnlyList<string> For(string signal) => signal switch
+    {
+        AttendanceAlertSignals.WorkedDuringTimeOff => [TimeOffReturned, TimeOffKept],
+        AttendanceAlertSignals.AbsentDays => [Excused, Confirmed, ConvertToLeave],
+        _ => [Excused, Confirmed],
+    };
+
+    /// <summary>What the review form starts on: the outcome that changes nothing.</summary>
+    public static string DefaultFor(string signal) =>
+        signal == AttendanceAlertSignals.WorkedDuringTimeOff ? TimeOffKept : Confirmed;
+
+    public static bool IsValid(string? outcome) =>
+        outcome is Excused or Confirmed or ConvertToLeave or TimeOffReturned or TimeOffKept;
 }
 
 /// <summary>An attendance alert's review state, kept in the inbox journal (before/after) so a resolution can be
 /// undone. <see cref="LeaveUpdatedAt"/> is the converted leave's last change when the decision was taken.</summary>
 public sealed record AttendanceAlertSnapshot(
     string Title, string Status, string? Outcome, string? Note, Guid? ResolvedByEmployeeId, DateTimeOffset? ResolvedAt,
-    Guid? ConvertedLeaveRequestId, DateTimeOffset? LeaveUpdatedAt = null)
+    Guid? ConvertedLeaveRequestId, DateTimeOffset? LeaveUpdatedAt = null,
+    // The time off days a "time off returned" decision gave back; its undo takes exactly these again.
+    IReadOnlyList<ReturnedTimeOffDay>? ReturnedDays = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

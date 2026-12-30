@@ -76,6 +76,7 @@ public sealed class LeavePolicyResolver : ILeavePolicyResolver
         private readonly Dictionary<Guid, LeaveResolutionPolicy> _policies;
         private readonly Dictionary<Guid, LeavePolicyVersion> _versionInForce;
         private readonly ILookup<Guid, LeavePolicyBlackoutPeriod> _blackouts;
+        private readonly ILookup<Guid, LeavePolicyVersionApprover> _approvers;
         private readonly ILookup<(string Kind, Guid Id), LeavePolicyAssignment> _assignments;
         private readonly Dictionary<Guid, Guid?> _departmentParents;
         private readonly ILookup<Guid, LeaveResolutionPosition> _positions;
@@ -89,6 +90,7 @@ public sealed class LeavePolicyResolver : ILeavePolicyResolver
                 .GroupBy(v => v.LeavePolicyId)
                 .ToDictionary(g => g.Key, g => g.MaxBy(v => v.EffectiveFrom)!);
             _blackouts = snapshot.Blackouts.ToLookup(b => b.LeavePolicyVersionId);
+            _approvers = snapshot.Approvers.OrderBy(a => a.SequenceOrder).ToLookup(a => a.LeavePolicyVersionId);
             _assignments = snapshot.Assignments
                 .Where(a => a.EffectiveFrom <= asOf && (a.EffectiveTo is null || a.EffectiveTo >= asOf))
                 .Where(a => _versionInForce.ContainsKey(a.LeavePolicyId))
@@ -119,7 +121,10 @@ public sealed class LeavePolicyResolver : ILeavePolicyResolver
                         _blackouts[version.Id].ToList(),
                         kind,
                         targetId,
-                        _snapshot.TargetNames.GetValueOrDefault((kind, targetId)) ?? string.Empty);
+                        _snapshot.TargetNames.GetValueOrDefault((kind, targetId)) ?? string.Empty)
+                    {
+                        Approvers = _approvers[version.Id].ToList(),
+                    };
                 }
             }
 

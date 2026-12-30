@@ -282,7 +282,14 @@ public class EfLeaveApprovalRepository : ILeaveApprovalRepository
             where approver.TenantId == tenantId &&
                   request.TenantId == tenantId &&
                   approver.ApproverEmployeeId == approverEmployeeId &&
-                  acted.Contains(approver.Status)
+                  (acted.Contains(approver.Status)
+                   || (approver.Status == LeaveRequestApproverStatuses.Skipped
+                       && request.Status != LeaveRequestStatuses.Pending
+                       && (!_db.LeavePolicyVersions.Any(v => v.TenantId == tenantId && v.Id == request.LeavePolicyVersionId
+                               && v.ApprovalMode == LeaveApprovalModes.InOrder)
+                           // An ordered step they passed on: the person who took it sits at the same place in the order.
+                           || _db.LeaveRequestApprovers.Any(other => other.TenantId == tenantId && other.LeaveRequestId == request.Id
+                               && other.SequenceOrder == approver.SequenceOrder && other.Id != approver.Id))))
             select new
             {
                 request,

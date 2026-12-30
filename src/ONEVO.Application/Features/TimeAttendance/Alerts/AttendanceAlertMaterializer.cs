@@ -72,6 +72,7 @@ public sealed class AttendanceAlertMaterializer : IAttendanceAlertMaterializer
         Days(dates.EarlyDepartures, AttendanceAlertSignals.EarlyClockOuts);
         Days(dates.WorkedOnNonWorkingDay, AttendanceAlertSignals.OffScheduleWork);
         Days(dates.MissingClockOuts, AttendanceAlertSignals.MissingClockOuts);
+        Days(dates.WorkedDuringTimeOff, AttendanceAlertSignals.WorkedDuringTimeOff);
 
         foreach (var (types, signal) in new[] { (LocationTypes, AttendanceAlertSignals.LocationViolations), (IdleTypes, AttendanceAlertSignals.IdleActivityAlerts) })
         {

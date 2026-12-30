@@ -21,7 +21,7 @@ public static class OvertimeReportColumns
         new("shortDays", "Short days", r => r.ShortDays),
         new("daysOffWorkedHours", "Weekend/holiday hours", r => r.DaysOffWorkedHours),
         new("absentDays", "Absent days", r => r.AbsentDays),
-        new("leaveDays", "Leave days", r => r.LeaveDays),
+        new("leaveDays", "Time off days", r => r.LeaveDays),
         new("missingClockOutDays", "Days missing clock-out", r => r.MissingClockOutDays),
     ];
 
@@ -43,7 +43,7 @@ public static class OvertimeReportColumns
             ("Short hours", report.Totals.ShortHours),
             ("Note", "Each day is measured on its own: overtime is time worked over the day's requirement (all time "
                 + "worked on a weekend or holiday), short hours are the shortfall on attended working days. Breaks are "
-                + "not worked time. Absent and leave days are counted, not measured; days not yet finished or missing "
+                + "not worked time. Absent and time off days are counted, not measured; days not yet finished or missing "
                 + "a clock-out are left out of the hours."),
         ], FileBaseName(report));
 

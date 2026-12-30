@@ -159,7 +159,7 @@ public sealed class EmployeeDirectoryReportHandler(
     private static string StatusLabel(string? code) => code?.Trim().ToLowerInvariant() switch
     {
         "active" => "Active",
-        "on_leave" => "On leave",
+        "on_leave" => "On time off",
         "suspended" => "Suspended",
         "terminated" => "Terminated",
         "offboarding" => "Offboarding",

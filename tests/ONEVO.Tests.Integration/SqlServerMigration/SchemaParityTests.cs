@@ -102,6 +102,10 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "clock_in_exemptions",
         // 20261223081741_AddShifts
         "shifts", "shift_times", "employee_shift_overrides", "shift_assignment_changes",
+        // 20261229103149_AddTimeOffInformedPeople
+        "leave_request_informed_people",
+        // 20261229134958_AddTimeOffPolicyApprovers
+        "leave_policy_version_approvers",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".

@@ -16,6 +16,6 @@ public sealed class CreateApproverBackdatedLeaveCommandValidator : AbstractValid
         RuleFor(x => x.Reason).ValidName(ReasonMaxLength, required: false);
         RuleFor(x => x.WorkDate)
             .Must(date => date.DayNumber >= clock.Today.DayNumber - MaxDaysBack)
-            .WithMessage($"Only a day in the last {MaxDaysBack} days can be turned into leave.");
+            .WithMessage($"Only a day in the last {MaxDaysBack} days can be turned into time off.");
     }
 }

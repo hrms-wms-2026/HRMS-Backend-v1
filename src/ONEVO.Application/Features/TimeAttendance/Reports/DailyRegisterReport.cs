@@ -41,7 +41,7 @@ public static class DailyRegisterStatuses
         Present => "Present",
         Late => "Late",
         Absent => "Absent",
-        Leave => "Leave",
+        Leave => "Time off",
         Pending => "Not yet recorded",
         NotRequired => "Not required",
         _ => "Day off",

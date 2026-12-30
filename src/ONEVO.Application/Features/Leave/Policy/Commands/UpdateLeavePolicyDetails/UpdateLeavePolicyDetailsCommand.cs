@@ -40,11 +40,11 @@ public sealed class UpdateLeavePolicyDetailsCommandHandler : IRequestHandler<Upd
         var tenantId = _currentUser.TenantId;
         var policy = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (policy is null)
-            return Result.NotFound("Leave policy not found.");
+            return Result.NotFound("Time off policy not found.");
 
         var name = request.Name.Trim();
         if (await _policies.ExistsByNameAsync(tenantId, name, excludingPolicyId: policy.Id, ct))
-            return Result.Conflict("A leave policy with this name already exists.");
+            return Result.Conflict("A time off policy with this name already exists.");
 
         policy.Name = name;
         policy.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();

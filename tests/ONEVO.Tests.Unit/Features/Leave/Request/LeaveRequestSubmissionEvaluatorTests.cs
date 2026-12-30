@@ -177,7 +177,7 @@ public class LeaveRequestSubmissionEvaluatorTests
         var harness = Harness.Create();
         harness.Policy.ApprovalMode = LeaveApprovalModes.None;
         harness.Approvers.Setup(x => x.ResolveAsync(harness.TenantId, harness.Employee.Id,
-                It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+                It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersionApprover>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LeaveApproverResolution([]));
 
         var result = await harness.EvaluateDefaultAsync();
@@ -191,7 +191,7 @@ public class LeaveRequestSubmissionEvaluatorTests
     public async Task Evaluate_WhenNoApprover_Fails()
     {
         var harness = Harness.Create();
-        harness.Approvers.Setup(x => x.ResolveAsync(harness.TenantId, harness.Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+        harness.Approvers.Setup(x => x.ResolveAsync(harness.TenantId, harness.Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersionApprover>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LeaveApproverResolution([]));
 
         var result = await harness.EvaluateDefaultAsync();
@@ -474,7 +474,7 @@ public class LeaveRequestSubmissionEvaluatorTests
             Requests.Setup(x => x.AreAvailableFileRecordsAsync(TenantId, It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
 
-            Approvers.Setup(x => x.ResolveAsync(TenantId, Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            Approvers.Setup(x => x.ResolveAsync(TenantId, Employee.Id, It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<IReadOnlyList<ONEVO.Domain.Features.Leave.Policy.Entities.LeavePolicyVersionApprover>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new LeaveApproverResolution([new LeaveApproverResolutionRow(Guid.NewGuid(), 1, null)]));
 
             var holidays = new Mock<ILeaveCalendarHolidayProvider>();

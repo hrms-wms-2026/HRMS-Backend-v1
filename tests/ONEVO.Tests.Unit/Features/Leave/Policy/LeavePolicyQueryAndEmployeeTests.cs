@@ -6,6 +6,7 @@ using ONEVO.Application.Features.Leave.Policy.Queries.GetLeavePolicy;
 using ONEVO.Application.Features.Leave.Policy.Queries.ListLeavePolicies;
 using ONEVO.Application.Features.Leave.Policy.Services;
 using ONEVO.Application.Features.Leave.Type.RepositoryInterfaces;
+using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 using Xunit;
@@ -15,6 +16,7 @@ namespace ONEVO.Tests.Unit.Features.Leave.Policy;
 public class LeavePolicyQueryAndEmployeeTests
 {
     private readonly PolicyTestHarness _h = new();
+    private readonly Mock<ONEVO.Application.Common.RepositoryInterfaces.IEmployeeRepository> _employees = new();
     private readonly Mock<ILeaveTypeRepository> _leaveTypes = new();
     private readonly Mock<ILeavePolicyResolver> _resolver = new();
 
@@ -60,7 +62,8 @@ public class LeavePolicyQueryAndEmployeeTests
             EffectiveFrom = new DateOnly(2026, 11, 1), AmountHours = 10m, AmountPeriod = LeaveAmountPeriods.Month,
         });
 
-        var result = await new GetLeavePolicyQueryHandler(_h.Repository, _leaveTypes.Object, _h.CurrentUser.Object, _h.Clock.Object)
+        var result = await new GetLeavePolicyQueryHandler(
+                _h.Repository, _leaveTypes.Object, _h.CurrentUser.Object, _h.Clock.Object, _h.Approvers.Object, _employees.Object)
             .Handle(new GetLeavePolicyQuery(policy.Id), CancellationToken.None);
 
         var detail = result.Value!;
@@ -69,6 +72,31 @@ public class LeavePolicyQueryAndEmployeeTests
         detail.Versions[1].IsCurrent.Should().BeTrue();
         detail.Current.VersionNumber.Should().Be(1);
         detail.Assignments.Should().ContainSingle(a => a.TargetName == "Dapi Technologies" && a.TargetKind == LeavePolicyTargetKinds.LegalEntity);
+    }
+
+    [Fact]
+    public async Task Get_names_each_approver_and_says_who_can_no_longer_approve()
+    {
+        var policy = _h.SeedPolicy("Annual", _h.AnnualTypeId);
+        var maya = new Employee { Id = Guid.NewGuid(), FirstName = "Maya", LastName = "Fernando" };
+        var left = new Employee { Id = Guid.NewGuid(), FirstName = "Ravi", LastName = "Perera" };
+        _h.CanApprove[maya.Id] = maya;
+        _employees.Setup(x => x.ListByIdsAsync(_h.TenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Employee> { [maya.Id] = maya, [left.Id] = left });
+        var version = _h.Repository.Versions.Single();
+        LeavePolicyVersionApprover Step(int order, Guid? id) => new()
+        {
+            LeavePolicyVersionId = version.Id, SequenceOrder = order, EmployeeId = id,
+            Kind = id is null ? LeavePolicyApproverKinds.Usual : LeavePolicyApproverKinds.Person,
+        };
+        _h.Repository.Approvers.AddRange([Step(1, null), Step(2, maya.Id), Step(3, left.Id)]);
+
+        var result = await new GetLeavePolicyQueryHandler(
+                _h.Repository, _leaveTypes.Object, _h.CurrentUser.Object, _h.Clock.Object, _h.Approvers.Object, _employees.Object)
+            .Handle(new GetLeavePolicyQuery(policy.Id), CancellationToken.None);
+
+        result.Value!.Current.Approvers.Select(a => (a.Kind, a.Name, a.CanApprove)).Should().Equal(
+            ("usual", null, true), ("person", "Maya Fernando", true), ("person", "Ravi Perera", false));
     }
 
     [Fact]

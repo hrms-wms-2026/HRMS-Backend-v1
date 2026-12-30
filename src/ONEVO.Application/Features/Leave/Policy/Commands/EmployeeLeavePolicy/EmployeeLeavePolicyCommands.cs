@@ -46,9 +46,9 @@ public sealed class EmployeeLeavePolicyCommandHandler
 
         var policy = await _policies.GetTrackedAsync(tenantId, request.PolicyId, ct);
         if (policy is null || !policy.IsActive)
-            return Result.NotFound("Leave policy not found.");
+            return Result.NotFound("Time off policy not found.");
         if (policy.LeaveTypeId != request.LeaveTypeId)
-            return Result.Failure("That policy is for a different leave type.");
+            return Result.Failure("That policy is for a different time off type.");
 
         var target = new LeavePolicyAssignmentInput(LeavePolicyTargetKinds.Employee, request.EmployeeId);
         if ((await _policies.ListMissingTargetsAsync(tenantId, [target], ct)).Count > 0)
@@ -94,7 +94,7 @@ public sealed class EmployeeLeavePolicyCommandHandler
         return Result.Success();
     }
 
-    private const string OwnRecordMessage = "You cannot change your own leave policy.";
+    private const string OwnRecordMessage = "You cannot change your own time off policy.";
 
     /// <summary>leave:create lets a manager set other people's policies; only leave:manage may set
     /// one's own, so nobody can hand themselves a more generous policy.</summary>

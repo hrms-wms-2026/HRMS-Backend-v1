@@ -24,13 +24,13 @@ public class DeactivateLeaveTypeCommandHandler : IRequestHandler<DeactivateLeave
         var tenantId = _currentUser.TenantId;
         var entity = await _leaveTypes.GetByIdAsync(tenantId, request.LeaveTypeId, ct);
         if (entity is null)
-            return Result.NotFound("Leave type not found.");
+            return Result.NotFound("Time off type not found.");
 
         var pendingCount = await _leaveTypes.CountPendingRequestsAsync(tenantId, request.LeaveTypeId, ct);
         if (pendingCount > 0 && !request.Confirmed)
         {
             return Result.Conflict(
-                $"There are {pendingCount} pending requests for this leave type.");
+                $"There are {pendingCount} pending requests for this time off type.");
         }
 
         entity.IsActive = false;

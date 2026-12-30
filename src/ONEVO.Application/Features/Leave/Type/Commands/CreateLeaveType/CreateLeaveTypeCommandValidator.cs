@@ -8,6 +8,6 @@ public class CreateLeaveTypeCommandValidator : LeaveTypeInputValidator<CreateLea
     public CreateLeaveTypeCommandValidator()
     {
         RuleFor(x => x.Code).NotEmpty().MaximumLength(20)
-            .WithMessage("Leave type code is required and cannot exceed 20 characters.");
+            .WithMessage("Time off type code is required and cannot exceed 20 characters.");
     }
 }

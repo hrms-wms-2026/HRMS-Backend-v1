@@ -59,6 +59,13 @@ public class EfLeavePolicyRepository : ILeavePolicyRepository
             .OrderBy(b => b.StartDate)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<LeavePolicyVersionApprover>> ListApproversAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default) =>
+        await _db.LeavePolicyVersionApprovers.AsNoTracking()
+            .Where(a => a.TenantId == tenantId && versionIds.Contains(a.LeavePolicyVersionId))
+            .OrderBy(a => a.SequenceOrder)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<LeavePolicyAssignment>> ListOpenAssignmentsForLeaveTypeTrackedAsync(
         Guid tenantId, Guid leaveTypeId, CancellationToken ct = default) =>
         await _db.LeavePolicyAssignments
@@ -142,10 +149,11 @@ public class EfLeavePolicyRepository : ILeavePolicyRepository
 
     public void AddPolicy(LeavePolicy policy) => _db.LeavePolicies.Add(policy);
 
-    public void AddVersion(LeavePolicyVersion version, IReadOnlyList<LeavePolicyBlackoutPeriod> blackouts)
+    public void AddVersion(LeavePolicyVersionDraft draft)
     {
-        _db.LeavePolicyVersions.Add(version);
-        _db.LeavePolicyBlackoutPeriods.AddRange(blackouts);
+        _db.LeavePolicyVersions.Add(draft.Version);
+        _db.LeavePolicyBlackoutPeriods.AddRange(draft.Blackouts);
+        _db.LeavePolicyVersionApprovers.AddRange(draft.Approvers);
     }
 
     public void RemoveVersion(LeavePolicyVersion version) => _db.LeavePolicyVersions.Remove(version);

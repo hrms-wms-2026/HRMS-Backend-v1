@@ -177,8 +177,8 @@ public sealed class LeaveBalanceReportHandlerTests
             Year, null, null, null, "csv", ["leaveType", "remainingHours"]), default)).Value!;
         var lines = Encoding.UTF8.GetString(file.Content).TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
-        file.FileName.Should().Be("leave-balance-2026.csv");
-        lines[0].Should().Be("Employee No,Name,Leave type,Remaining (hours)");
+        file.FileName.Should().Be("time-off-balance-2026.csv");
+        lines[0].Should().Be("Employee No,Name,Time off type,Remaining (hours)");
         lines[1].Should().Be("UT1,Ann,Annual leave,99.5");
     }
 
@@ -192,7 +192,7 @@ public sealed class LeaveBalanceReportHandlerTests
         var file = (await Handler().Handle(new ExportLeaveBalanceReportQuery(
             Year, null, null, null, null, null, NegativeOnly: true), default)).Value!;
         using var book = new XLWorkbook(new MemoryStream(file.Content));
-        var sheet = book.Worksheet("Leave balance");
+        var sheet = book.Worksheet("Time off balance");
 
         sheet.LastRowUsed()!.RowNumber().Should().Be(2);
         sheet.Row(2).Cells().Select(c => c.GetString()).Should().Contain("Sick leave");

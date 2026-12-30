@@ -64,7 +64,13 @@ public sealed record AttendanceTodayResponse(
     bool ClockInRequired = true,
     // The shift worked on the work date; null on company or personal hours and on a day off.
     string? ShiftName = null,
-    string? ShiftColour = null);
+    string? ShiftColour = null,
+    // Approved time off on the work date, so the screens can ask before a clock-in during it. Clocking in is never refused.
+    IReadOnlyList<AttendanceTodayTimeOff>? TimeOff = null);
+
+/// <summary>Approved time off touching the work date. <see cref="CoversDayStart"/>: it covers the scheduled start, so
+/// clocking in early that day is also working on the time off.</summary>
+public sealed record AttendanceTodayTimeOff(DateTimeOffset StartAt, DateTimeOffset EndAt, bool CoversDayStart);
 
 /// <summary>An earlier work day's session left open. <see cref="CorrectionPending"/> is true once a
 /// clock-out correction for it has been submitted and is waiting for approval.</summary>

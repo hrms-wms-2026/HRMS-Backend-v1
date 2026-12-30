@@ -3,6 +3,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Leave.Policy.Commands.Common;
 using ONEVO.Application.Features.Leave.Policy.Commands.CreateLeavePolicy;
 using ONEVO.Application.Features.Leave.Policy.RepositoryInterfaces;
+using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Policy.Entities;
 
 namespace ONEVO.Application.Features.Leave.Policy.Services;
@@ -15,13 +16,16 @@ public sealed class LeavePolicyCreationService
     private readonly ILeavePolicyRepository _policies;
     private readonly IDateTimeProvider _clock;
     private readonly LeavePolicyAssignmentService _assignments;
+    private readonly ILeaveApproverDirectory _approvers;
 
     public LeavePolicyCreationService(
-        ILeavePolicyRepository policies, IDateTimeProvider clock, LeavePolicyAssignmentService assignments)
+        ILeavePolicyRepository policies, IDateTimeProvider clock, LeavePolicyAssignmentService assignments,
+        ILeaveApproverDirectory approvers)
     {
         _policies = policies;
         _clock = clock;
         _assignments = assignments;
+        _approvers = approvers;
     }
 
     /// <summary>The request must already have passed <see cref="CreateLeavePolicyCommandValidator"/>.
@@ -31,15 +35,18 @@ public sealed class LeavePolicyCreationService
     {
         var leaveType = await _policies.GetLeaveTypeAsync(tenantId, request.LeaveTypeId, ct);
         if (leaveType is null || !leaveType.IsActive)
-            return Result<LeavePolicyWriteResult>.NotFound("The selected leave type no longer exists.");
+            return Result<LeavePolicyWriteResult>.NotFound("The selected time off type no longer exists.");
 
         var name = request.Name.Trim();
         if (await _policies.ExistsByNameAsync(tenantId, name, excludingPolicyId: null, ct))
-            return Result<LeavePolicyWriteResult>.Conflict("A leave policy with this name already exists.");
+            return Result<LeavePolicyWriteResult>.Conflict("A time off policy with this name already exists.");
 
         var missing = await _policies.ListMissingTargetsAsync(tenantId, request.Assignments, ct);
         if (missing.Count > 0)
             return Result<LeavePolicyWriteResult>.Failure("Some of the selected company, departments or positions no longer exist.");
+
+        if (!await LeavePolicyNamedApprovers.AreEligibleAsync(_approvers, tenantId, request.Rules, ct))
+            return Result<LeavePolicyWriteResult>.Failure(LeavePolicyNamedApprovers.NotEligible);
 
         var policy = new LeavePolicy
         {
@@ -56,13 +63,13 @@ public sealed class LeavePolicyCreationService
         if (plan.Conflicts.Count > 0 && !request.ReplaceConflicts)
             return Result<LeavePolicyWriteResult>.Success(LeavePolicyWriteResult.NeedsConfirmation(plan.Conflicts));
 
-        var (version, blackouts) = LeavePolicyVersionFactory.Create(
+        var version = LeavePolicyVersionFactory.Create(
             tenantId, policy.Id, 1, _clock.Today, request.Rules, actorId, _clock.UtcNow);
 
         await _assignments.ApplyAsync(tenantId, policy, plan, actorId, ct, beforeSave: () =>
         {
             _policies.AddPolicy(policy);
-            _policies.AddVersion(version, blackouts);
+            _policies.AddVersion(version);
         });
 
         return Result<LeavePolicyWriteResult>.Success(LeavePolicyWriteResult.Written(policy.Id));

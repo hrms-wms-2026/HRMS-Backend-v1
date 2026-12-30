@@ -17,7 +17,7 @@ public static class DashboardWidgetRegistry
 {
     private static readonly WidgetDefinition[] Definitions =
     [
-        new("today-at-a-glance", DashboardKeys.MyWork, "Today at a glance", "Your day at a glance: attendance, leave and key counts.", 3, 3, 6, 8, false),
+        new("today-at-a-glance", DashboardKeys.MyWork, "Today at a glance", "Your day at a glance: attendance, time off and key counts.", 3, 3, 6, 8, false),
         new("action-center", DashboardKeys.MyWork, "Action center", "Items waiting for your action.", 4, 3, 12, 6, false),
         new("quick-actions", DashboardKeys.MyWork, "Quick actions", "Shortcuts to common tasks.", 3, 3, 6, 4, false),
         new("todays-schedule", DashboardKeys.MyWork, "Today's schedule", "Your shifts and events for today.", 3, 3, 12, 6, false),
@@ -27,7 +27,7 @@ public static class DashboardWidgetRegistry
         new("work-pattern", DashboardKeys.MyWork, "Work pattern", "Your recent working pattern.", 6, 3, 12, 5, false, ShownOnWeb: false),
         new("notifications", DashboardKeys.MyWork, "Notifications", "Your latest notifications.", 3, 3, 6, 6, false, ShownOnWeb: false),
         new("wellbeing", DashboardKeys.MyWork, "Wellbeing", "Wellbeing insights for you.", 3, 3, 6, 4, true, ShownOnWeb: false),
-        new("team-status", DashboardKeys.MyTeam, "My team working / break / leave", "Who in your team is working, on a break or on leave right now.", 2, 2, 12, 8, true),
+        new("team-status", DashboardKeys.MyTeam, "My team working / break / time off", "Who in your team is working, on a break or on time off right now.", 2, 2, 12, 8, true),
         new("team-quick-actions", DashboardKeys.MyTeam, "My team quick actions", "Shortcuts for managing your team.", 2, 2, 6, 4, false),
         new("team-progress", DashboardKeys.MyTeam, "My team progress", "Estimated hours progress across your team.", 2, 2, 12, 8, true),
         new("team-attendance", DashboardKeys.MyTeam, "My team attendance", "Attendance across your team by week or month.", 2, 2, 12, 8, true),

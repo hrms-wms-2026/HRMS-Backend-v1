@@ -348,6 +348,32 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
             return Array.Empty<Guid>();
 
         var candidateIds = request.CandidateEmployeeIds.Distinct().ToList();
+        var routes = await ResolveApproversAsync(
+            new EmployeeApprovalRoutesRequest(request.LegalEntityId, request.RequiredPermission, request.Purpose, candidateIds),
+            cancellationToken);
+        return candidateIds
+            .Where(id => routes.TryGetValue(id, out var route) && route.ApproverUserId == _currentUser.UserId)
+            .ToList();
+    }
+
+    /// <summary>Subjects per batch: keeps the id lists well under SQL Server's parameter limit for a whole company.</summary>
+    private const int SubjectBatchSize = 500;
+
+    public async Task<IReadOnlyDictionary<Guid, EmployeeApprovalRoute>> ResolveApproversAsync(
+        EmployeeApprovalRoutesRequest request, CancellationToken cancellationToken = default)
+    {
+        var routes = new Dictionary<Guid, EmployeeApprovalRoute>();
+        foreach (var batch in request.SubjectEmployeeIds.Distinct().Chunk(SubjectBatchSize))
+            await ResolveApproverBatchAsync(request, batch, routes, cancellationToken);
+        return routes;
+    }
+
+    private async Task ResolveApproverBatchAsync(
+        EmployeeApprovalRoutesRequest request, IReadOnlyCollection<Guid> candidateIds,
+        Dictionary<Guid, EmployeeApprovalRoute> routes, CancellationToken cancellationToken)
+    {
+        var tenantId = _currentUser.TenantId;
+        var now = _clock.UtcNow;
 
         // Phase 1: subjects + their active primary assignments, one batch each.
         var subjectsById = await _employeeRepository.ListByIdsAsync(tenantId, candidateIds, cancellationToken);
@@ -357,7 +383,7 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
             .Cast<ONEVO.Domain.Features.CoreHr.Entities.Employee>()
             .ToList();
         if (subjects.Count == 0)
-            return Array.Empty<Guid>();
+            return;
 
         var subjectPrimaryByEmployeeId = await _positionAssignmentRepository.GetActivePrimaryByEmployeeIdsAsync(
             tenantId, subjects.Select(s => s.Id).ToList(), cancellationToken);
@@ -411,10 +437,9 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
 
         // Phase 5: replay ResolveApproverAsync's exact priority walk in memory, per subject - no
         // further database calls from here on.
-        var eligible = new List<Guid>();
         foreach (var subject in subjects)
         {
-            Guid? approverUserId = null;
+            EmployeeApprovalRoute? route = null;
 
             var positionCoverage = subjectPrimaryByEmployeeId.TryGetValue(subject.Id, out var primary)
                 && positionCoverageByCoveredPositionId.TryGetValue(primary.PositionId, out var positionRows)
@@ -425,36 +450,36 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
                     ? departmentRows
                     : Array.Empty<ManagementCoverageRecord>();
 
-            foreach (var (records, _) in OrderCoverageTiers(positionCoverage, departmentCoverage))
+            foreach (var (records, source) in OrderCoverageTiers(positionCoverage, departmentCoverage))
             {
-                approverUserId = TryResolveFromCoverageInMemory(
-                    records, subject.Id, ownerPositionsById, holdersByOwnerPositionId,
+                route = TryResolveFromCoverageInMemory(
+                    request, records, source, subject.Id, ownerPositionsById, holdersByOwnerPositionId,
                     ancestorChainsByEmployeeId, activeHolderIdsInLegalEntity, resolvableEmployeesById,
                     userIdsWithPermission);
-                if (approverUserId is not null)
+                if (route is not null)
                     break;
             }
 
-            if (approverUserId is null && ancestorChainsByEmployeeId.TryGetValue(subject.Id, out var ownAncestors))
+            if (route is null && ancestorChainsByEmployeeId.TryGetValue(subject.Id, out var ownAncestors))
             {
                 foreach (var ancestorEmployeeId in ownAncestors)
                 {
                     if (!resolvableEmployeesById.TryGetValue(ancestorEmployeeId, out var ancestorEmployee)
                         || ancestorEmployee.LegalEntityId != request.LegalEntityId
                         || !userIdsWithPermission.Contains(ancestorEmployee.UserId)
-                        || !ancestorPrimaryByEmployeeId.ContainsKey(ancestorEmployeeId))
+                        || !ancestorPrimaryByEmployeeId.TryGetValue(ancestorEmployeeId, out var ancestorAssignment))
                         continue;
 
-                    approverUserId = ancestorEmployee.UserId;
+                    route = new EmployeeApprovalRoute(
+                        ancestorEmployeeId, ancestorEmployee.UserId, ancestorAssignment.PositionId,
+                        request.RequiredPermission, request.Purpose, EmployeeApprovalRouteSource.ReportingLine, null);
                     break;
                 }
             }
 
-            if (approverUserId == _currentUser.UserId)
-                eligible.Add(subject.Id);
+            if (route is not null)
+                routes[subject.Id] = route;
         }
-
-        return eligible;
     }
 
     /// <summary>The coverage tiers an approver is looked up in, in order. Coverage someone set up by
@@ -462,23 +487,25 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
     /// owner for a position or department means that owner, even when the position also reports
     /// to someone. So manual position coverage, then manual department coverage, then the
     /// reporting-structure rows (position, then department). Each tier keeps its rows' OwnerOrder.
-    /// ResolveApproverAsync and ResolveApprovalInboxScopeAsync must both walk this same order.</summary>
+    /// ResolveApproverAsync and ResolveApproversAsync must both walk this same order.</summary>
     private static IEnumerable<(IReadOnlyList<ManagementCoverageRecord> Records, EmployeeApprovalRouteSource Source)>
         OrderCoverageTiers(
             IReadOnlyList<ManagementCoverageRecord> positionCoverage,
             IReadOnlyList<ManagementCoverageRecord> departmentCoverage)
     {
-        static bool IsManual(ManagementCoverageRecord r) =>
-            string.Equals(r.Source, ManagementCoverageRecord.SourceManual, StringComparison.OrdinalIgnoreCase);
-
         yield return (positionCoverage.Where(IsManual).ToList(), EmployeeApprovalRouteSource.PositionCoverage);
         yield return (departmentCoverage.Where(IsManual).ToList(), EmployeeApprovalRouteSource.DepartmentCoverage);
         yield return (positionCoverage.Where(r => !IsManual(r)).ToList(), EmployeeApprovalRouteSource.PositionCoverage);
         yield return (departmentCoverage.Where(r => !IsManual(r)).ToList(), EmployeeApprovalRouteSource.DepartmentCoverage);
     }
 
-    private static Guid? TryResolveFromCoverageInMemory(
+    private static bool IsManual(ManagementCoverageRecord r) =>
+        string.Equals(r.Source, ManagementCoverageRecord.SourceManual, StringComparison.OrdinalIgnoreCase);
+
+    private static EmployeeApprovalRoute? TryResolveFromCoverageInMemory(
+        EmployeeApprovalRoutesRequest request,
         IReadOnlyList<ManagementCoverageRecord> records,
+        EmployeeApprovalRouteSource source,
         Guid subjectEmployeeId,
         IReadOnlyDictionary<Guid, ONEVO.Domain.Features.OrgStructure.Entities.Position> ownerPositionsById,
         IReadOnlyDictionary<Guid, IReadOnlyList<PositionActiveHolder>> holdersByOwnerPositionId,
@@ -517,7 +544,9 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
             if (!userIdsWithPermission.Contains(candidateEmployee.UserId))
                 continue;
 
-            return candidateEmployee.UserId;
+            return new EmployeeApprovalRoute(
+                resolvedHolder.EmployeeId, candidateEmployee.UserId, record.OwnerPositionId,
+                request.RequiredPermission, request.Purpose, source, record.OwnerOrder, !IsManual(record));
         }
         return null;
     }
@@ -599,7 +628,8 @@ public sealed class EmployeeAuthorityResolver : IEmployeeAuthorityResolver
                 request.RequiredPermission,
                 request.Purpose,
                 source,
-                record.OwnerOrder);
+                record.OwnerOrder,
+                !IsManual(record));
         }
 
         return null;

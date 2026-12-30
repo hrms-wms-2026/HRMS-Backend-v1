@@ -6,6 +6,7 @@ using ONEVO.Api.Filters;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Features.Leave.Approval.Commands;
 using ONEVO.Application.Features.Leave.Approval.Queries;
+using ONEVO.Application.Features.Leave.Informing;
 
 namespace ONEVO.Api.Controllers.Tenant.Leave;
 
@@ -85,6 +86,26 @@ public sealed class LeaveApprovalsController : ControllerBase
     public async Task<IActionResult> ChangeDecision(Guid requestId, [FromBody] ChangeLeaveDecisionRequest request, CancellationToken ct = default)
     {
         var result = await _mediator.Send(new ChangeLeaveDecisionCommand(requestId, request.Decision, request.Comment), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Who can be told that this person is away, and who already was.</summary>
+    [HttpGet("{requestId:guid}/inform-others")]
+    [RequireAnyPermission(PermissionCatalog.Leave.Approve, PermissionCatalog.Leave.Manage)]
+    [ProducesResponseType(typeof(TimeOffInformOptionsResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InformOptions(Guid requestId, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new GetTimeOffInformOptionsQuery(requestId), ct);
+        return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Tells the picked people that this person is away, without saying why.</summary>
+    [HttpPost("{requestId:guid}/inform-others")]
+    [RequireAnyPermission(PermissionCatalog.Leave.Approve, PermissionCatalog.Leave.Manage)]
+    [ProducesResponseType(typeof(TimeOffInformedResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InformOthers(Guid requestId, [FromBody] InformOthersRequest request, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new InformOthersAboutTimeOffCommand(requestId, request.EmployeeIds ?? [], request.Note), ct);
         return result.IsSuccess ? Ok(result.Value) : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 }

@@ -225,6 +225,9 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         "employee_work_schedule_changed", // NotificationTemplateSeeder (employee work schedule override)
         "conversation_message_received", // NotificationTemplateSeeder (tray alerts for chat messages)
         "attendance_clock_out_entered", // NotificationTemplateSeeder (approver enters a missed clock-out)
+        "worked_time_off_reviewed", // NotificationTemplateSeeder (approver decides on work during time off)
+        "time_off_informed", // NotificationTemplateSeeder (colleagues told that someone is away)
+        "time_off_informed_changed", // NotificationTemplateSeeder (the same colleagues told about a change)
     ];
 
     // Provider cards (platform_providers.provider_key) seeded for integrations added after the baseline.
@@ -252,8 +255,36 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
     private static readonly string[] LeavePermissionCodesOwnedAfterBaseline =
         ["leave:read", "leave:read-team", "leave:create", "leave:approve", "leave:manage"];
 
+    // Wording changed from "leave" to "time off" after the baseline (RenameLeaveCopyToTimeOff, with the seeders
+    // updated to match). A baseline cell holding exactly the old text is rewritten before comparing.
+    private static readonly Dictionary<string, string> CopyChangedAfterBaseline = new(StringComparer.Ordinal)
+    {
+        ["On Leave"] = "On time off",
+        ["Leave approved"] = "Time off approved",
+        ["Leave rejected"] = "Time off rejected",
+        ["Leave cancelled"] = "Time off cancelled",
+        ["Leave cancelled by HR"] = "Time off cancelled by HR",
+        ["Leave partially cancelled"] = "Time off partially cancelled",
+        ["Leave decision undone"] = "Time off decision undone",
+        ["Leave approval required"] = "Time off approval required",
+        ["Leave request approved"] = "Time off request approved",
+        ["Leave request rejected"] = "Time off request rejected",
+        ["Leave request next approval required"] = "Time off request next approval required",
+        ["Leave request cancelled by employee"] = "Time off request cancelled by employee",
+        ["Leave request cancelled by hr"] = "Time off request cancelled by hr",
+        ["Leave request partially cancelled"] = "Time off request partially cancelled",
+        ["Leave request decision undone"] = "Time off request decision undone",
+        ["View leave records for all employees in scope."] = "View time off records for all employees in scope.",
+        ["View leave records for direct reports only."] = "View time off records for direct reports only.",
+        ["Apply for leave on behalf of others."] = "Apply for time off on behalf of others.",
+        ["Approve or reject leave requests."] = "Approve or reject time off requests.",
+        ["Manage leave types, policies, balances."] = "Manage time off types, policies, balances.",
+        ["Core HR operations: employees, leave, and attendance (read-focused)."] = "Core HR operations: employees, time off, and attendance (read-focused).",
+    };
+
     private static List<JsonObject> ApplyChangesAfterBaseline(string table, List<JsonObject> rows)
     {
+        rows = rows.Select(RenameCopy).ToList();
         switch (table)
         {
             case "module_catalog":
@@ -284,6 +315,20 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
                 return owned;
             default:
                 return rows;
+        }
+
+        static JsonObject RenameCopy(JsonObject row)
+        {
+            foreach (var (column, value) in row.ToList())
+            {
+                if (value is JsonValue cell && cell.TryGetValue<string>(out var text)
+                    && CopyChangedAfterBaseline.TryGetValue(text, out var renamed))
+                {
+                    row = With(row, column, renamed);
+                }
+            }
+
+            return row;
         }
 
         static JsonObject RenameModuleKey(JsonObject row) =>

@@ -28,4 +28,8 @@ public sealed record LeavePolicyResolutionSnapshot(
     IReadOnlyList<LeavePolicyVersion> Versions,
     IReadOnlyList<LeavePolicyBlackoutPeriod> Blackouts,
     IReadOnlyList<LeavePolicyAssignment> Assignments,
-    IReadOnlyDictionary<(string Kind, Guid Id), string> TargetNames);
+    IReadOnlyDictionary<(string Kind, Guid Id), string> TargetNames)
+{
+    /// <summary>Approver steps of the versions; a version without any uses the usual approver.</summary>
+    public IReadOnlyList<LeavePolicyVersionApprover> Approvers { get; init; } = [];
+}
