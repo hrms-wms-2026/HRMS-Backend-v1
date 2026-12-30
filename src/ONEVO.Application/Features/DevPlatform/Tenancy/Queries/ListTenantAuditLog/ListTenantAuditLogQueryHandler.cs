@@ -26,8 +26,16 @@ public sealed class ListTenantAuditLogQueryHandler
         _users = users;
     }
 
-    public async Task<Result<TenantAuditLogListResponse>> Handle(
+    public Task<Result<TenantAuditLogListResponse>> Handle(ListTenantAuditLogQuery request, CancellationToken ct)
+        => ReadAsync(_tenants, _auditLogs, _users, request, MaxPageSize, ct);
+
+    /// <summary>Also used by the export, which reads one large page.</summary>
+    internal static async Task<Result<TenantAuditLogListResponse>> ReadAsync(
+        ITenantRepository tenants,
+        IAuditLogRepository auditLogs,
+        IUserRepository users,
         ListTenantAuditLogQuery request,
+        int maxPageSize,
         CancellationToken ct)
     {
         if (request.From is { } from && request.To is { } to && from > to)
@@ -37,18 +45,18 @@ public sealed class ListTenantAuditLogQueryHandler
         if (search?.Length > MaxSearchLength)
             return Result<TenantAuditLogListResponse>.Failure($"'search' can have at most {MaxSearchLength} characters.");
 
-        if (await _tenants.GetByIdAsync(request.TenantId, ct) is null)
+        if (await tenants.GetByIdAsync(request.TenantId, ct) is null)
             return Result<TenantAuditLogListResponse>.NotFound("Tenant not found.");
 
-        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        var pageSize = Math.Clamp(request.PageSize, 1, maxPageSize);
         // The upper bound keeps the row offset inside an int.
         var page = Math.Clamp(request.Page, 1, int.MaxValue / pageSize);
 
-        var (entries, total) = await _auditLogs.ListByTenantIdAsync(
+        var (entries, total) = await auditLogs.ListByTenantIdAsync(
             request.TenantId, new AuditLogFilter(search, request.From, request.To), page, pageSize, ct);
 
         var userIds = entries.Where(e => e.UserId is not null).Select(e => e.UserId!.Value).Distinct().ToList();
-        var emails = (await _users.GetByIdsAsync(userIds, ct)).ToDictionary(u => u.Id, u => u.Email);
+        var emails = (await users.GetByIdsAsync(userIds, ct)).ToDictionary(u => u.Id, u => u.Email);
 
         var responses = new List<TenantAuditLogEntryResponse>(entries.Count);
         foreach (var entry in entries)

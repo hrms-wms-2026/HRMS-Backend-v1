@@ -21,8 +21,15 @@ public sealed class ListPlatformAuditLogsQueryHandler
         _users = users;
     }
 
-    public async Task<Result<PlatformAuditLogListResponse>> Handle(
+    public Task<Result<PlatformAuditLogListResponse>> Handle(ListPlatformAuditLogsQuery request, CancellationToken ct)
+        => ReadAsync(_auditLogs, _users, request, MaxPageSize, ct);
+
+    /// <summary>Also used by the export, which reads one large page.</summary>
+    internal static async Task<Result<PlatformAuditLogListResponse>> ReadAsync(
+        IPlatformAuditLogRepository auditLogs,
+        IPlatformUserRepository platformUsers,
         ListPlatformAuditLogsQuery request,
+        int maxPageSize,
         CancellationToken ct)
     {
         if (request.From is { } from && request.To is { } to && from > to)
@@ -36,7 +43,7 @@ public sealed class ListPlatformAuditLogsQueryHandler
                 $"'outcome' must be '{PlatformAuditLog.OutcomeSucceeded}' or '{PlatformAuditLog.OutcomeFailed}'.");
         }
 
-        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        var pageSize = Math.Clamp(request.PageSize, 1, maxPageSize);
         // The upper bound keeps the row offset inside an int.
         var page = Math.Clamp(request.Page, 1, int.MaxValue / pageSize);
 
@@ -50,9 +57,9 @@ public sealed class ListPlatformAuditLogsQueryHandler
             request.From,
             request.To);
 
-        var (items, total) = await _auditLogs.ListAsync(filter, page, pageSize, ct);
+        var (items, total) = await auditLogs.ListAsync(filter, page, pageSize, ct);
 
-        var users = await _users.ListUsersAsync(ct);
+        var users = await platformUsers.ListUsersAsync(ct);
         var usersById = users.ToDictionary(u => u.Id);
 
         var rows = items

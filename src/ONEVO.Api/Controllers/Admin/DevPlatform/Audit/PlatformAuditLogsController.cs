@@ -2,7 +2,10 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ONEVO.Api.Filters;
+using ONEVO.Application.Features.DevPlatform.Audit.Commands.ExportPlatformAuditLogs;
+using ONEVO.Application.Features.DevPlatform.Audit.DTOs;
 using ONEVO.Application.Features.DevPlatform.Audit.Queries.ListPlatformAuditLogs;
+using ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.ExportSignInEvents;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Helpers;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Queries.ListSignInEvents;
 
@@ -43,6 +46,38 @@ public sealed class PlatformAuditLogsController : ControllerBase
 
         return result.IsSuccess
             ? Ok(result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>
+    /// The admin action log as a CSV file. Needs platform.audit.export as well as platform.audit.read, and writes
+    /// an audit row for the download. 422 when more rows match than one file can hold.
+    /// </summary>
+    [HttpPost("export")]
+    [RequirePlatformPermission(PlatformPermissionCatalog.AuditExport)]
+    public async Task<IActionResult> Export([FromBody] ExportPlatformAuditLogsRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(
+            new ExportPlatformAuditLogsCommand(
+                request.ActorId, request.Action, request.TargetType, request.TargetId, request.TenantId,
+                request.Outcome, request.From, request.To),
+            ct);
+
+        return result.IsSuccess
+            ? File(result.Value!.File.Content, result.Value.File.ContentType, result.Value.File.FileName)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>The sign-in events as a CSV file. Same rules as the admin action log export.</summary>
+    [HttpPost("sign-in-events/export")]
+    [RequirePlatformPermission(PlatformPermissionCatalog.AuditExport)]
+    public async Task<IActionResult> ExportSignInEvents([FromBody] ExportSignInEventsRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(
+            new ExportSignInEventsCommand(request.EventType, request.Search, request.From, request.To), ct);
+
+        return result.IsSuccess
+            ? File(result.Value!.File.Content, result.Value.File.ContentType, result.Value.File.FileName)
             : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 

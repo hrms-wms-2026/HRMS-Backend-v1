@@ -145,6 +145,7 @@ public class PlatformAdminAuthIntegrationTests : IAsyncLifetime
     [InlineData("GET", "/admin/v1/platform-access/users")]
     [InlineData("GET", "/admin/v1/platform-access/auth-events")]
     [InlineData("GET", "/admin/v1/audit-logs/sign-in-events")]
+    [InlineData("POST", "/admin/v1/audit-logs/export")]
     [InlineData("POST", "/admin/v1/tenants")]
     public async Task NotEnrolledAdmin_IsForbiddenFromAdminRoutes_WithEnrollmentReason(string method, string path)
     {

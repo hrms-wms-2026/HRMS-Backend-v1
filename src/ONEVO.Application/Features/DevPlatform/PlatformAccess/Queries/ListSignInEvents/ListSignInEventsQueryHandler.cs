@@ -21,7 +21,16 @@ public sealed class ListSignInEventsQueryHandler
         _users = users;
     }
 
-    public async Task<Result<SignInEventListResponse>> Handle(ListSignInEventsQuery request, CancellationToken ct)
+    public Task<Result<SignInEventListResponse>> Handle(ListSignInEventsQuery request, CancellationToken ct)
+        => ReadAsync(_authEvents, _users, request, MaxPageSize, ct);
+
+    /// <summary>Also used by the export, which reads one large page.</summary>
+    internal static async Task<Result<SignInEventListResponse>> ReadAsync(
+        IPlatformAuthEventRepository authEvents,
+        IPlatformUserRepository users,
+        ListSignInEventsQuery request,
+        int maxPageSize,
+        CancellationToken ct)
     {
         if (request.From is { } from && request.To is { } to && from > to)
             return Result<SignInEventListResponse>.Failure("'from' must be on or before 'to'.");
@@ -30,14 +39,14 @@ public sealed class ListSignInEventsQueryHandler
         if (search?.Length > MaxSearchLength)
             return Result<SignInEventListResponse>.Failure($"'search' can have at most {MaxSearchLength} characters.");
 
-        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        var pageSize = Math.Clamp(request.PageSize, 1, maxPageSize);
         // The upper bound keeps the row offset inside an int.
         var page = Math.Clamp(request.Page, 1, int.MaxValue / pageSize);
 
         var filter = new PlatformAuthEventFilter(Blank(request.EventType), search, request.From, request.To);
-        var (items, total) = await _authEvents.ListAsync(filter, page, pageSize, ct);
+        var (items, total) = await authEvents.ListAsync(filter, page, pageSize, ct);
 
-        var usersById = (await _users.ListUsersAsync(ct)).ToDictionary(u => u.Id);
+        var usersById = (await users.ListUsersAsync(ct)).ToDictionary(u => u.Id);
         var rows = items
             .Select(e => PlatformAccessMapper.Map(e, e.UserId is Guid id ? usersById.GetValueOrDefault(id) : null))
             .ToList();
