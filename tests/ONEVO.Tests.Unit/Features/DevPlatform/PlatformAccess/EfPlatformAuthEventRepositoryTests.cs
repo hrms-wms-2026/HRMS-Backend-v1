@@ -72,6 +72,8 @@ public sealed class EfPlatformAuthEventRepositoryTests : IDisposable
     [Theory]
     [InlineData("anna@example", 2)]
     [InlineData("Khan", 1)]
+    [InlineData("kHaN", 1)]
+    [InlineData("CURL", 1)]
     [InlineData("203.0.113", 1)]
     [InlineData("curl", 1)]
     [InlineData("nothing like this", 0)]

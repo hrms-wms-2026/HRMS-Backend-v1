@@ -41,11 +41,13 @@ public sealed class EfPlatformAuthEventRepository : IPlatformAuthEventRepository
             }
             else
             {
+                // The database compares text case-sensitively, so both sides are lowered.
+                var term = search.ToLowerInvariant();
                 query = query.Where(e =>
-                    (e.SourceIp != null && e.SourceIp.Contains(search))
-                    || (e.UserAgent != null && e.UserAgent.Contains(search))
+                    (e.SourceIp != null && e.SourceIp.ToLower().Contains(term))
+                    || (e.UserAgent != null && e.UserAgent.ToLower().Contains(term))
                     || _db.PlatformUsers.Any(u =>
-                        u.Id == e.UserId && (u.Email.Contains(search) || u.FullName.Contains(search))));
+                        u.Id == e.UserId && (u.Email.ToLower().Contains(term) || u.FullName.ToLower().Contains(term))));
             }
         }
 
