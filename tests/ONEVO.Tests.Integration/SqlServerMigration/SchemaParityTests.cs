@@ -90,6 +90,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "rate_limit_settings", "rate_limit_setting_changes",
         // 20261120141304_AddInboxItems (task 37a)
         "inbox_items", "inbox_item_assignees",
+        // 20261110091829_AddMeetingDelegates
+        "meeting_delegates",
         // 20261130075249_AddLeaveBlackoutPeriods (MTG-12)
         "leave_blackout_periods",
         // 20261209074241_AddEmployeeWorkSchedules

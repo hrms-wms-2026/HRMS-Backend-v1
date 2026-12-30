@@ -16250,6 +16250,68 @@ namespace ONEVO.Infrastructure.Migrations
                     b.ToTable("meeting_attendance_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("ONEVO.Domain.Features.WorkManagement.Meetings.Entities.MeetingDelegate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("CanPlanTasks")
+                        .HasColumnType("bit")
+                        .HasColumnName("can_plan_tasks");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("DelegateEmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("delegate_employee_id");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("PrincipalEmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("principal_employee_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meeting_delegates");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_meeting_delegates_created_by_user_id");
+
+                    b.HasIndex("DelegateEmployeeId")
+                        .HasDatabaseName("ix_meeting_delegates_delegate_employee_id");
+
+                    b.HasIndex("PrincipalEmployeeId")
+                        .HasDatabaseName("ix_meeting_delegates_principal_employee_id");
+
+                    b.HasIndex("TenantId", "DelegateEmployeeId")
+                        .HasDatabaseName("ix_meeting_delegates_delegate");
+
+                    b.HasIndex("TenantId", "PrincipalEmployeeId", "DelegateEmployeeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_meeting_delegates_pair_unrevoked")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.ToTable("meeting_delegates", (string)null);
+                });
+
             modelBuilder.Entity("ONEVO.Domain.Features.WorkManagement.Meetings.Entities.MeetingDetails", b =>
                 {
                     b.Property<Guid>("TaskId")
@@ -23773,6 +23835,37 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_meeting_attendance_sessions_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.WorkManagement.Meetings.Entities.MeetingDelegate", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_meeting_delegates_users_created_by_user_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("DelegateEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meeting_delegates_employees_delegate_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("PrincipalEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meeting_delegates_employees_principal_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_meeting_delegates_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.WorkManagement.Meetings.Entities.MeetingDetails", b =>

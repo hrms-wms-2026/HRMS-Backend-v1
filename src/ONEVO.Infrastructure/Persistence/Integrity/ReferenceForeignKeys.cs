@@ -292,6 +292,7 @@ public static class ReferenceForeignKeys
         Fk<TaskEditLog, WorkApprovalRequest>(b, x => x.EditRequestId);
         Fk<MeetingActionItem, Employee>(b, x => x.CreatedByEmployeeId);
         Fk<MeetingOccurrenceSuppression, Employee>(b, x => x.CreatedByEmployeeId);
+        Fk<MeetingDelegate, User>(b, x => x.CreatedByUserId);
         Fk<CalendarEventActivityLog, Employee>(b, x => x.PerformedById);
         Fk<CalendarEvent, Employee>(b, x => x.ArchivedById);
         Fk<ProjectMemberInvitation, Employee>(b, x => x.InvitedEmployeeId);
