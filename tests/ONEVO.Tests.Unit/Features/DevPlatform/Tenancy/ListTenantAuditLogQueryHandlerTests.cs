@@ -51,7 +51,7 @@ public class ListTenantAuditLogQueryHandlerTests
             IpAddress = "10.0.0.1",
             CreatedAt = new DateTimeOffset(2026, 8, 17, 10, 0, 0, TimeSpan.Zero),
         };
-        _auditLogs.Setup(a => a.ListByTenantIdAsync(TenantId, 1, 25, It.IsAny<CancellationToken>()))
+        _auditLogs.Setup(a => a.ListByTenantIdAsync(TenantId, new AuditLogFilter(), 1, 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<AuditLog> { entry }, 1));
         _users.Setup(u => u.GetByIdsAsync(It.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(userId)), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new User { Id = userId, Email = "jane@acme.test" }]);
@@ -81,7 +81,7 @@ public class ListTenantAuditLogQueryHandlerTests
             ResourceType = "tenant",
             CreatedAt = DateTimeOffset.UtcNow,
         };
-        _auditLogs.Setup(a => a.ListByTenantIdAsync(TenantId, 1, 25, It.IsAny<CancellationToken>()))
+        _auditLogs.Setup(a => a.ListByTenantIdAsync(TenantId, new AuditLogFilter(), 1, 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<AuditLog> { entry }, 1));
 
         _users.Setup(u => u.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
@@ -111,7 +111,7 @@ public class ListTenantAuditLogQueryHandlerTests
         result.Value!.Page.Should().Be(expectedPage);
         result.Value.PageSize.Should().Be(expectedPageSize);
         _auditLogs.Verify(a => a.ListByTenantIdAsync(
-            TenantId, expectedPage, expectedPageSize, It.IsAny<CancellationToken>()), Times.Once);
+            TenantId, It.IsAny<AuditLogFilter>(), expectedPage, expectedPageSize, It.IsAny<CancellationToken>()), Times.Once);
         ((long)(expectedPage - 1) * expectedPageSize).Should().BeLessThanOrEqualTo(int.MaxValue);
     }
 
@@ -137,12 +137,50 @@ public class ListTenantAuditLogQueryHandlerTests
         _users.Verify(u => u.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Handle_PassesTrimmedFilters_AndTreatsBlankSearchAsNoFilter()
+    {
+        ArrangeEntries([]);
+        var from = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+        await BuildSut().Handle(new ListTenantAuditLogQuery(TenantId, 1, 25, " task ", from, from.AddDays(1)), CancellationToken.None);
+        await BuildSut().Handle(new ListTenantAuditLogQuery(TenantId, 1, 25, "  "), CancellationToken.None);
+
+        _auditLogs.Verify(a => a.ListByTenantIdAsync(
+            TenantId, new AuditLogFilter("task", from, from.AddDays(1)), 1, 25, It.IsAny<CancellationToken>()), Times.Once);
+        _auditLogs.Verify(a => a.ListByTenantIdAsync(
+            TenantId, new AuditLogFilter(), 1, 25, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_RejectsAnInvertedRange_AndAVeryLongSearch()
+    {
+        ArrangeEntries([]);
+        var from = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var range = await BuildSut().Handle(
+            new ListTenantAuditLogQuery(TenantId, 1, 25, From: from, To: from.AddDays(-1)), CancellationToken.None);
+        var search = await BuildSut().Handle(
+            new ListTenantAuditLogQuery(TenantId, 1, 25, new string('a', 201)), CancellationToken.None);
+
+        range.StatusCode.Should().Be(400);
+        search.StatusCode.Should().Be(400);
+    }
+
+    [Fact]
+    public void Response_LeavesOutTheRecordedValues()
+    {
+        typeof(ONEVO.Application.Features.DevPlatform.Tenancy.DTOs.Responses.TenantAuditLogEntryResponse)
+            .GetProperties().Select(p => p.Name)
+            .Should().NotContain(name => name.Contains("Values") || name.Contains("Json"));
+    }
+
     private void ArrangeEntries(List<AuditLog> entries)
     {
         _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Tenant { Id = TenantId, Name = "Acme", Slug = "acme" });
         _auditLogs.Setup(a => a.ListByTenantIdAsync(
-                TenantId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                TenantId, It.IsAny<AuditLogFilter>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((entries, entries.Count));
         _users.Setup(u => u.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
