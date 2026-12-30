@@ -36,11 +36,14 @@ public sealed class EfAuditLogRepository : IAuditLogRepository
             }
             else
             {
+                // The database compares text case-sensitively, so both sides are lowered.
+                var term = search.ToLowerInvariant();
                 query = query.Where(a =>
-                    a.Action.Contains(search)
-                    || a.ResourceType.Contains(search)
-                    || (a.IpAddress != null && a.IpAddress.Contains(search))
-                    || _db.Users.Any(u => u.Id == a.UserId && u.TenantId == tenantId && !u.IsDeleted && u.Email.Contains(search)));
+                    a.Action.ToLower().Contains(term)
+                    || a.ResourceType.ToLower().Contains(term)
+                    || (a.IpAddress != null && a.IpAddress.ToLower().Contains(term))
+                    || _db.Users.Any(u =>
+                        u.Id == a.UserId && u.TenantId == tenantId && !u.IsDeleted && u.Email.ToLower().Contains(term)));
             }
         }
 
