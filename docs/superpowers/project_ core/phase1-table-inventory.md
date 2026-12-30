@@ -5766,7 +5766,7 @@ Entity `DevPlatform.PlatformAccess.PlatformAuthEvent` · RLS: none
 |:-------|:-----|:-----|:----|:------|
 | `id` | `uniqueidentifier` |  | PK |  |
 | `user_id` | `uniqueidentifier` | yes | FK -> platform_users | Null for failed login before user resolution |
-| `event_type` | `nvarchar(80)` |  |  | `login_succeeded`, `login_failed`, `session_revoked`, `logout_succeeded`, `admin_password_reset_requested`, `admin_password_reset_completed`, `platform_manager_invited`, `platform_manager_invite_accepted`, `mfa_reset` |
+| `event_type` | `nvarchar(80)` |  |  | `login_mfa_pending` (first factor accepted), `login_succeeded` (sign-in complete), `login_failed`, `mfa_failed`, `session_revoked`, `logout_succeeded`, `admin_password_reset_requested`, `admin_password_reset_completed`, `platform_manager_invited`, `platform_manager_invite_accepted`, `mfa_reset` |
 | `source_ip` | `nvarchar(45)` | yes |  |  |
 | `user_agent` | `nvarchar(max)` | yes |  |  |
 | `metadata_json` | `nvarchar(max)` | yes |  | Safe structured context only; no passwords, tokens, or secrets; JSON |
