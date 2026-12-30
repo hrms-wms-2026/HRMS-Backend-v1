@@ -22,7 +22,9 @@ using ONEVO.Application.Features.TimeAttendance.Schedules;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Request.Entities;
+using ONEVO.Application.Features.Leave.Approval.Services;
 using ONEVO.Application.Features.Leave.Inbox;
+using ONEVO.Application.Features.Leave.Informing;
 
 namespace ONEVO.Application.Features.Leave.Cancellation.Commands;
 
@@ -64,6 +66,8 @@ public sealed class CancelLeaveRequestCommandHandler
     private readonly IDateTimeProvider _clock;
     private readonly LeaveCancellationOptions _options;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ITimeOffInformNotifier _informNotifier;
+    private readonly ILeaveApproverUpdates _approverUpdates;
 
     public CancelLeaveRequestCommandHandler(
         ICurrentUser currentUser,
@@ -80,7 +84,9 @@ public sealed class CancelLeaveRequestCommandHandler
         INotificationDispatcher notifications,
         IDateTimeProvider clock,
         IOptions<LeaveCancellationOptions> options,
-        LeaveInboxEntrySync inboxEntries)
+        LeaveInboxEntrySync inboxEntries,
+        ITimeOffInformNotifier informNotifier,
+        ILeaveApproverUpdates approverUpdates)
     {
         _currentUser = currentUser;
         _employees = employees;
@@ -96,6 +102,8 @@ public sealed class CancelLeaveRequestCommandHandler
         _notifications = notifications;
         _clock = clock;
         _inboxEntries = inboxEntries;
+        _informNotifier = informNotifier;
+        _approverUpdates = approverUpdates;
         _options = options.Value;
     }
 
@@ -143,6 +151,10 @@ public sealed class CancelLeaveRequestCommandHandler
 
         var classification = classificationResult.Value!;
         var now = _clock.UtcNow;
+        // The classifier compares dates only, so a day off that ended earlier today still passed as "not started"
+        // and refunded in full. Once it has ended it is taken (same rule as the Inbox cancel action).
+        if (!command.RevertOfApproverBackdatedLeave && state.Request.EndAt <= now)
+            return Result<CancelLeaveRequestResponse>.Conflict(LeaveCancellationMessages.PeriodPassed);
         var trimmedReason = string.IsNullOrWhiteSpace(command.Reason) ? null : command.Reason.Trim();
 
         _repository.SetExpectedVersion(state.Request, command.ExpectedVersion);
@@ -195,8 +207,10 @@ public sealed class CancelLeaveRequestCommandHandler
         }
         else if (classification.Kind == LeaveCancellationKind.ApprovedFull)
         {
-            restoredUsedHours = state.Request.PaidHours;
-            affectedUnpaidHours = state.Request.UnpaidHours;
+            // A day already given back because it was worked (ReturnWorkedTimeOffCommand) is not refunded again.
+            var givenBack = allocations.Where(a => a.Status == LeaveRequestDayAllocationStatuses.Cancelled).ToList();
+            restoredUsedHours = state.Request.PaidHours - givenBack.Sum(a => a.PaidHoursUnit);
+            affectedUnpaidHours = state.Request.UnpaidHours - givenBack.Sum(a => a.UnpaidHoursUnit);
             if (state.Entitlement is not null)
             {
                 state.Entitlement.UsedHours = Math.Max(0m, state.Entitlement.UsedHours - restoredUsedHours);
@@ -254,6 +268,11 @@ public sealed class CancelLeaveRequestCommandHandler
             ct);
 
         await NotifyAsync(state, currentEmployee.Id, isHrCancel, isPartial, openApproverIds, restoredUsedHours, trimmedReason, ct);
+        await _approverUpdates.ChangedAsync(state.Request, state.Employee, state.LeaveTypeName, state.Approvers, currentEmployee.Id, ct);
+        // A pending request can still have been told about: its earlier approval was undone. Those people already heard that
+        // it is not confirmed, and hear now that it will not happen.
+        await _informNotifier.TellAboutChangeAsync(
+            state.Request, state.Employee, isPartial ? TimeOffChange.Shortened : TimeOffChange.Cancelled, ct);
 
         await _inboxEntries.StageAsync(_currentUser.TenantId, state.Request.Id, ct);
         try
@@ -340,8 +359,8 @@ public sealed class CancelLeaveRequestCommandHandler
             HoursChanged = restoredUsedHours,
             BalanceAfter = remaining,
             Reason = isPartial
-                ? (isHrCancel ? "Leave request partially cancelled by HR" : "Leave request partially cancelled")
-                : (isHrCancel ? "Leave request cancelled by HR" : "Leave request cancelled"),
+                ? (isHrCancel ? "Time off request partially cancelled by HR" : "Time off request partially cancelled")
+                : (isHrCancel ? "Time off request cancelled by HR" : "Time off request cancelled"),
             RelatedRequestId = state.Request.Id,
             CreatedAt = now,
             CreatedBy = _currentUser.UserId

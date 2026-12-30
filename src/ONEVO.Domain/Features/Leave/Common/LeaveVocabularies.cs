@@ -7,6 +7,10 @@ public static class LeaveGenderRestrictions
     public const string Female = "female";
 
     public static readonly string[] AllValues = [All, Male, Female];
+
+    /// <summary>Whether a type limited to <paramref name="applicableGender"/> is offered to this person.</summary>
+    public static bool Allows(string applicableGender, string? gender)
+        => applicableGender is not (Male or Female) || string.Equals(gender, applicableGender, StringComparison.OrdinalIgnoreCase);
 }
 
 public static class LeaveHalfDayPeriods
@@ -24,6 +28,17 @@ public static class LeaveApprovalModes
     public const string None = "none";
 
     public static readonly string[] All = [AnyOne, AllMustApprove, InOrder, None];
+}
+
+/// <summary>Who one approver step of a policy points at.</summary>
+public static class LeavePolicyApproverKinds
+{
+    /// <summary>The approver the company structure gives the employee.</summary>
+    public const string Usual = "usual";
+    /// <summary>One named employee.</summary>
+    public const string Person = "person";
+
+    public static readonly string[] All = [Usual, Person];
 }
 
 public static class LeaveRequestApproverStatuses

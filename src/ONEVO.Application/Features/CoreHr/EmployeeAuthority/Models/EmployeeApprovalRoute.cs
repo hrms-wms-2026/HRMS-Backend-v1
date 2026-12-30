@@ -10,4 +10,14 @@ public sealed record EmployeeApprovalRoute(
     string RequiredPermission,
     EmployeeAuthorityPurpose Purpose,
     EmployeeApprovalRouteSource Source,
-    int? OwnerOrder);
+    int? OwnerOrder,
+    // True when the coverage was generated from the position tree: the approver is simply the person's manager.
+    bool FromReportingStructure = false);
+
+/// <summary>Input to IEmployeeAuthorityResolver.ResolveApproversAsync: the same question as
+/// EmployeeApprovalRouteRequest for many subjects of one legal entity.</summary>
+public sealed record EmployeeApprovalRoutesRequest(
+    Guid LegalEntityId,
+    string RequiredPermission,
+    EmployeeAuthorityPurpose Purpose,
+    IReadOnlyCollection<Guid> SubjectEmployeeIds);

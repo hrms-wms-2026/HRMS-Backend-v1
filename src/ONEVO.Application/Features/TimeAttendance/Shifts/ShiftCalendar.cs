@@ -63,7 +63,7 @@ public sealed class ShiftCalendar(ShiftCompany company, IReadOnlySet<DateOnly> h
 
         var onLeave = leaveHours.TryGetValue(date, out var hours);
         return onLeave && hours is null
-            ? Empty(ShiftCell.Leave, "Leave")
+            ? Empty(ShiftCell.Leave, "Time off")
             : new ShiftCell(
                 date, s.ShiftId is null ? ShiftCell.Hours : ShiftCell.Shift, ShiftText.Name(s), s.ShiftColour,
                 s.Start, s.End, s.ShiftId, oneDay, onLeave);

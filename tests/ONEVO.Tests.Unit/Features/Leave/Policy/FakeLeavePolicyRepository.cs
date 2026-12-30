@@ -15,6 +15,7 @@ internal sealed class FakeLeavePolicyRepository : ILeavePolicyRepository
     public List<LeavePolicy> Policies { get; } = [];
     public List<LeavePolicyVersion> Versions { get; } = [];
     public List<LeavePolicyBlackoutPeriod> Blackouts { get; } = [];
+    public List<LeavePolicyVersionApprover> Approvers { get; } = [];
     public List<LeavePolicyAssignment> Assignments { get; } = [];
     public Dictionary<(string Kind, Guid Id), string> Targets { get; } = new();
     public int SaveCount { get; private set; }
@@ -53,6 +54,11 @@ internal sealed class FakeLeavePolicyRepository : ILeavePolicyRepository
         Task.FromResult<IReadOnlyList<LeavePolicyBlackoutPeriod>>(
             Blackouts.Where(b => versionIds.Contains(b.LeavePolicyVersionId)).ToList());
 
+    public Task<IReadOnlyList<LeavePolicyVersionApprover>> ListApproversAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> versionIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<LeavePolicyVersionApprover>>(
+            Approvers.Where(a => versionIds.Contains(a.LeavePolicyVersionId)).OrderBy(a => a.SequenceOrder).ToList());
+
     public Task<IReadOnlyList<LeavePolicyAssignment>> ListOpenAssignmentsForLeaveTypeTrackedAsync(
         Guid tenantId, Guid leaveTypeId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<LeavePolicyAssignment>>(
@@ -87,13 +93,14 @@ internal sealed class FakeLeavePolicyRepository : ILeavePolicyRepository
 
     public void AddPolicy(LeavePolicy policy) => _pending.Add(() => Policies.Add(policy));
 
-    public void AddVersion(LeavePolicyVersion version, IReadOnlyList<LeavePolicyBlackoutPeriod> blackouts) =>
-        _pending.Add(() => { Versions.Add(version); Blackouts.AddRange(blackouts); });
+    public void AddVersion(LeavePolicyVersionDraft draft) =>
+        _pending.Add(() => { Versions.Add(draft.Version); Blackouts.AddRange(draft.Blackouts); Approvers.AddRange(draft.Approvers); });
 
     public void RemoveVersion(LeavePolicyVersion version) => _pending.Add(() =>
     {
         Versions.Remove(version);
         Blackouts.RemoveAll(b => b.LeavePolicyVersionId == version.Id);
+        Approvers.RemoveAll(a => a.LeavePolicyVersionId == version.Id);
     });
 
     public void AddAssignment(LeavePolicyAssignment assignment) => _pending.Add(() => Assignments.Add(assignment));

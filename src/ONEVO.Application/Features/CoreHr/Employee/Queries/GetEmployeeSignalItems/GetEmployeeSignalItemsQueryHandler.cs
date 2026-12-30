@@ -187,7 +187,7 @@ public sealed class GetEmployeeSignalItemsQueryHandler(
         var dates = AttendancePeriodCalculator.Classify(data).Dates;
         var items = key switch
         {
-            "absent_days" => dates.Absent.Select(d => Day(d, "No clock-in or approved leave")),
+            "absent_days" => dates.Absent.Select(d => Day(d, "No clock-in or approved time off")),
             "missing_clock_outs" => dates.MissingClockOuts.Select(d => Day(d, "No clock-out recorded")),
             "late_clock_ins" => dates.Late.Select(d => Day(d, "Clocked in after the scheduled start")),
             "early_clock_outs" => dates.EarlyDepartures.Select(d => Day(d, "Left before the scheduled end")),

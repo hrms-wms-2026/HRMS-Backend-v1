@@ -1,5 +1,6 @@
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.Leave.BalanceAudit.Entities;
+using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Domain.Features.Leave.Entitlement.Entities;
 using ONEVO.Domain.Features.Leave.Request.Entities;
 
@@ -26,8 +27,8 @@ public interface ILeaveApprovalRepository
 
     Task AddApproverAsync(LeaveRequestApprover approver, CancellationToken ct = default);
 
-    /// <summary>Requests this approver already acted on (approved, rejected, forwarded or asked for info),
-    /// newest action first.</summary>
+    /// <summary>Requests this approver approved or rejected, and settled ones they were asked about but someone else
+    /// decided, newest first. Later approvers of an ordered flow that ended before their turn were never asked.</summary>
     Task<IReadOnlyList<LeaveApprovalHistoryRow>> ListApprovalHistoryAsync(
         Guid tenantId,
         Guid approverEmployeeId,
@@ -117,4 +118,8 @@ public sealed record LeaveApprovalHistoryRow(
     string LeaveTypeName,
     string MyAction,
     DateTimeOffset ActedAt,
-    string? MyComment);
+    string? MyComment)
+{
+    /// <summary>Someone else settled it: the caller was asked too, but did not decide.</summary>
+    public bool SettledByOthers => MyAction == LeaveRequestApproverStatuses.Skipped;
+}

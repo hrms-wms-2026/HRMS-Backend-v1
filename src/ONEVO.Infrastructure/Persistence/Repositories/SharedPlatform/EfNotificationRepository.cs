@@ -28,6 +28,14 @@ public class EfNotificationRepository : INotificationRepository
     public async Task<Notification?> GetTrackedByIdForRecipientAsync(Guid tenantId, Guid id, Guid recipientUserId, CancellationToken ct = default)
         => await _db.Notifications.FirstOrDefaultAsync(n => n.TenantId == tenantId && n.Id == id && n.RecipientUserId == recipientUserId, ct);
 
+    public async Task<IReadOnlyList<Notification>> ListTrackedForItemAsync(
+        Guid tenantId, IReadOnlyCollection<Guid> recipientUserIds, IReadOnlyCollection<string> templateCodes, string relatedEntityType,
+        Guid relatedEntityId, CancellationToken ct = default)
+        => await _db.Notifications
+            .Where(n => n.TenantId == tenantId && recipientUserIds.Contains(n.RecipientUserId)
+                && n.RelatedEntityType == relatedEntityType && n.RelatedEntityId == relatedEntityId && templateCodes.Contains(n.TemplateCode))
+            .ToListAsync(ct);
+
     public async Task MarkAllReadAsync(Guid tenantId, Guid recipientUserId, CancellationToken ct = default)
         => await _db.Notifications
             .Where(n => n.TenantId == tenantId && n.RecipientUserId == recipientUserId && !n.IsRead)

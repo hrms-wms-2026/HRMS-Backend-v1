@@ -15,6 +15,30 @@ public class LeavePolicyRulesValidatorTests
     [Fact]
     public void Valid_rules_pass() => _validator.TestValidate(Valid()).ShouldNotHaveAnyValidationErrors();
 
+    [Fact]
+    public void Approvers_allow_the_usual_one_and_named_people() =>
+        _validator.TestValidate(Valid() with { Approvers = [PolicyTestHarness.UsualApprover, PolicyTestHarness.Named(Guid.NewGuid())] })
+            .ShouldNotHaveAnyValidationErrors();
+
+    [Fact]
+    public void Approvers_are_at_most_five_different_people()
+    {
+        var same = Guid.NewGuid();
+        _validator.TestValidate(Valid() with { Approvers = Enumerable.Range(0, 6).Select(_ => PolicyTestHarness.Named(Guid.NewGuid())).ToList() })
+            .ShouldHaveValidationErrorFor(x => x.Approvers);
+        _validator.TestValidate(Valid() with { Approvers = [PolicyTestHarness.Named(same), PolicyTestHarness.Named(same)] })
+            .ShouldHaveValidationErrorFor(x => x.Approvers);
+        _validator.TestValidate(Valid() with { Approvers = [PolicyTestHarness.UsualApprover, PolicyTestHarness.UsualApprover] })
+            .ShouldHaveValidationErrorFor(x => x.Approvers);
+    }
+
+    [Fact]
+    public void An_approver_step_needs_a_known_kind_and_a_person_only_when_named()
+    {
+        foreach (var bad in new[] { new LeavePolicyApproverInput("person", null), new("usual", Guid.NewGuid()), new("hr", null) })
+            _validator.TestValidate(Valid() with { Approvers = [bad] }).IsValid.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

@@ -74,7 +74,7 @@ public sealed class TimeOffPolicyTemplateExecutorTests
         var assignments = new LeavePolicyAssignmentService(_h.Repository, _h.UnitOfWork, _h.Clock.Object);
         return new TimeOffPolicyTemplateExecutor(
             new LeaveTypeCreationService(_leaveTypes.Object, _h.Clock.Object),
-            new LeavePolicyCreationService(_h.Repository, _h.Clock.Object, assignments),
+            new LeavePolicyCreationService(_h.Repository, _h.Clock.Object, assignments, _h.Approvers.Object),
             _leaveTypes.Object,
             _legalEntities.Object);
     }
@@ -87,7 +87,7 @@ public sealed class TimeOffPolicyTemplateExecutorTests
 
     [Theory]
     [InlineData("""{"schema_version": 2, "leave_types": []}""", "schema_version")]
-    [InlineData("""{"schema_version": 1, "leave_types": []}""", "at least one leave type")]
+    [InlineData("""{"schema_version": 1, "leave_types": []}""", "at least one time off type")]
     [InlineData("""{"schema_version": 1, "leave_types": [], "extra": true}""", "not a valid time_off_policy payload")]
     [InlineData("""{"schema_version": 1, "leave_types": "nope"}""", "not a valid time_off_policy payload")]
     public async Task ValidatePayload_BadShape_IsRejected(string payload, string expected)
@@ -169,8 +169,8 @@ public sealed class TimeOffPolicyTemplateExecutorTests
 
         var result = await sut.ExecuteAsync(_h.TenantId, FixturePayload, CancellationToken.None);
 
-        result.Created.Should().Contain("Leave type TAL (Test Annual)");
-        result.Created.Should().Contain("Leave policy \"Test Annual - standard\" for TAL");
+        result.Created.Should().Contain("Time off type TAL (Test Annual)");
+        result.Created.Should().Contain("Time off policy \"Test Annual - standard\" for TAL");
         result.Warnings.Should().ContainSingle(w => w.Contains("Test Sick - standard") && w.Contains("skipped"));
     }
 

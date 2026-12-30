@@ -175,25 +175,25 @@ public class NotificationTemplateSeeder : IHostedService
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_approved",
-                InAppTitleTemplate = "Leave approved",
+                InAppTitleTemplate = "Time off approved",
                 InAppBodyTemplate = "{{leaveTypeName}} from {{startDate}} to {{endDate}} was approved."
             },
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_rejected",
-                InAppTitleTemplate = "Leave rejected",
+                InAppTitleTemplate = "Time off rejected",
                 InAppBodyTemplate = "{{leaveTypeName}} from {{startDate}} to {{endDate}} was rejected. {{reason}}"
             },
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_next_approval_required",
-                InAppTitleTemplate = "Leave approval required",
+                InAppTitleTemplate = "Time off approval required",
                 InAppBodyTemplate = "{{employeeName}} requested {{leaveTypeName}} from {{startDate}} to {{endDate}}."
             },
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_submitted",
-                InAppTitleTemplate = "New leave request",
+                InAppTitleTemplate = "New time off request",
                 InAppBodyTemplate = "{{employeeName}} requested {{leaveTypeName}} from {{startDate}} to {{endDate}}."
             },
             new()
@@ -211,19 +211,19 @@ public class NotificationTemplateSeeder : IHostedService
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_cancelled_by_employee",
-                InAppTitleTemplate = "Leave cancelled",
+                InAppTitleTemplate = "Time off cancelled",
                 InAppBodyTemplate = "{{employeeName}} cancelled {{leaveTypeName}} from {{startDate}} to {{endDate}}."
             },
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_cancelled_by_hr",
-                InAppTitleTemplate = "Leave cancelled by HR",
+                InAppTitleTemplate = "Time off cancelled by HR",
                 InAppBodyTemplate = "{{cancelledByName}} cancelled your {{leaveTypeName}} from {{startDate}} to {{endDate}}. {{reason}}"
             },
             new()
             {
                 Id = Guid.NewGuid(), Code = "leave_request_partially_cancelled",
-                InAppTitleTemplate = "Leave partially cancelled",
+                InAppTitleTemplate = "Time off partially cancelled",
                 InAppBodyTemplate = "{{leaveTypeName}} from {{effectiveDate}} to {{endDate}} was cancelled. {{restoredDays}} days restored."
             },
             new()
@@ -267,6 +267,12 @@ public class NotificationTemplateSeeder : IHostedService
                 Id = Guid.NewGuid(), Code = "attendance_clock_out_entered",
                 InAppTitleTemplate = "Your clock-out was entered",
                 InAppBodyTemplate = "{{enteredBy}} entered {{time}} as your clock-out for {{date}}."
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "worked_time_off_reviewed",
+                InAppTitleTemplate = "Your time off on {{workDate}}",
+                InAppBodyTemplate = "{{message}}"
             },
             new()
             {
@@ -434,8 +440,20 @@ public class NotificationTemplateSeeder : IHostedService
             },
             new()
             {
+                Id = Guid.NewGuid(), Code = "time_off_informed",
+                InAppTitleTemplate = "Time off: {{employeeName}}",
+                InAppBodyTemplate = "{{message}}"
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "time_off_informed_changed",
+                InAppTitleTemplate = "Time off changed: {{employeeName}}",
+                InAppBodyTemplate = "{{message}}"
+            },
+            new()
+            {
                 Id = Guid.NewGuid(), Code = "leave_request_decision_undone",
-                InAppTitleTemplate = "Leave decision undone",
+                InAppTitleTemplate = "Time off decision undone",
                 InAppBodyTemplate = "The {{decision}} of your {{leaveType}} from {{startDate}} was undone. Your request is pending again."
             }
             ,

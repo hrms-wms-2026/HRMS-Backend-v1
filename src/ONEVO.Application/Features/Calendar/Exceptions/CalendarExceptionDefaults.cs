@@ -75,7 +75,7 @@ public static class CalendarRuleCatalog
             0, CalendarExceptionDefaults.LongWindowDays, Medium),
         new CalendarRuleSpec(CalendarRuleCodes.DoubleBook, ExceptionType.MeetingConflict, "Double-booked meetings",
             CalendarExceptionDefaults.DoubleBookCount, CalendarExceptionDefaults.ShortWindowDays, Low),
-        new CalendarRuleSpec(CalendarRuleCodes.OnLeave, ExceptionType.MeetingConflict, "Meeting during approved leave",
+        new CalendarRuleSpec(CalendarRuleCodes.OnLeave, ExceptionType.MeetingConflict, "Meeting during approved time off",
             0, CalendarExceptionDefaults.ShortWindowDays, Medium),
         new CalendarRuleSpec(CalendarRuleCodes.Overload, ExceptionType.MeetingOverload, "Too many meeting hours",
             CalendarExceptionDefaults.OverloadDays, CalendarExceptionDefaults.ShortWindowDays, Low),

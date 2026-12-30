@@ -13,7 +13,9 @@ using ONEVO.Application.Features.Leave.Policy.Commands.DeleteLeavePolicyVersion;
 using ONEVO.Application.Features.Leave.Policy.Commands.SetLeavePolicyActive;
 using ONEVO.Application.Features.Leave.Policy.Commands.SetLeavePolicyAssignments;
 using ONEVO.Application.Features.Leave.Policy.Commands.UpdateLeavePolicyDetails;
+using ONEVO.Application.Features.Leave.Policy.Queries.GetLeaveApproverMap;
 using ONEVO.Application.Features.Leave.Policy.Queries.GetLeavePolicy;
+using ONEVO.Application.Features.Leave.Policy.Queries.ListLeaveApproverOptions;
 using ONEVO.Application.Features.Leave.Policy.Queries.ListLeavePolicies;
 
 namespace ONEVO.Api.Controllers.Tenant.Leave;
@@ -34,6 +36,18 @@ public class LeavePoliciesController : ControllerBase
     [RequirePermission(PermissionCatalog.Leave.Read)]
     public async Task<IActionResult> List([FromQuery] bool includeInactive = false, CancellationToken ct = default) =>
         ToResult(await _mediator.Send(new ListLeavePoliciesQuery(includeInactive), ct));
+
+    /// <summary>Everyone who can be named as an approver on a policy.</summary>
+    [HttpGet("approver-options")]
+    [RequirePermission(PermissionCatalog.Leave.Manage)]
+    public async Task<IActionResult> ApproverOptions(CancellationToken ct = default) =>
+        ToResult(await _mediator.Send(new ListLeaveApproverOptionsQuery(), ct));
+
+    /// <summary>Who approves whom for one time off type, and who else has permission to approve.</summary>
+    [HttpGet("approver-map")]
+    [RequirePermission(PermissionCatalog.Leave.Manage)]
+    public async Task<IActionResult> ApproverMap([FromQuery] Guid leaveTypeId, CancellationToken ct = default) =>
+        ToResult(await _mediator.Send(new GetLeaveApproverMapQuery(leaveTypeId), ct));
 
     [HttpGet("{leavePolicyId:guid}")]
     [RequirePermission(PermissionCatalog.Leave.Read)]

@@ -13,6 +13,8 @@ public static class AttendanceAlertSignals
     public const string LocationViolations = "location_violations";
     public const string IdleActivityAlerts = "idle_activity_alerts";
     public const string MissingClockOuts = "missing_clock_outs";
+    /// <summary>Worked during approved time off: the reviewer gives the day back or keeps it as time off.</summary>
+    public const string WorkedDuringTimeOff = "worked_during_time_off";
 
     /// <summary>Signals backed by a notification row (SourceId = notification id) rather than by a day.</summary>
     public static readonly IReadOnlySet<string> NotificationBacked = new HashSet<string> { LocationViolations, IdleActivityAlerts };
@@ -24,14 +26,20 @@ public static class AttendanceAlertStatuses
     public const string Resolved = "resolved";
 }
 
-/// <summary>How an attendance alert was resolved. Excused and converted-to-leave stop it counting; confirmed keeps it.</summary>
+/// <summary>How an attendance alert was resolved. Excused, converted-to-leave and time-off-returned
+/// stop it counting; confirmed and time-off-kept keep it.</summary>
 public static class AttendanceAlertOutcomes
 {
     public const string Excused = "excused";
     public const string Confirmed = "confirmed";
     public const string ConvertedToLeave = "converted_to_leave";
 
-    public static bool StopsCounting(string? outcome) => outcome is Excused or ConvertedToLeave;
+    /// <summary>Worked during time off: the day went back to the balance and is a normal working day.</summary>
+    public const string TimeOffReturned = "time_off_returned";
+    /// <summary>Worked during time off: the day stays time off and the balance is unchanged.</summary>
+    public const string TimeOffKept = "time_off_kept";
+
+    public static bool StopsCounting(string? outcome) => outcome is Excused or ConvertedToLeave or TimeOffReturned;
 }
 
 /// <summary>

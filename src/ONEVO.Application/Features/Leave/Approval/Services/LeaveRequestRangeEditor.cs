@@ -22,7 +22,7 @@ public sealed record LeaveRangeSnapshot(DateTimeOffset StartAt, DateTimeOffset E
 /// </summary>
 public sealed class LeaveRequestRangeEditor
 {
-    public const string OtherYear = "Leave cannot be moved into another year.";
+    public const string OtherYear = "Time off cannot be moved into another year.";
     public const string NotPending = "Only a pending request can be edited.";
     public const string CannotLengthen = "An approver can shorten or move a request, but not make it longer.";
 

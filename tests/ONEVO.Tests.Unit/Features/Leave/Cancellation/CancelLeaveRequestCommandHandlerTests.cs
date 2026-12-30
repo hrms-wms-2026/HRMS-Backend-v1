@@ -74,6 +74,20 @@ public class CancelLeaveRequestCommandHandlerTests
             It.IsAny<IReadOnlyDictionary<string, string>>(), "inbox:leave:request", harness.Request.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_FullCancel_TellsThePeopleWhoWereTold_WhoeverCancels(bool byHr)
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Approved, ownerIsCaller: !byHr, hrPermission: byHr, pendingHours: 0m, usedHours: 1m);
+
+        var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(harness.Request.Id, "Plans changed", null, null), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        harness.Informed.Verify(x => x.TellAboutChangeAsync(harness.Request, harness.Subject,
+            ONEVO.Application.Features.Leave.Informing.TimeOffChange.Cancelled, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task Handle_AlreadyCancelled_ReturnsProductMessage()
     {
@@ -88,6 +102,28 @@ public class CancelLeaveRequestCommandHandlerTests
         var harness = Harness.Create(LeaveRequestStatuses.Rejected);
         var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(harness.Request.Id, null, null, null), CancellationToken.None);
         result.Error.Should().Be(LeaveCancellationMessages.Rejected);
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(9, true)]
+    [InlineData(11, false)]
+    public async Task Handle_OneDayOffToday_CanBeCancelledOnlyUntilItEnds(int endHour, bool ended)
+    {
+        // The harness clock is 10:00 on the business date.
+        var today = new DateOnly(2026, 8, 22);
+        var harness = Harness.Create(
+            LeaveRequestStatuses.Approved, paidHours: 8m, pendingHours: 0m, usedHours: 8m,
+            start: today, end: today, businessDate: today);
+        harness.Request.EndAt = new DateTimeOffset(today, new TimeOnly(endHour, 0), TimeSpan.Zero);
+
+        var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(harness.Request.Id, null, null, null), CancellationToken.None);
+
+        result.IsSuccess.Should().Be(!ended);
+        harness.Entitlement.UsedHours.Should().Be(ended ? 8m : 0m);
+        harness.Request.Status.Should().Be(ended ? LeaveRequestStatuses.Approved : LeaveRequestStatuses.Cancelled);
+        if (ended)
+            result.Error.Should().Be(LeaveCancellationMessages.PeriodPassed);
     }
 
     [Fact]
@@ -136,6 +172,27 @@ public class CancelLeaveRequestCommandHandlerTests
         harness.Entitlement.UsedHours.Should().Be(8m);
     }
 
+    [Theory]
+    [InlineData(false, 8)] // 19-21 Aug, cancelled on the 21st: the 19th was given back, the 20th was taken
+    [InlineData(true, 16)] // the whole request undone: only the two days not given back yet
+    public async Task Handle_ADayAlreadyGivenBackIsNotRefundedTwice(bool undoWhole, int refunded)
+    {
+        var harness = Harness.Create(LeaveRequestStatuses.Approved, ownerIsCaller: !undoWhole, paidHours: 24m, pendingHours: 0m, usedHours: 16m,
+            start: new DateOnly(2026, 8, 19), end: new DateOnly(2026, 8, 21), businessDate: new DateOnly(2026, 8, 21));
+        harness.Request.ApprovedBy = harness.Caller.Id;
+        harness.Request.SubmittedOnBehalfOfBy = harness.Caller.UserId;
+        harness.Allocations.AddRange(
+            [Allocation(harness, new(2026, 8, 19), 8m), Allocation(harness, new(2026, 8, 20), 8m), Allocation(harness, new(2026, 8, 21), 8m)]);
+        harness.Allocations[0].Status = LeaveRequestDayAllocationStatuses.Cancelled;
+
+        var result = await harness.Sut.Handle(new CancelLeaveRequestCommand(
+            harness.Request.Id, "Reverted", null, null, RevertOfApproverBackdatedLeave: undoWhole), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue(result.Error);
+        result.Value!.RestoredUsedHours.Should().Be(refunded);
+        harness.Entitlement.UsedHours.Should().Be(16m - refunded);
+    }
+
     [Fact]
     public async Task Handle_ApprovedFuture_RestoresUsedHoursAndWritesAdjustment()
     {
@@ -175,6 +232,8 @@ public class CancelLeaveRequestCommandHandlerTests
         result.IsSuccess.Should().BeTrue();
         result.Value!.IsPartialCancellation.Should().BeTrue();
         result.Value.RestoredUsedHours.Should().Be(16m);
+        harness.Informed.Verify(x => x.TellAboutChangeAsync(harness.Request, harness.Subject,
+            ONEVO.Application.Features.Leave.Informing.TimeOffChange.Shortened, It.IsAny<CancellationToken>()), Times.Once);
         harness.Entitlement.UsedHours.Should().Be(8m);
         harness.Allocations.Count(a => a.Status == LeaveRequestDayAllocationStatuses.Cancelled).Should().Be(2);
         harness.Allocations.Single(a => a.LeaveDate == new DateOnly(2026, 8, 20)).Status.Should().Be(LeaveRequestDayAllocationStatuses.Active);
@@ -235,6 +294,10 @@ public class CancelLeaveRequestCommandHandlerTests
         harness.Notifications.Verify(x => x.SendTemplatedAsync(
             harness.TenantId, harness.ApproverUserId, "leave_request_cancelled_by_employee",
             It.IsAny<IReadOnlyDictionary<string, string>>(), "inbox:leave:request", harness.Request.Id, It.IsAny<CancellationToken>()), Times.Once);
+        // Their "your approval is needed" bells are settled in the same save.
+        harness.ApproverUpdates.Verify(x => x.ChangedAsync(
+            harness.Request, It.IsAny<Employee>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<LeaveRequestApprover>>(), harness.Request.EmployeeId,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -485,8 +548,12 @@ public class CancelLeaveRequestCommandHandlerTests
                 Notifications.Object,
                 clock.Object,
                 Options.Create(new LeaveCancellationOptions { FallbackTimezone = "UTC" }),
-                InboxSync());
+                InboxSync(),
+                Informed.Object, ApproverUpdates.Object);
         }
+
+        public Mock<ONEVO.Application.Features.Leave.Approval.Services.ILeaveApproverUpdates> ApproverUpdates { get; } = new();
+        public Mock<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier> Informed { get; } = new();
 
         /// <summary>Gives the subject their own Mon-Fri work schedule (no break) from <paramref name="from"/>.</summary>
         public void UseOverride(DateOnly from, TimeOnly start, TimeOnly end)

@@ -39,7 +39,7 @@ public abstract class LeaveBlackoutInputValidator<T> : AbstractValidator<T> wher
             .WithMessage($"A blackout can last at most {LeaveBlackoutLimits.MaxRangeDays} days.");
         RuleFor(x => x.LegalEntityIds).Must(BeValidIds).WithMessage("Legal entities must be distinct, non-empty ids (at most 100).");
         RuleFor(x => x.DepartmentIds).Must(BeValidIds).WithMessage("Departments must be distinct, non-empty ids (at most 100).");
-        RuleFor(x => x.LeaveTypeIds).Must(BeValidIds).WithMessage("Leave types must be distinct, non-empty ids (at most 100).");
+        RuleFor(x => x.LeaveTypeIds).Must(BeValidIds).WithMessage("Time off types must be distinct, non-empty ids (at most 100).");
     }
 
     private static bool BeValidIds(IReadOnlyList<Guid>? ids)

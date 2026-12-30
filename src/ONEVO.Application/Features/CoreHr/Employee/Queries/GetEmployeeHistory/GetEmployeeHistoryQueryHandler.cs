@@ -119,7 +119,7 @@ public sealed class GetEmployeeHistoryQueryHandler(
         events.AddRange(leaveRows
             .Where(r => r.Request.Status == "approved" && r.Request.ApprovedAt is not null)
             .Select(r => new EmployeeHistoryEvent(
-                "leave_approved", "Leave approved",
+                "leave_approved", "Time off approved",
                 $"{r.LeaveTypeName} ({Math.Round(r.Request.TotalHours, 2)} h)",
                 DateOnly.FromDateTime(r.Request.ApprovedAt!.Value.UtcDateTime))));
 

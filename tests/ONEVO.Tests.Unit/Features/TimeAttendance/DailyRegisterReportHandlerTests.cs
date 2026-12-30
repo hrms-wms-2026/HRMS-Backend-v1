@@ -111,7 +111,7 @@ public sealed class DailyRegisterReportHandlerTests
 
         var r = (await Handler().Handle(Query(), CancellationToken.None)).Value!;
 
-        r.Rows.Select(x => x.Status).Should().Equal("Present", "Late", "Absent", "Leave", "Not yet recorded");
+        r.Rows.Select(x => x.Status).Should().Equal("Present", "Late", "Absent", "Time off", "Not yet recorded");
         r.Rows.Should().OnlyContain(x => x.DayType == "Working day");
         r.TotalRows.Should().Be(5);
 

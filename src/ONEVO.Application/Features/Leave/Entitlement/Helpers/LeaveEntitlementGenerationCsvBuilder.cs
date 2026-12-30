@@ -9,7 +9,7 @@ public static class LeaveEntitlementGenerationCsvBuilder
     public static LeaveExportFile Build(LeaveEntitlementGenerationPreviewResponse preview)
     {
         var sb = new StringBuilder();
-        sb.Append("Employee Number,Employee Name,Leave Type,Total Hours,Carried Forward,Remaining,Status,Reason\n");
+        sb.Append("Employee Number,Employee Name,Time Off Type,Total Hours,Carried Forward,Remaining,Status,Reason\n");
 
         foreach (var line in preview.Lines)
         {
@@ -33,7 +33,7 @@ public static class LeaveEntitlementGenerationCsvBuilder
         }
 
         return new LeaveExportFile(
-            Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"leave-entitlement-generation-{preview.Year}.csv");
+            Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"time-off-entitlement-generation-{preview.Year}.csv");
     }
 
     private static string Csv(string value) =>

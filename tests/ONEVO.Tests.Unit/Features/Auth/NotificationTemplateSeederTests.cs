@@ -90,7 +90,7 @@ public sealed class NotificationTemplateSeederTests : IDisposable
         Assert.Contains("planner_block_planned_for_you", codes);
         Assert.Contains("planner_block_moved_for_you", codes);
         Assert.Contains("planner_block_removed_for_you", codes);
-        Assert.Equal(69, codes.Count);
+        Assert.Equal(72, codes.Count);
         var expectedCodes = new[]
         {
             "planner_block_planned_for_you",
@@ -127,6 +127,7 @@ public sealed class NotificationTemplateSeederTests : IDisposable
             "attendance_correction_request_decided",
             "attendance_correction_request_cancelled",
             "attendance_clock_out_entered",
+            "worked_time_off_reviewed",
             "work_area_change_request_created",
             "work_area_change_request_decided",
             "work_area_change_request_cancelled",
@@ -156,6 +157,8 @@ public sealed class NotificationTemplateSeederTests : IDisposable
             "calendar_exception_escalated",
             "work_monitor_alert_escalated",
             "leave_request_decision_undone",
+            "time_off_informed",
+            "time_off_informed_changed",
             "support_ticket_replied",
             "support_ticket_status_changed",
             "leave_request_submitted",

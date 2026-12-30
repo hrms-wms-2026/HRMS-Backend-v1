@@ -30,11 +30,11 @@ public class UpdateLeaveTypeCommandHandler : IRequestHandler<UpdateLeaveTypeComm
         var tenantId = _currentUser.TenantId;
         var entity = await _leaveTypes.GetByIdAsync(tenantId, request.LeaveTypeId, ct);
         if (entity is null)
-            return Result<LeaveTypeResponse>.NotFound("Leave type not found.");
+            return Result<LeaveTypeResponse>.NotFound("Time off type not found.");
 
         var name = request.Name.Trim();
         if (await _leaveTypes.ExistsByNameAsync(tenantId, name, excludingLeaveTypeId: entity.Id, ct))
-            return Result<LeaveTypeResponse>.Conflict("A leave type with this name already exists.");
+            return Result<LeaveTypeResponse>.Conflict("A time off type with this name already exists.");
 
         entity.Name = name;
         entity.Description = request.Description?.Trim();
