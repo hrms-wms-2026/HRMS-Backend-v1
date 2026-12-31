@@ -27,7 +27,8 @@ public sealed record WorkTaskResponse(
     DateTimeOffset CreatedAt = default,
     bool HasPendingApproval = false,
     string TaskKind = WorkTaskKinds.Standard,
-    string VisibilityScope = WorkTaskVisibilityScopes.Module);
+    string VisibilityScope = WorkTaskVisibilityScopes.Module,
+    bool IsCovering = false);
 
 /// <summary>Returned alongside a 409 slack-conflict so the frontend can offer the extend-allocation flow (spec §3.2).</summary>
 public sealed record InsufficientAllocationResponse(decimal AvailableSlackHours, string SuggestedAction = "extend_allocation");

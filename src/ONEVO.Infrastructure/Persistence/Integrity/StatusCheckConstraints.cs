@@ -130,6 +130,7 @@ public static class StatusCheckConstraints
         new(typeof(IdempotencyRecord), "idempotency_records", "status", typeof(IdempotencyRecordStatus)),
         new(typeof(LeavePolicyAssignment), "leave_policy_assignments", "target_kind", typeof(LeavePolicyTargetKinds)),
         new(typeof(LeavePolicyVersionApprover), "leave_policy_version_approvers", "kind", typeof(LeavePolicyApproverKinds)),
+        new(typeof(LeaveTaskCover), "leave_task_covers", "status", typeof(LeaveTaskCoverStatuses)),
         new(typeof(ManagementCoverageRecord), "management_coverage_records", "covered_target_type", typeof(ManagementCoverageRecord), "Target"),
         new(typeof(ManagementCoverageRecord), "management_coverage_records", "status", typeof(ManagementCoverageRecord), "Status"),
         new(typeof(MeetingDetails), "meeting_details", "attendance_status", typeof(MeetingAttendanceStatuses)),

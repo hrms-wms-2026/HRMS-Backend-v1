@@ -11,4 +11,5 @@ public sealed record SubmitLeaveRequestCommand(
     DateTimeOffset EndAt,
     string? Reason,
     IReadOnlyList<Guid> FileRecordIds,
-    bool IsOnBehalfRequest) : IRequest<Result<LeaveRequestResponse>>;
+    bool IsOnBehalfRequest,
+    ONEVO.Application.Features.Leave.Covering.TaskCoverChoice? Cover = null) : IRequest<Result<LeaveRequestResponse>>;

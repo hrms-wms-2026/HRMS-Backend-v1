@@ -43,6 +43,9 @@ public static class RlsTableRegistry
             ["shift_assignment_changes"] = RlsPredicate.Tenant,
             // AddTimeOffInformedPeople
             ["leave_request_informed_people"] = RlsPredicate.Tenant,
+            // AddTimeOffTaskCover
+            ["leave_task_covers"] = RlsPredicate.Tenant,
+            ["leave_task_cover_tasks"] = RlsPredicate.Tenant,
             // AddTimeOffPolicyApprovers
             ["leave_policy_version_approvers"] = RlsPredicate.Tenant,
         };

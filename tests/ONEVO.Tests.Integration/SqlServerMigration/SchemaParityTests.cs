@@ -104,6 +104,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "shifts", "shift_times", "employee_shift_overrides", "shift_assignment_changes",
         // 20261229103149_AddTimeOffInformedPeople
         "leave_request_informed_people",
+        // 20261230084038_AddTimeOffTaskCover
+        "leave_task_covers", "leave_task_cover_tasks",
         // 20261229134958_AddTimeOffPolicyApprovers
         "leave_policy_version_approvers",
     ];
@@ -120,6 +122,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "tenant_work_modes.clock_in_required",
         // 20261223081741_AddShifts
         "employee_work_schedules.shift_id",
+        // 20261230084038_AddTimeOffTaskCover
+        "leave_requests.no_cover_reason",
     ];
 
     [Fact]

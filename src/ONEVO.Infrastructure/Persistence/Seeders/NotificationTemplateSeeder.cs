@@ -440,6 +440,18 @@ public class NotificationTemplateSeeder : IHostedService
             },
             new()
             {
+                Id = Guid.NewGuid(), Code = "time_off_cover_asked",
+                InAppTitleTemplate = "Can you cover?",
+                InAppBodyTemplate = "{{message}}"
+            },
+            new()
+            {
+                Id = Guid.NewGuid(), Code = "time_off_cover_updated",
+                InAppTitleTemplate = "Task cover",
+                InAppBodyTemplate = "{{message}}"
+            },
+            new()
+            {
                 Id = Guid.NewGuid(), Code = "leave_request_decision_undone",
                 InAppTitleTemplate = "Time off decision undone",
                 InAppBodyTemplate = "The {{decision}} of your {{leaveType}} from {{startDate}} was undone. Your request is pending again."

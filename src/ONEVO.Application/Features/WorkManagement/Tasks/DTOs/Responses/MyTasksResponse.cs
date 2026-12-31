@@ -9,6 +9,7 @@ public sealed record MyTaskItem(
     Guid ProjectId,
     string ProjectName,
     Guid ObjectiveId,
-    string Priority);
+    string Priority,
+    bool IsCovering = false);
 
 public sealed record MyTasksResponse(IReadOnlyList<MyTaskItem> Tasks);

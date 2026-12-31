@@ -139,6 +139,9 @@ public interface IWorkTaskRepository
     /// tasks due within the upcoming window. For the My Tasks dashboard widget.</summary>
     Task<IReadOnlyList<MyTaskRow>> GetMyActiveTasksAsync(Guid tenantId, Guid employeeId, DateOnly upcomingCutoff, CancellationToken ct = default);
 
+    /// <summary>The same rows for the given tasks, whoever they are assigned to: the tasks someone covers today.</summary>
+    Task<IReadOnlyList<MyTaskRow>> GetActiveTasksAsync(Guid tenantId, IReadOnlyCollection<Guid> taskIds, DateOnly upcomingCutoff, CancellationToken ct = default);
+
     /// <summary>Every not-soft-deleted task assigned to this employee, regardless of due date -
     /// for the Task Progress dashboard widget's overall completion breakdown.</summary>
     Task<IReadOnlyList<TaskProgressRow>> GetMyTaskProgressRowsAsync(Guid tenantId, Guid employeeId, CancellationToken ct = default);

@@ -97,10 +97,17 @@ public class EfWorkTaskRepository : IWorkTaskRepository
             .ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<MyTaskRow>> GetMyActiveTasksAsync(Guid tenantId, Guid employeeId, DateOnly upcomingCutoff, CancellationToken ct = default)
+    public Task<IReadOnlyList<MyTaskRow>> GetMyActiveTasksAsync(Guid tenantId, Guid employeeId, DateOnly upcomingCutoff, CancellationToken ct = default)
+        => ActiveTasksAsync(
+            _db.WorkTasks.Where(t => _db.TaskAssignments.Any(a => a.TaskId == t.Id && a.EmployeeId == employeeId)), tenantId, upcomingCutoff, ct);
+
+    public Task<IReadOnlyList<MyTaskRow>> GetActiveTasksAsync(Guid tenantId, IReadOnlyCollection<Guid> taskIds, DateOnly upcomingCutoff, CancellationToken ct = default)
+        => ActiveTasksAsync(_db.WorkTasks.Where(t => taskIds.Contains(t.Id)), tenantId, upcomingCutoff, ct);
+
+    private async Task<IReadOnlyList<MyTaskRow>> ActiveTasksAsync(IQueryable<WorkTask> tasks, Guid tenantId, DateOnly upcomingCutoff, CancellationToken ct)
     {
         return await (
-            from t in _db.WorkTasks.AsNoTracking()
+            from t in tasks.AsNoTracking()
             join s in _db.TaskStatuses.AsNoTracking() on t.StatusId equals s.Id
             join p in _db.Projects.AsNoTracking() on t.ProjectId equals p.Id
             where t.TenantId == tenantId
@@ -112,7 +119,6 @@ public class EfWorkTaskRepository : IWorkTaskRepository
                   // status column - status is a manual/customizable signal, progress is the
                   // objective one, so either being "done" should exclude it from "my active tasks".
                   && t.ProgressPercent < 100
-                  && _db.TaskAssignments.Any(a => a.TaskId == t.Id && a.EmployeeId == employeeId)
             orderby t.DueDate
             select new MyTaskRow(t.Id, t.ShortId, t.Title, t.DueDate!.Value, t.ProjectId, p.Name, t.ObjectiveId, t.Priority)
         ).ToListAsync(ct);

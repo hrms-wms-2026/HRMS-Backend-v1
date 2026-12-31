@@ -8,6 +8,7 @@ using ONEVO.Application.Features.Leave.Approval.Helpers;
 using ONEVO.Application.Features.Leave.Approval.Mappers;
 using ONEVO.Application.Features.Leave.Approval.RepositoryInterfaces;
 using ONEVO.Application.Features.Leave.Approval.Services;
+using ONEVO.Application.Features.Leave.Covering;
 using ONEVO.Application.Features.Leave.Request.Services;
 using ONEVO.Domain.Features.Leave.Common;
 using ONEVO.Application.Features.Leave.Approval.Services;
@@ -109,6 +110,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
     private readonly ILeaveRequestConflictProvider _conflicts;
     private readonly IDateTimeProvider _clock;
     private readonly ILeaveBlackoutWarningService _blackouts;
+    private readonly TaskCoverService? _covers;
 
     public GetLeaveApprovalDetailQueryHandler(
         ICurrentUser currentUser,
@@ -116,8 +118,10 @@ public sealed class GetLeaveApprovalDetailQueryHandler
         ILeaveApprovalRepository repository,
         ILeaveRequestConflictProvider conflicts,
         IDateTimeProvider clock,
-        ILeaveBlackoutWarningService blackouts)
+        ILeaveBlackoutWarningService blackouts,
+        TaskCoverService? covers = null)
     {
+        _covers = covers;
         _clock = clock;
         _blackouts = blackouts;
         _currentUser = currentUser;
@@ -199,6 +203,7 @@ public sealed class GetLeaveApprovalDetailQueryHandler
             canDecide,
             canChangeDecision,
             employee is not null && TimeOffInformRules.CanInform(state, employee.Id, _currentUser, _clock.UtcNow),
-            state.ApprovalMode));
+            state.ApprovalMode,
+            _covers is null ? null : await _covers.DescribeAsync(state.Request, state.Employee, ct)));
     }
 }

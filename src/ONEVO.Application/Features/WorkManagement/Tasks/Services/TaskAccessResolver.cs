@@ -19,11 +19,12 @@ public sealed class TaskAccessResolver : ITaskAccessResolver
     private readonly IProjectMemberRepository _members;
     private readonly IWorkHierarchyService _hierarchy;
     private readonly IPermissionResolver _permissionResolver;
+    private readonly ITaskCoverReader? _covers;
 
     public TaskAccessResolver(
         ICallerIdentityResolver identity, IWorkTaskRepository tasks, IProjectRepository projects,
         IProjectMemberRepository members, IPermissionResolver permissionResolver,
-        IWorkHierarchyService hierarchy)
+        IWorkHierarchyService hierarchy, ITaskCoverReader? covers = null)
     {
         _identity = identity;
         _tasks = tasks;
@@ -31,6 +32,7 @@ public sealed class TaskAccessResolver : ITaskAccessResolver
         _members = members;
         _hierarchy = hierarchy;
         _permissionResolver = permissionResolver;
+        _covers = covers;
     }
 
     public async Task<Result<TaskAccessContext>> ResolveViewableTaskAsync(
@@ -60,7 +62,7 @@ public sealed class TaskAccessResolver : ITaskAccessResolver
                 || await _tasks.IsAssignedToEmployeeAsync(task.Id, callerEmployeeId.Value, ct))
                 return Result<TaskAccessContext>.Success(new TaskAccessContext(task, callerEmployeeId.Value));
 
-            return Result<TaskAccessContext>.NotFound("Task not found.");
+            return await CoveringOrNotFoundAsync(tenantId, task, callerEmployeeId.Value, ct);
         }
 
         if (!hasReadPermission)
@@ -69,11 +71,17 @@ public sealed class TaskAccessResolver : ITaskAccessResolver
                 (await _hierarchy.LoadTreeAsync(tenantId, project.Id, ct)).AtOrBelow(
                     await _members.GetActiveObjectiveIdsForEmployeeInProjectAsync(tenantId, project.Id, callerEmployeeId.Value, ct));
             if (!accessibleObjectiveIds.Contains(task.ObjectiveId))
-                return Result<TaskAccessContext>.NotFound("Task not found.");
+                return await CoveringOrNotFoundAsync(tenantId, task, callerEmployeeId.Value, ct);
         }
 
         return Result<TaskAccessContext>.Success(new TaskAccessContext(task, callerEmployeeId.Value));
     }
+
+    /// <summary>Someone covering this task today may open it without being in the project; nothing else opens up.</summary>
+    private async Task<Result<TaskAccessContext>> CoveringOrNotFoundAsync(Guid tenantId, WorkTask task, Guid employeeId, CancellationToken ct)
+        => _covers is not null && await _covers.IsCoveringAsync(tenantId, task.Id, employeeId, ct)
+            ? Result<TaskAccessContext>.Success(new TaskAccessContext(task, employeeId))
+            : Result<TaskAccessContext>.NotFound("Task not found.");
 
     public async Task<IReadOnlyList<WorkTask>> ResolveViewableTasksAsync(
         Guid tenantId, Guid userId, IReadOnlyList<WorkTask> tasks, CancellationToken ct = default)

@@ -30,6 +30,8 @@ public static class LeaveInboxActions
     /// <summary>Opens the "Let others know?" popup. It has its own Leave endpoint, not an Inbox action to run: telling
     /// people is not a decision, so it is not in the journal and cannot be undone.</summary>
     public const string InformOthers = "inform_others";
+    /// <summary>Opens the cover picker for tasks nobody covers. Like InformOthers it has its own Leave endpoint.</summary>
+    public const string ChooseCover = "choose_cover";
 }
 
 public sealed record LeaveApproverRowSnapshot(Guid Id, Guid ApproverEmployeeId, string Status, string? Comment, DateTimeOffset? DecidedAt);

@@ -302,6 +302,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
     public DbSet<LeaveRequestApprover> LeaveRequestApprovers => Set<LeaveRequestApprover>();
     public DbSet<LeaveRequestInformedPerson> LeaveRequestInformedPeople => Set<LeaveRequestInformedPerson>();
+    public DbSet<LeaveTaskCover> LeaveTaskCovers => Set<LeaveTaskCover>();
+    public DbSet<LeaveTaskCoverTask> LeaveTaskCoverTasks => Set<LeaveTaskCoverTask>();
     public DbSet<LeaveRequestDocument> LeaveRequestDocuments => Set<LeaveRequestDocument>();
     public DbSet<LeaveApprovalDelegate> LeaveApprovalDelegates => Set<LeaveApprovalDelegate>();
     public DbSet<LeaveBalanceAudit> LeaveBalanceAudits => Set<LeaveBalanceAudit>();

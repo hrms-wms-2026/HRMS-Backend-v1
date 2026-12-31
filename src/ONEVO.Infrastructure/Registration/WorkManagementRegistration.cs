@@ -256,6 +256,7 @@ internal static class WorkManagementRegistration
         services.AddScoped<ISprintWriteService, SprintWriteService>();
         services.AddScoped<ISprintActionSubmitter, SprintActionSubmitter>();
         services.AddScoped<ITaskAccessResolver, TaskAccessResolver>();
+        services.AddScoped<ITaskCoverReader, ONEVO.Infrastructure.Persistence.Repositories.Leave.Covering.EfTaskCoverReader>();
 
         return services;
     }

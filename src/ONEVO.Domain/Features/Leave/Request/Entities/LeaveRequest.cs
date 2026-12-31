@@ -29,6 +29,9 @@ public class LeaveRequest : ITenantOwnedEntity
     /// <summary>Paid hours requested beyond the available balance at submission (0 when within it).
     /// Approving such a request takes the balance negative.</summary>
     public decimal ExceedsBalanceByHours { get; set; }
+
+    /// <summary>Why it was sent with tasks nobody covers. Only for the requester and the people who decide.</summary>
+    public string? NoCoverReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
 }

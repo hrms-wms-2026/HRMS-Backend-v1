@@ -68,6 +68,7 @@ public sealed class CancelLeaveRequestCommandHandler
     private readonly LeaveInboxEntrySync _inboxEntries;
     private readonly ITimeOffInformNotifier _informNotifier;
     private readonly ILeaveApproverUpdates _approverUpdates;
+    private readonly ONEVO.Application.Features.Leave.Covering.TaskCoverService? _covers;
 
     public CancelLeaveRequestCommandHandler(
         ICurrentUser currentUser,
@@ -86,7 +87,8 @@ public sealed class CancelLeaveRequestCommandHandler
         IOptions<LeaveCancellationOptions> options,
         LeaveInboxEntrySync inboxEntries,
         ITimeOffInformNotifier informNotifier,
-        ILeaveApproverUpdates approverUpdates)
+        ILeaveApproverUpdates approverUpdates,
+        ONEVO.Application.Features.Leave.Covering.TaskCoverService? covers = null)
     {
         _currentUser = currentUser;
         _employees = employees;
@@ -104,6 +106,7 @@ public sealed class CancelLeaveRequestCommandHandler
         _inboxEntries = inboxEntries;
         _informNotifier = informNotifier;
         _approverUpdates = approverUpdates;
+        _covers = covers;
         _options = options.Value;
     }
 
@@ -273,6 +276,8 @@ public sealed class CancelLeaveRequestCommandHandler
         // it is not confirmed, and hear now that it will not happen.
         await _informNotifier.TellAboutChangeAsync(
             state.Request, state.Employee, isPartial ? TimeOffChange.Shortened : TimeOffChange.Cancelled, ct);
+        if (_covers is not null)
+            await (isPartial ? _covers.ShortenedAsync(state.Request, state.Employee, ct) : _covers.EndedAsync(state.Request, state.Employee, ct));
 
         await _inboxEntries.StageAsync(_currentUser.TenantId, state.Request.Id, ct);
         try

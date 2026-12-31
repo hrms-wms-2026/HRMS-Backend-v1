@@ -87,7 +87,7 @@ public sealed class NotificationTemplateSeederTests : IDisposable
         Assert.Contains("conversation_member_added", codes);
         Assert.Contains("conversation_mentioned", codes);
         Assert.Contains("conversation_message_received", codes);
-        Assert.Equal(70, codes.Count);
+        Assert.Equal(72, codes.Count);
         var expectedCodes = new[]
         {
             "work_task_creation_request_created",
@@ -151,6 +151,8 @@ public sealed class NotificationTemplateSeederTests : IDisposable
             "calendar_exception_escalated",
             "work_monitor_alert_escalated",
             "leave_request_decision_undone",
+            "time_off_cover_asked",
+            "time_off_cover_updated",
             "time_off_informed",
             "time_off_informed_changed",
             "support_ticket_replied",

@@ -90,4 +90,23 @@ public sealed class GetMyActiveTasksQueryHandlerTests
         Assert.True(result.IsSuccess);
         _tasks.VerifyAll();
     }
+
+    [Fact]
+    public async Task Handle_ListsTasksCoveredTodayAmongTheCallersOwn()
+    {
+        var (own, covered, project, objective) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var covers = new Mock<ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader>();
+        covers.Setup(x => x.ListCoveredTaskIdsAsync(TenantId, EmployeeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HashSet<Guid> { covered });
+        BuildSut();
+        _tasks.Setup(x => x.GetMyActiveTasksAsync(TenantId, EmployeeId, It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new MyTaskRow(own, "T-1", "Mine", new DateOnly(2026, 8, 29), project, "Site", objective, "low")]);
+        _tasks.Setup(x => x.GetActiveTasksAsync(TenantId, It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == covered), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new MyTaskRow(covered, "T-2", "Theirs", new DateOnly(2026, 8, 28), project, "Site", objective, "low")]);
+        var sut = new GetMyActiveTasksQueryHandler(_currentUser.Object, _dateTime.Object, _identity.Object, _tasks.Object, covers.Object);
+
+        var result = await sut.Handle(new GetMyActiveTasksQuery(), CancellationToken.None);
+
+        Assert.Equal([(covered, true), (own, false)], result.Value!.Tasks.Select(t => (t.TaskId, t.IsCovering)));
+    }
 }

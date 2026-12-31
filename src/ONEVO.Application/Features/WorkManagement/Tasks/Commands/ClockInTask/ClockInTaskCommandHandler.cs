@@ -19,11 +19,13 @@ public class ClockInTaskCommandHandler : IRequestHandler<ClockInTaskCommand, Res
     private readonly ITaskStatusRepository _statuses;
     private readonly ITaskStatusChangeLogRepository _statusChangeLogs;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader? _covers;
 
     public ClockInTaskCommandHandler(
         ICurrentUser currentUser, ICallerIdentityResolver identity, IWorkTaskRepository tasks,
         ITaskAssignmentRepository assignments, ITaskClockingSessionRepository sessions,
-        ITaskStatusRepository statuses, ITaskStatusChangeLogRepository statusChangeLogs, IUnitOfWork unitOfWork)
+        ITaskStatusRepository statuses, ITaskStatusChangeLogRepository statusChangeLogs, IUnitOfWork unitOfWork,
+        ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader? covers = null)
     {
         _currentUser = currentUser;
         _identity = identity;
@@ -33,6 +35,7 @@ public class ClockInTaskCommandHandler : IRequestHandler<ClockInTaskCommand, Res
         _statuses = statuses;
         _statusChangeLogs = statusChangeLogs;
         _unitOfWork = unitOfWork;
+        _covers = covers;
     }
 
     public async Task<Result<ClockInTaskResponse>> Handle(ClockInTaskCommand request, CancellationToken ct)
@@ -49,7 +52,8 @@ public class ClockInTaskCommandHandler : IRequestHandler<ClockInTaskCommand, Res
         if (task is null)
             return Result<ClockInTaskResponse>.NotFound("Task not found.");
 
-        if (await _assignments.GetByTaskAndEmployeeAsync(task.Id, callerEmployeeId.Value, ct) is null)
+        if (await _assignments.GetByTaskAndEmployeeAsync(task.Id, callerEmployeeId.Value, ct) is null
+            && (_covers is null || !await _covers.IsCoveringAsync(tenantId, task.Id, callerEmployeeId.Value, ct)))
             return Result<ClockInTaskResponse>.Forbidden("Only an assignee of this task can clock in.");
 
         if (task.ProgressPercent == 100)
