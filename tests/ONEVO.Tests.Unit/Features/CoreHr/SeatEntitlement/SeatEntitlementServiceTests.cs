@@ -4,6 +4,7 @@ using Moq;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Lookups;
 using ONEVO.Infrastructure.Persistence;
 using ONEVO.Infrastructure.Persistence.Interceptors;
 using ONEVO.Infrastructure.Services.CoreHr.SeatEntitlement;
@@ -75,6 +76,51 @@ public sealed class SeatEntitlementServiceTests
         Assert.Equal(2, decision.ActiveEmployeeCount);
     }
 
+    [Theory]
+    [InlineData(EmploymentStatusIds.Active, true)]
+    [InlineData(EmploymentStatusIds.OnLeave, true)]
+    [InlineData(EmploymentStatusIds.Suspended, true)]
+    [InlineData(EmploymentStatusIds.Terminated, false)]
+    [InlineData(EmploymentStatusIds.Offboarding, true)]
+    [InlineData(EmploymentStatusIds.Resigned, false)]
+    public async Task EvaluateAsync_GivesTheSeatBack_OnlyWhenTheEmployeeHasLeft(int statusId, bool usesSeat)
+    {
+        await using var db = BuildInMemoryDb();
+        var tenantId = Guid.NewGuid();
+        db.Employees.Add(NewEmployee(tenantId, statusId));
+        db.Set<TenantSubscription>().Add(NewSubscription(tenantId, includedSeats: 1, overageAllowed: false));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var decision = await new SeatEntitlementService(db).EvaluateAsync(tenantId, CancellationToken.None);
+
+        Assert.Equal(usesSeat ? 1 : 0, decision.ActiveEmployeeCount);
+        Assert.Equal(usesSeat ? SeatDecisionStatus.Blocked : SeatDecisionStatus.Approved, decision.Status);
+    }
+
+    [Fact]
+    public async Task GetUsageAsync_MatchesEvaluateAsync_ForEveryTenantOnThePage()
+    {
+        await using var db = BuildInMemoryDb();
+        var mixed = Guid.NewGuid();
+        var noSubscription = Guid.NewGuid();
+        var empty = Guid.NewGuid();
+        db.Employees.AddRange(Enumerable.Range(1, 6).Select(statusId => NewEmployee(mixed, statusId)));
+        db.Employees.Add(NewEmployee(noSubscription));
+        db.Set<TenantSubscription>().AddRange(NewSubscription(mixed, includedSeats: 20), NewSubscription(empty));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var service = new SeatEntitlementService(db);
+
+        var usage = await service.GetUsageAsync([mixed, noSubscription, empty], CancellationToken.None);
+
+        Assert.Equal(new SeatUsage(4, 20), usage[mixed]);
+        Assert.Equal(new SeatUsage(1, null), usage[noSubscription]);
+        Assert.Equal(new SeatUsage(0, null), usage[empty]);
+        foreach (var (tenantId, seats) in usage)
+            Assert.Equal((await service.EvaluateAsync(tenantId, CancellationToken.None)).ActiveEmployeeCount, seats.UsedSeats);
+    }
+
     [Fact]
     public async Task EvaluateAsync_ReturnsBlocked_WhenCapacityIsExhaustedAndOverageIsDisabled()
     {
@@ -138,7 +184,7 @@ public sealed class SeatEntitlementServiceTests
         OverageAllowed = overageAllowed,
     };
 
-    private static EmployeeEntity NewEmployee(Guid tenantId) => new()
+    private static EmployeeEntity NewEmployee(Guid tenantId, int statusId = EmploymentStatusIds.Active) => new()
     {
         Id = Guid.NewGuid(),
         TenantId = tenantId,
@@ -148,6 +194,7 @@ public sealed class SeatEntitlementServiceTests
         LastName = "Employee",
         Email = $"{Guid.NewGuid():N}@test.dev",
         HireDate = DateOnly.FromDateTime(DateTime.UtcNow),
+        EmploymentStatusId = statusId,
     };
 
     private static OnboardingDraft NewDraft(Guid tenantId, string status) => new()

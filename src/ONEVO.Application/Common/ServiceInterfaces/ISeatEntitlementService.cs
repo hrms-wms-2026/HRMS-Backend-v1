@@ -26,7 +26,16 @@ public record SeatDecision(
     bool RequestSeatIncreaseAvailable,
     string Reason);
 
+/// <param name="UsedSeats">Employees using a seat, the same number as SeatDecision.ActiveEmployeeCount.</param>
+/// <param name="IncludedSeats">Null when the tenant has no seat number yet.</param>
+public record SeatUsage(int UsedSeats, int? IncludedSeats);
+
 public interface ISeatEntitlementService
 {
     Task<SeatDecision> EvaluateAsync(Guid tenantId, CancellationToken ct = default);
+
+    /// <summary>Seat usage for a page of tenants, with one entry per given id. The number of queries does
+    /// not depend on the number of tenants.</summary>
+    Task<IReadOnlyDictionary<Guid, SeatUsage>> GetUsageAsync(
+        IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default);
 }

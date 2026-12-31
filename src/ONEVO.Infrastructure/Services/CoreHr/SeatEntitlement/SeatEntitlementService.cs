@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ONEVO.Application.Common.ServiceInterfaces;
+using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
 using ONEVO.Infrastructure.Persistence;
 
@@ -26,7 +27,10 @@ public class SeatEntitlementService : ISeatEntitlementService
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
 
-        var activeEmployeeCount = await _db.Employees.AsNoTracking().CountAsync(e => e.TenantId == tenantId, ct);
+        var activeEmployeeCount = await _db.Employees
+            .AsNoTracking()
+            .Where(EmployeeSeatRule.UsesSeat)
+            .CountAsync(e => e.TenantId == tenantId, ct);
 
         const int pendingReservedSeats = 0;
 
@@ -68,5 +72,33 @@ public class SeatEntitlementService : ISeatEntitlementService
         return new SeatDecision(SeatDecisionStatus.Blocked, subscription.IncludedSeats,
             activeEmployeeCount, pendingReservedSeats, 0, false, true,
             "All included seats are in use and overage is disabled.");
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, SeatUsage>> GetUsageAsync(
+        IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default)
+    {
+        if (tenantIds.Count == 0)
+            return new Dictionary<Guid, SeatUsage>();
+
+        var usedSeats = await _db.Employees
+            .AsNoTracking()
+            .Where(EmployeeSeatRule.UsesSeat)
+            .Where(e => tenantIds.Contains(e.TenantId))
+            .GroupBy(e => e.TenantId)
+            .Select(g => new { TenantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenantId, x => x.Count, ct);
+
+        var subscriptions = await _db.Set<TenantSubscription>()
+            .AsNoTracking()
+            .Where(s => tenantIds.Contains(s.TenantId))
+            .Select(s => new { s.TenantId, s.IncludedSeats })
+            .ToListAsync(ct);
+        var includedSeats = subscriptions
+            .GroupBy(s => s.TenantId)
+            .ToDictionary(g => g.Key, g => g.First().IncludedSeats);
+
+        return tenantIds.Distinct().ToDictionary(
+            id => id,
+            id => new SeatUsage(usedSeats.GetValueOrDefault(id), includedSeats.GetValueOrDefault(id)));
     }
 }

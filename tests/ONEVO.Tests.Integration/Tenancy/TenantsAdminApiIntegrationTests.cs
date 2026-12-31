@@ -1,13 +1,24 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.SharedPlatform.Entities;
+using ONEVO.Domain.Lookups;
+using ONEVO.Infrastructure.ExternalServices.Messaging;
+using ONEVO.Infrastructure.Identity.CurrentUser;
+using ONEVO.Infrastructure.Identity.Tenancy;
+using ONEVO.Infrastructure.Identity.Time;
 using ONEVO.Infrastructure.Persistence;
+using ONEVO.Infrastructure.Persistence.Interceptors;
+using ONEVO.Infrastructure.Services.CoreHr.SeatEntitlement;
 using ONEVO.Tests.Integration.Support;
 using Xunit;
 
@@ -30,12 +41,14 @@ public sealed class TenantsAdminApiIntegrationTestsFixture : IAsyncLifetime
     private HttpClient _client = null!;
     private Guid _planId;
 
+    public string ConnectionString { get; private set; } = null!;
     public HttpClient Client => _client;
     public AdminTestFactory Factory => _factory;
 
     public async Task InitializeAsync()
     {
         var connectionString = await SharedSqlServerTemplate.CreateDatabaseAsync();
+        ConnectionString = connectionString;
         _environmentScope = new IntegrationTestEnvironmentScope(connectionString);
         _factory = new AdminTestFactory(connectionString);
 
@@ -167,6 +180,90 @@ public sealed class TenantsAdminApiIntegrationTests : IClassFixture<TenantsAdmin
         body.GetProperty("total").GetInt32().Should().BeGreaterThan(0);
         var items = body.GetProperty("items").EnumerateArray().ToList();
         items.Should().Contain(i => i.GetProperty("slug").GetString() == "list-co");
+    }
+
+    [Fact]
+    public async Task GetTenants_ShowsTheSameSeatNumbersAsTheSubscriptionPanel_ForMixedStatuses()
+    {
+        var mixed = await _fixture.CreateDraftAsync("seats-mixed", "Seats Mixed");
+        var empty = await _fixture.CreateDraftAsync("seats-empty", "Seats Empty");
+        await SeedEmployeesInEveryStatusAsync(mixed, includedSeats: 20);
+
+        var list = await _fixture.ReadJsonAsync(
+            await _fixture.Client.GetAsync("/admin/v1/tenants?search=seats-&page=1&page_size=10"));
+        var items = list.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetGuid());
+        var panel = await _fixture.ReadJsonAsync(
+            await _fixture.Client.GetAsync($"/admin/v1/tenants/{mixed}/subscription"));
+
+        // Active, on leave, suspended and offboarding use a seat; terminated and resigned do not.
+        items[mixed].GetProperty("employeeCount").GetInt32().Should().Be(4);
+        items[mixed].GetProperty("includedSeats").GetInt32().Should().Be(20);
+        panel.GetProperty("used_seats").GetInt32().Should().Be(4);
+        items[empty].GetProperty("employeeCount").GetInt32().Should().Be(0);
+        items[empty].GetProperty("includedSeats").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task SeatUsage_RunsOneCountQuery_HoweverManyTenantsAreOnThePage()
+    {
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+            ids.Add(await _fixture.CreateDraftAsync($"seat-query-{i}", $"Seat Query {i}"));
+        var sql = new SqlTextInterceptor();
+        await using var db = NewContext(sql);
+
+        await new SeatEntitlementService(db).GetUsageAsync(ids);
+
+        sql.Commands.Should().HaveCount(2, "one grouped employee count and one seat number lookup");
+        sql.Commands.Count(c => c.Contains("COUNT", StringComparison.OrdinalIgnoreCase)).Should().Be(1);
+    }
+
+    private async Task SeedEmployeesInEveryStatusAsync(Guid tenantId, int includedSeats)
+    {
+        await using var db = NewContext();
+        for (var statusId = EmploymentStatusIds.Active; statusId <= EmploymentStatusIds.Resigned; statusId++)
+        {
+            db.Employees.Add(new Employee
+            {
+                Id = Guid.NewGuid(), TenantId = tenantId, UserId = TestUsers.New(db, tenantId),
+                EmployeeNumber = $"EMP-{statusId}", FirstName = "Seat", LastName = $"Status{statusId}",
+                Email = $"seat-{statusId}-{tenantId:N}@test.dev", EmploymentTypeId = 1, EmploymentStatusId = statusId,
+                HireDate = new DateOnly(2025, 1, 1)
+            });
+        }
+
+        var subscription = await db.TenantSubscriptions.SingleAsync(s => s.TenantId == tenantId);
+        subscription.IncludedSeats = includedSeats;
+        await db.SaveChangesAsync();
+    }
+
+    private ApplicationDbContext NewContext(IInterceptor? interceptor = null)
+    {
+        var clock = new SystemDateTimeProvider();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseTestSqlServer(_fixture.ConnectionString)
+            .UseSnakeCaseNamingConvention();
+        if (interceptor is not null)
+            options.AddInterceptors(interceptor);
+        return new ApplicationDbContext(
+            options.Options,
+            new AuditableEntityInterceptor(new AnonymousCurrentUser(), clock),
+            new SoftDeleteInterceptor(clock),
+            new DomainEventDispatchInterceptor(new NoOpPublisher()),
+            new TenantContextAccessor());
+    }
+
+    private sealed class SqlTextInterceptor : DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
     }
 
     [Fact]

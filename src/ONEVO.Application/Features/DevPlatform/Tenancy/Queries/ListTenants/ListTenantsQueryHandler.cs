@@ -1,5 +1,6 @@
 using MediatR;
 using ONEVO.Application.Common.Models;
+using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.DTOs.Responses;
 using ONEVO.Application.Features.DevPlatform.Tenancy.Mappers;
 using ONEVO.Application.Features.DevPlatform.Subscription.RepositoryInterfaces;
@@ -16,11 +17,16 @@ public class ListTenantsQueryHandler
 
     private readonly ITenantRepository _tenants;
     private readonly ITenantSubscriptionRepository _subscriptions;
+    private readonly ISeatEntitlementService _seats;
 
-    public ListTenantsQueryHandler(ITenantRepository tenants, ITenantSubscriptionRepository subscriptions)
+    public ListTenantsQueryHandler(
+        ITenantRepository tenants,
+        ITenantSubscriptionRepository subscriptions,
+        ISeatEntitlementService seats)
     {
         _tenants = tenants;
         _subscriptions = subscriptions;
+        _seats = seats;
     }
 
     public async Task<Result<TenantListResponseDto>> Handle(
@@ -54,9 +60,17 @@ public class ListTenantsQueryHandler
             string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(),
             ct);
 
-        var testTenantIds = await _subscriptions.GetTestTenantIdsAsync(tenants.Select(t => t.Id).ToList(), ct);
+        var tenantIds = tenants.Select(t => t.Id).ToList();
+        var testTenantIds = await _subscriptions.GetTestTenantIdsAsync(tenantIds, ct);
+        // Same service as the Subscription panel, so the list and the panel always show the same number.
+        var seatUsage = await _seats.GetUsageAsync(tenantIds, ct);
         var items = tenants
-            .Select(t => TenancyMapper.ToListItemDto(t) with { IsTest = testTenantIds.Contains(t.Id) })
+            .Select(t => TenancyMapper.ToListItemDto(t) with
+            {
+                IsTest = testTenantIds.Contains(t.Id),
+                EmployeeCount = seatUsage[t.Id].UsedSeats,
+                IncludedSeats = seatUsage[t.Id].IncludedSeats,
+            })
             .ToList();
 
         return Result<TenantListResponseDto>.Success(TenancyMapper.ToListResponseDto(items, total, page, size));
