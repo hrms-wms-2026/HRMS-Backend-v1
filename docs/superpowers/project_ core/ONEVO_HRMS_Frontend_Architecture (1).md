@@ -1,5 +1,7 @@
 # ONEVO HRMS — Frontend Architecture Document
 
+> **Old copy. Do not use.** The maintained version is `docs/core/ARCHITECTURE.md` in the tenant frontend repository. This file is kept for history and is not updated.
+
 > **Product:** ONEVO HRMS — Multi-Tenant B2B SaaS Platform  
 > **Stack:** Angular 21.x · TypeScript ≥5.9 <6 · Node.js ^20.19 | ^22.12 | ^24 · RxJS · NgRx Signal Store · Tailwind CSS · Custom CSS  
 > **Scale:** Large-scale · ~1000 users · Long-term maintained  

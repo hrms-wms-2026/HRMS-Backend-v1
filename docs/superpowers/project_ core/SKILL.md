@@ -28,7 +28,7 @@ Angular Frontend
   -> Application use case
   -> Application-owned interface
   -> Infrastructure implementation
-  -> PostgreSQL / Cloudflare R2 / external provider
+  -> SQL Server / Cloudflare R2 / external provider
   -> typed DTO / structured error
   -> Angular data-access layer
   -> Signal Store
@@ -50,12 +50,12 @@ The backend uses:
 - ASP.NET Core Web API.
 - Clean Architecture.
 - CQRS through MediatR.
-- PostgreSQL through EF Core and Npgsql.
+- SQL Server through EF Core.
 - FluentValidation.
 - Serilog with correlation IDs.
 - Application-owned repository and service interfaces.
 - Infrastructure-owned implementations.
-- Layered tenant isolation using tenant resolution, tenant context, application checks, EF Core query filters, and PostgreSQL Row-Level Security.
+- Layered tenant isolation using tenant resolution, tenant context, application checks, EF Core query filters, and SQL Server Row-Level Security.
 - Secure browser cookie sessions backed by server-side session state.
 
 ### 2.2 Frontend architecture
@@ -81,8 +81,8 @@ ONEVO browser authentication uses **server-side secure cookie sessions with slid
 
 The following are mandatory:
 
-- Tenant browser session cookie: `onevo_session`.
-- Tenant CSRF cookie: `onevo_csrf` or the exact repository-configured equivalent.
+- Tenant browser session cookie: `crownus_session`.
+- Tenant CSRF cookie: `crownus_csrf`.
 - Admin browser session cookie: `admin_session`.
 - Admin CSRF cookie: `admin_csrf` or the exact repository-configured equivalent.
 - Session state is authoritative on the server through ASP.NET Core Cookie Authentication and a database-backed session store such as `ITicketStore`.
@@ -212,7 +212,7 @@ Prefer a focused, complete change over a broad rewrite.
 
 ```text
 ONEVO.Api
-  -> HTTP host, middleware, controllers, auth, CORS, Swagger, health
+  -> HTTP host, middleware, controllers, auth, CORS, rate limiting, health
 
 ONEVO.Application
   -> commands, queries, handlers, validators, DTOs, mappers, interfaces
@@ -221,7 +221,7 @@ ONEVO.Domain
   -> entities, domain events, business invariants, shared domain primitives
 
 ONEVO.Infrastructure
-  -> EF Core, PostgreSQL, repositories, sessions, security, external providers
+  -> EF Core, SQL Server, repositories, sessions, security, external providers
 ```
 
 Allowed dependency direction:
@@ -296,11 +296,11 @@ Platform/admin routes:
 Rules:
 
 - Admin controllers belong under `Controllers/Admin/{Feature}/{SubFeature}`.
-- Customer controllers belong under `Controllers/Customer/{Feature}/{SubFeature}` as the codebase migrates to the canonical structure.
+- Tenant (customer) controllers belong under `Controllers/Tenant/{Feature}/{SubFeature}`.
 - Tenant hosts must not access admin routes.
 - Admin hosts must not access tenant routes.
 - Breaking API changes require a new API version.
-- Swagger/OpenAPI must reflect every public contract change.
+- The committed OpenAPI documents (`docs/api/openapi`, generated at build time) must reflect every public contract change.
 
 ### 5.3 Thin controller example
 
@@ -570,7 +570,7 @@ src/ONEVO.Infrastructure/
   DependencyInjection.cs
 ```
 
-### 8.1 EF Core and PostgreSQL
+### 8.1 EF Core and SQL Server
 
 Rules:
 
@@ -680,8 +680,8 @@ Host/subdomain resolution
   -> authenticated session tenant check
   -> Application use-case tenant context
   -> EF Core tenant query filter
-  -> RLS session variable/interceptor
-  -> PostgreSQL RLS policy
+  -> TenantRlsInterceptor sets SESSION_CONTEXT
+  -> SQL Server RLS security policy
 ```
 
 Mandatory rules:
@@ -866,7 +866,7 @@ Rules:
 
 ### 13.4 Optimistic concurrency
 
-Use PostgreSQL `xmin` or the repository-approved explicit concurrency token for mutable aggregates.
+Use a SQL Server `rowversion` token (`HasRowVersionToken()`, column name `xmin`) for tables users edit through a form.
 
 Required for high-risk state such as:
 
@@ -919,7 +919,7 @@ Architecture principle:
 Frontend displays usage and upload state.
 Backend validates permission, quota, metadata, file rules, and authorization.
 Cloudflare R2 stores private file bytes.
-PostgreSQL stores metadata, ownership, status, quota, and audit information.
+The database stores metadata, ownership, status, quota, and audit information.
 ```
 
 Rules:
@@ -1607,7 +1607,7 @@ src/ONEVO.Infrastructure/Persistence/
   Configurations/Employees/Profile/EmployeeConfiguration.cs
   Repositories/Employees/Profile/EmployeeRepository.cs
 
-src/ONEVO.Api/Controllers/Customer/Employees/Profile/EmployeesController.cs
+src/ONEVO.Api/Controllers/Tenant/CoreHr/EmployeesController.cs
 
 tests/
   ONEVO.Tests.Unit/Features/Employees/Profile/CreateEmployeeCommandHandlerTests.cs
@@ -1733,7 +1733,7 @@ Cover:
 - CSRF protection.
 - Authorization.
 - Tenant isolation.
-- PostgreSQL behavior through Testcontainers for critical persistence.
+- SQL Server behavior through Testcontainers for critical persistence.
 - RLS/query filters.
 - Concurrency conflicts.
 - Idempotency.
@@ -1834,7 +1834,7 @@ axe accessibility tests
 
 Full stack:
 
-- Verify Swagger/OpenAPI.
+- Verify the OpenAPI documents.
 - Verify API/TypeScript contract alignment.
 - Verify migration generation and review.
 - Verify security headers/deployment configuration when affected.
@@ -1908,7 +1908,7 @@ A failed build or required test blocks merge and deployment.
 - [ ] Architecture tests protect new rule when appropriate.
 - [ ] Accessibility tests pass.
 - [ ] Build/lint/format/type checks pass.
-- [ ] Swagger and contract documentation are updated.
+- [ ] OpenAPI and contract documentation are updated.
 - [ ] Deployment/migration/rollback notes are provided when relevant.
 
 ---
@@ -2056,7 +2056,7 @@ HTTP Request
   -> Application handler
   -> Application-owned interface
   -> Infrastructure implementation
-  -> EF Core/PostgreSQL or external dependency
+  -> EF Core/SQL Server or external dependency
   -> Result/DTO
   -> HTTP response
 ```

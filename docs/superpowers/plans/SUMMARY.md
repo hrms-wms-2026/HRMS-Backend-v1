@@ -2,7 +2,7 @@
 
 **Purpose:** Dated implementation plans, one per feature/fix, following the header format in the `writing-plans` skill (Goal / Architecture / Tech Stack / Global Constraints / numbered tasks with checkboxes). Restructured on 2026-08-06 into `finished/` and `next/` — see `docs/superpowers/rules/FILE_CREATION_RULES.md` for the full file-creation/organization rule this follows.
 
-**Last updated:** 2026-09-22
+**Last updated:** 2026-12-23
 
 ## Layout
 
@@ -59,6 +59,7 @@
 | `2026-09-30-employee-work-activity-monitoring-backend.md` (Plan 4B, 6 tasks) | `next/` | pending (not started). Work & Activity agent cards: `work-activity/activity-by-hour`, `app-usage`, `work-pattern`; classifier focus-block count; `overview/activity` includes today. Requires Plan 3B |
 | `2026-09-30-employee-overview-signals-backend/` (part-1 expected working days, 4 tasks; part-2 signals endpoint, 3 tasks) | `next/` | pending — spec `specs/next/2026-09-30-employee-overview-signals-and-period-correctness-design.md` |
 | `2026-11-09-crownus-vm-deployment.md` (team-test deployment on vm-tic-incubato; Phases A-D) | `next/` | in progress. Phase A (2 code PRs) and Phase B (release package) done; on the server, the database, IIS, add-ons, API and both sites are set up; blocked on Azure ports 80/443 before HTTPS (Task 10). |
+| Phase 1 Core Documents Sync | `finished/2026-12-23/2026-12-23-phase1-core-docs-sync.md` | finished |
 
 See `finished/SUMMARY.md` for the full file-by-file list, grouped by date folder, of all files in that folder (kept short here to avoid duplicating the same list twice).
 

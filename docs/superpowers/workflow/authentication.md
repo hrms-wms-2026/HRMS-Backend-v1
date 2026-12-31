@@ -4,26 +4,30 @@ Source of truth: actual code in `HRMS-Backend-v1` (ASP.NET Core) and
 `Hrms--Web-application---front-end---v1` (Angular 21). No invented endpoints,
 classes, or behaviour. Gaps are marked **Not currently implemented**.
 
+Last checked against the code: 2026-12-23 (backend `development` at `fe4efaf76`).
+
 ## 1. Authentication Overview
 
-ONEVO uses **server-side cookie sessions only** — no JWT/access/refresh tokens
-are ever sent to the browser. Two independent cookie schemes exist:
-`TenantScheme` (cookie `onevo_session`) and `AdminScheme` (cookie
+ONEVO browsers use **server-side cookie sessions only** — no JWT/access/refresh tokens
+are ever sent to the browser. (The tray app is separate: it uses device JWTs under
+`TrayDeviceScheme`, see `docs/deployment/tray-device-jwt.md`.) Two independent cookie schemes exist:
+`TenantScheme` (cookie `crownus_session`) and `AdminScheme` (cookie
 `admin_session`), each backed by a custom `ITicketStore` that persists the
-session in PostgreSQL (`sessions` / `platform_user_sessions`) and rebuilds the
-user's claims (permissions included) **from the database on every request** —
-the cookie itself only carries an opaque, encrypted session key.
+session in SQL Server (`sessions` / `platform_user_sessions`) and rebuilds the
+user's claims (permissions included) **from the database** —
+the cookie itself only carries an opaque, encrypted session key. A rebuilt ticket is reused from an in-process cache for up
+to 30 seconds (`Auth:SessionTicketCache`); changes to sessions, roles and permissions evict it.
 
 - **Authentication** = proving identity (login, MFA, Google SSO) → a session row is created.
 - **Session validation** = on every request, `ITicketStore.RetrieveAsync` re-checks revocation/expiry and reloads claims.
 - **Authorization** = permission-code checks (`[RequirePermission]` / `[RequirePlatformPermission]`) against those freshly-loaded claims.
-- **Tenant isolation** = host-based tenant resolution + claim-vs-host cross-check + PostgreSQL RLS, independent of the above.
+- **Tenant isolation** = host-based tenant resolution + claim-vs-host cross-check + SQL Server RLS, independent of the above.
 
 End-to-end: browser submits credentials on the base/system host → backend
 validates and (if multi-tenant match, legal docs pending, or MFA enrolled)
 returns an intermediate state → once fully cleared, a **one-time exchange
 code** hands the browser off to the tenant's own subdomain, where the real
-`onevo_session`/`onevo_csrf` cookies are finally set → every subsequent
+`crownus_session`/`crownus_csrf` cookies are finally set → every subsequent
 request carries these cookies plus a mirrored CSRF header for mutations.
 
 ## 2. Authentication Components
@@ -39,9 +43,10 @@ request carries these cookies plus a mirrored CSRF header for mutations.
 | API | `HostTenantResolutionMiddleware`, `TenantEnforcementMiddleware`, `CsrfProtectionMiddleware`, `AuthRateLimitingMiddleware`, `PermissionVersionMiddleware` | Pipeline security stages (§5) |
 | Application | `BaseLoginCommand(Handler/Validator)`, `LoginContinuationService`, `TenantSessionExchangeService`, MFA/legal commands | Use-case orchestration |
 | Infrastructure | `TenantDatabaseTicketStore` / `AdminDatabaseTicketStore` | DB-backed `ITicketStore` implementations |
+| Infrastructure | `SessionTicketCache`, `SessionTicketCacheInvalidationInterceptor` | Short in-process ticket cache and its eviction |
 | Infrastructure | `BCryptPasswordHasher`, `BaseLoginFixedWorkVerifier`, `OtpNetTotpService` | Password hashing, timing-safe candidate check, TOTP MFA |
-| DB | `sessions`, `platform_user_sessions`, `tenant_session_exchange_challenges`, `mfa_challenges`, `users`, `roles`, `permissions`, `tenants` | Persistent auth state, all RLS-protected |
-| Cookies | `onevo_session`, `onevo_csrf`, `onevo_mfa`, `onevo_legal_pending`, `onevo_legal_csrf`, `admin_session`, `admin_csrf`, `admin_mfa` | See §6/§10 |
+| DB | `sessions`, `platform_user_sessions`, `tenant_session_exchange_challenges`, `mfa_challenges`, `users`, `roles`, `permissions`, `tenants` | Persistent auth state; the tenant-owned tables are RLS-protected |
+| Cookies | `crownus_session`, `crownus_csrf`, `crownus_mfa`, `crownus_legal_pending`, `crownus_legal_csrf`, `crownus_last_tenant` (hint only), `admin_session`, `admin_csrf`, `admin_mfa` | See §6/§10 |
 
 ## 3. Complete Login Workflow
 
@@ -54,8 +59,8 @@ request carries these cookies plus a mirrored CSRF header for mutations.
 7. Finalization mode is explicit, not host-inferred: `BaseDomainExchange` (base-host login) issues a 2-minute opaque exchange code and **does not** set any cookie; `TenantHostDirect` sets the real session immediately.
 8. Response (`AuthSessionResponseDto`) never includes tenant/user GUIDs or tokens — only `authenticated`, `user.email`, `permissions[]`, flags, and (for the exchange case) `redirect_required: true` + `continue_url`.
 9. Frontend `AuthStore.login()` patches state; `LoginComponent` reacts: `legalAcceptanceRequired` → navigate to `/auth/legal-consent`; `redirectRequired` → hard `window.location.href = continue_url` to the tenant subdomain's `/auth/continue`.
-10. `SessionExchangeComponent` (route `/auth/continue`) reads `?code=`, calls `sessionExchange(code)` → `POST {tenantHost}/api/v1/auth/session-exchange` → `ConsumeAsync` re-validates and finally sets `onevo_session` + `onevo_csrf` via `ILoginSessionMaterialFactory`. Navigates to `/dashboard`.
-11. Failure paths: invalid credentials → 401 generic message (enumeration-safe); missing legal docs → `legal_acceptance_required` branch; MFA enrolled → `mfa_required` branch with `onevo_mfa` cookie; rate limit → 429; expired/invalid exchange code → 401 shown as "sign-in link invalid or expired."
+10. `SessionExchangeComponent` (route `/auth/continue`) reads `?code=`, calls `sessionExchange(code)` → `POST {tenantHost}/api/v1/auth/session-exchange` → `ConsumeAsync` re-validates and finally sets `crownus_session` + `crownus_csrf` via `ILoginSessionMaterialFactory`. Navigates to `/dashboard`.
+11. Failure paths: invalid credentials → 401 generic message (enumeration-safe); missing legal docs → `legal_acceptance_required` branch; MFA enrolled → `mfa_required` branch with `crownus_mfa` cookie; rate limit → 429; expired/invalid exchange code → 401 shown as "sign-in link invalid or expired."
 
 ```mermaid
 sequenceDiagram
@@ -66,7 +71,7 @@ sequenceDiagram
   Sys-->>B: redirect_required, continue_url (no cookies yet)
   B->>Ten: GET /auth/continue?code=...  (hard navigation)
   Ten->>Ten: session-exchange consumes code
-  Ten-->>B: Set-Cookie onevo_session, onevo_csrf
+  Ten-->>B: Set-Cookie crownus_session, crownus_csrf
   B->>B: navigate /dashboard
 ```
 
@@ -80,46 +85,60 @@ Format: **METHOD /route** — purpose · auth · CSRF · request → handler · 
 
 **POST /api/v1/auth/login/google** — Google ID-token login, base-host only. AllowAnonymous · CSRF-exempt · `BaseGoogleLoginCommand` · same continuation branches as password login. `AuthLoginController.cs`.
 
-**POST /api/v1/auth/session-exchange** — consumes one-time code, sets real session cookies. AllowAnonymous · CSRF-exempt · `TenantSessionExchangeRequest(Code)` → `ITenantSessionExchangeService.ConsumeAsync` · sets `onevo_session`/`onevo_csrf` · 401 if code invalid/expired/reused. `Controllers/Tenant/Auth/AuthSessionController.cs`.
+**POST /api/v1/auth/session-exchange** — consumes one-time code, sets real session cookies. AllowAnonymous · CSRF-exempt · `TenantSessionExchangeRequest(Code)` → `ITenantSessionExchangeService.ConsumeAsync` · sets `crownus_session`/`crownus_csrf` · 401 if code invalid/expired/reused. `Controllers/Tenant/Auth/AuthSessionController.cs`.
+
+**GET /api/v1/auth/google-config** — public Google client configuration for the login page. AllowAnonymous. `AuthLoginController.cs`.
 
 **GET /api/v1/auth/me** — current-session bootstrap, used by `authGuard`. `[Authorize(TenantPolicy)]` · n/a (GET) · `GetCurrentSessionQuery` · returns same `AuthSessionResponseDto` shape · 401 if no/expired session. `AuthSessionController.cs`.
 
-**POST /api/v1/auth/logout** — revokes DB session, clears cookies. `[Authorize(TenantPolicy)]` · CSRF required · direct `SignOutAsync("TenantScheme")` → `TenantDatabaseTicketStore.RemoveAsync` sets `IsRevoked=true` · deletes `onevo_csrf/mfa/legal_pending/legal_csrf` · 204. `AuthSessionController.cs`.
+**POST /api/v1/auth/logout** — revokes DB session, clears cookies. `[Authorize(TenantPolicy)]` · CSRF required · direct `SignOutAsync("TenantScheme")` → `TenantDatabaseTicketStore.RemoveAsync` sets `IsRevoked=true` · deletes `crownus_csrf/mfa/legal_pending/legal_csrf` · 204. `AuthSessionController.cs`.
 
 **POST /api/v1/auth/mfa/enable** — begins TOTP setup. `[Authorize(TenantPolicy)]` · CSRF required · `EnableMfaCommand` → stores unverified `UserMfa` row · returns `MfaSetupDto(secret, qrCodeUri)` · 409 if already enabled. `AuthMfaController.cs`.
 
 **POST /api/v1/auth/mfa/confirm-setup** — verifies first TOTP code, flips `IsVerified=true`. `[Authorize(TenantPolicy)]` · CSRF required · `ConfirmMfaSetupCommand`. `AuthMfaController.cs`.
 
-**POST /api/v1/auth/mfa/verify** — completes login when MFA required. AllowAnonymous, requires `onevo_mfa` cookie · CSRF-exempt · `VerifyMfaCommand(Code)` → decrypt secret, verify TOTP (±90s window), 5-attempt lockout · success calls `FinishAuthenticatedLoginAsync` · 401 invalid code. `AuthMfaController.cs`.
+**POST /api/v1/auth/mfa/verify** — completes login when MFA required. AllowAnonymous, requires `crownus_mfa` cookie · CSRF-exempt · `VerifyMfaCommand(Code)` → decrypt secret, verify TOTP (±90s window), 5-attempt lockout · success calls `FinishAuthenticatedLoginAsync` · 401 invalid code. `AuthMfaController.cs`.
+
+**POST /api/v1/auth/mfa/disable** — turns the user's own TOTP off. `[Authorize(TenantPolicy)]` · CSRF required. `AuthMfaController.cs`.
 
 **POST /api/v1/auth/forgot-password** — always generic response (enumeration-safe). AllowAnonymous · CSRF-exempt · `ForgotPasswordRequest(Email)` → `RequestPasswordResetCommand`/`BaseForgotPasswordCommand`. `AuthPasswordController.cs`.
 
-**POST /api/v1/auth/reset-password** — consumes reset token, revokes all active refresh tokens for the user (force re-login). AllowAnonymous · CSRF-exempt · `ResetPasswordCommand(Token, NewPassword)` · 401/400 on invalid/expired token. `AuthPasswordController.cs`.
+**POST /api/v1/auth/reset-password** — consumes the reset token once, then revokes all the user's sessions and refresh tokens (force re-login). AllowAnonymous · CSRF-exempt · `ResetPasswordCommand(Token, NewPassword)` · 401/400 on invalid/expired token. `AuthPasswordController.cs`.
 
-**POST /api/v1/auth/force-change-password** — required-password-change path. AllowAnonymous · CSRF-exempt · `ForcePasswordChangeCommand(Email, CurrentPassword, NewPassword)`. **Known gap**: continue-URL after this can point at an unreachable host when triggered from base-domain login (§12). `AuthPasswordController.cs`.
+**POST /api/v1/auth/force-change-password** — required-password-change path. AllowAnonymous · CSRF-exempt · `ForcePasswordChangeCommand(Email, CurrentPassword, NewPassword)`. Works on a tenant host only; ends every older session of the user first. **Known gap**: it cannot finish a forced change that started from a base-domain login (§12). `AuthPasswordController.cs`.
 
-**GET /api/v1/auth/invitations/{token}** / **POST .../accept-password** / **POST .../accept-google** — invite acceptance, sets password or links Google identity, then behaves like login. AllowAnonymous · CSRF-exempt (whole prefix) · `GetInvitationByTokenQuery` / `AcceptInvitationPasswordCommand` / `AcceptInvitationGoogleCommand`. `AuthInvitationController.cs`.
+**POST /api/v1/auth/change-password** — a signed-in user changes their own password. `[Authorize(TenantPolicy)]` · CSRF required · revokes the user's other sessions and keeps the current one. `AuthPasswordController.cs`.
 
-**POST /api/v1/legal/acceptances/complete-login** — accepts pending legal docs mid-login. AllowAnonymous, requires `onevo_legal_pending` cookie · CSRF required manually (`onevo_legal_csrf` + `X-CSRF-Token`, validated in-action since middleware exempts this path) · `AcceptPendingLegalDocumentsCommand` · continues to finalize login. `AuthPendingLegalController.cs`.
+**GET /api/v1/auth/invitations/{token}** / **POST .../accept-password** / **POST .../accept-employee** / **POST .../accept-google** — invite acceptance, sets password or links Google identity, then behaves like login. AllowAnonymous · CSRF-exempt (whole prefix) · `GetInvitationByTokenQuery` / `AcceptInvitationPasswordCommand` / `AcceptInvitationGoogleCommand`. `AuthInvitationController.cs`.
+
+**POST /api/v1/legal/acceptances/complete-login** — accepts pending legal docs mid-login. AllowAnonymous, requires `crownus_legal_pending` cookie · CSRF required manually (`crownus_legal_csrf` + `X-CSRF-Token`, validated in-action since middleware exempts this path) · `AcceptPendingLegalDocumentsCommand` · continues to finalize login. `AuthPendingLegalController.cs`.
 
 **GET /api/v1/legal/pending** / **POST /api/v1/legal/acceptances** — post-login legal document check/acceptance for already-authenticated users. `[Authorize(TenantPolicy)]` · CSRF required for POST · `ILegalAcceptanceChecker.CheckAsync` / `SubmitLegalAcceptanceCommand`. `LegalController.cs`.
 
+**GET /api/v1/session/companies** / **POST /api/v1/session/active-company** — lists the companies (legal entities) the user can work in and switches the active one. `[Authorize(TenantPolicy)]` · CSRF required for POST. `SessionController.cs`.
+
+**/api/v1/users** — account administration: list accounts, `suspend`, `reactivate`, `sign-out`, list `sessions`, revoke one session, revoke one device. `[Authorize(TenantPolicy)]` + `users:read` for reads, `users:manage` for changes · CSRF required for POST. `UserAccountsController.cs`.
+
 **GET /admin/v1/auth/google-config**, **POST /admin/v1/auth/google-callback**, **POST /admin/v1/auth/login** — platform-admin login (password or Google SSO), 5-failure/15-min lockout, no hardcoded admin identity (fully DB-backed). AllowAnonymous · CSRF-exempt · `AdminLoginCommand`/`AdminGoogleLoginCommand` · writes `PlatformAuthEvent` audit row every attempt · 401/423-style lock message. `AdminAuthController.cs`.
 
-**POST /admin/v1/auth/mfa/enable|confirm-setup|verify** — mirrors tenant MFA, backed by `PlatformUser.MfaSecret/MfaStatus` directly (no join table). `AdminAuthController.cs`.
+**POST /admin/v1/auth/forgot-password**, **reset-password**, **accept-invite** — platform-user password reset and invitation acceptance. AllowAnonymous · CSRF-exempt. `AdminAuthController.cs`.
 
-**POST /admin/v1/auth/logout** — `[Authorize(AdminPolicy)]` · CSRF required · `SignOutAsync("AdminScheme")` → revokes `platform_user_sessions` row + writes `PlatformAuthEvent(SessionRevoked)` · deletes `admin_csrf`. `AdminAuthController.cs`.
+**POST /admin/v1/auth/mfa/enable|confirm-setup|verify** — mirrors tenant MFA, backed by `PlatformUser.MfaSecret/MfaStatus` directly (no join table). MFA is mandatory for admins: until it is confirmed, `AdminPolicy` refuses every other admin endpoint. `enable` and `confirm-setup` use `AdminMfaEnrollmentPolicy`; `verify` is anonymous with the `admin_mfa` cookie. `AdminAuthController.cs`.
+
+**GET /admin/v1/auth/me** — current admin session. `[Authorize(AdminMfaEnrollmentPolicy)]`. `AdminAuthController.cs`.
+
+**POST /admin/v1/auth/logout** — `[Authorize(AdminMfaEnrollmentPolicy)]` · CSRF required · `SignOutAsync("AdminScheme")` → revokes `platform_user_sessions` row + writes `PlatformAuthEvent(SessionRevoked)` · deletes `admin_csrf`. `AdminAuthController.cs`.
 
 ## 5. Authenticated Request Workflow
 
-1. Browser sends request with `withCredentials: true` (forced by `auth.interceptor.ts`) so `onevo_session`/`onevo_csrf` cookies are included automatically.
-2. For POST/PUT/PATCH/DELETE, `csrf.interceptor.ts` reads `onevo_csrf` (fallback `onevo_legal_csrf`) from `document.cookie` and mirrors it into header `X-CSRF-Token`.
-3. Backend: `HostTenantResolutionMiddleware` resolves tenant from the `Host` header (cached, slug-pattern validated) → `AuthRateLimitingMiddleware` (POST auth routes only) → `UseAuthentication()` runs `TenantDatabaseTicketStore.RetrieveAsync`: looks up session by key hash, rejects if revoked/expired/absolute-lifetime exceeded, else **rebuilds permission claims fresh from the DB**.
+1. Browser sends request with `withCredentials: true` (forced by `auth.interceptor.ts`) so `crownus_session`/`crownus_csrf` cookies are included automatically.
+2. For POST/PUT/PATCH/DELETE, `csrf.interceptor.ts` reads `crownus_csrf` (fallback `crownus_legal_csrf`) from `document.cookie` and mirrors it into header `X-CSRF-Token`.
+3. Backend: `HostTenantResolutionMiddleware` resolves tenant from the `Host` header (cached, slug-pattern validated) → `AuthRateLimitingMiddleware` (POST auth routes only) → `UseAuthentication()` runs `TenantDatabaseTicketStore.RetrieveAsync`: looks up session by key hash, rejects if revoked/expired/absolute-lifetime exceeded, else **rebuilds permission claims from the DB** (or reuses a cached ticket up to 30 seconds old).
 4. `CsrfProtectionMiddleware` (unsafe methods, `/api/v1`+`/admin/v1` only, minus an exempt-path list): re-authenticates the relevant scheme, compares `SHA256(header token)` against the session's `csrf_token_hash` claim in constant time. Mismatch → 403.
 5. `TenantEnforcementMiddleware`: cross-checks host-resolved tenant vs. session's `tenant_id` claim (mismatch → cookies deleted, 403); checks tenant status (Suspended/Cancelled/Provisioning → 403).
-6. `PermissionVersionMiddleware`: **not applicable to normal `TenantScheme` cookie sessions** (they're always freshly rebuilt); only relevant to a non-browser token contract carrying `perm_ver` (see §12).
+6. `PermissionVersionMiddleware`: **not applicable to normal `TenantScheme` cookie sessions** (their claims come from the ticket store); only relevant to a non-browser token contract carrying `perm_ver` (see §12).
 7. `UseAuthorization()` + `[RequirePermission("code")]`/`[RequirePlatformPermission("code")]` filters check the resolved permission claims → 403 if missing, 401 if unauthenticated.
-8. Controller → MediatR → Application handler → Infrastructure (tenant-scoped repository, PostgreSQL RLS enforces isolation even if application-level scoping were bypassed) → response.
+8. Controller → MediatR → Application handler → Infrastructure (tenant-scoped repository, SQL Server RLS enforces isolation even if application-level scoping were bypassed) → response.
 
 ```mermaid
 sequenceDiagram
@@ -143,17 +162,17 @@ sequenceDiagram
 | Sliding window | 30 days (`SessionPolicy.SlidingWindow`) | Same policy |
 | Renewal threshold | 15 min (declared, not currently read anywhere) | Same |
 | Absolute lifetime | 3650 days — effectively unbounded, sized only to keep `DateTimeOffset` arithmetic from overflowing; the sliding window (30 days of inactivity) is what actually ends a session | Same |
-| Last-activity | Updated on every `RenewAsync` | Same |
+| Last-activity | Written by `RenewAsync`, at most once every 60 seconds per session | Same |
 | Revocation | `RemoveAsync` sets `IsRevoked=true` | Same + writes `PlatformAuthEvent(SessionRevoked)` |
-| Password-change invalidation | `ResetPasswordCommandHandler` revokes all active `RefreshToken` rows (legacy table; see §12) — **no evidence session rows themselves are force-revoked on password reset** | Not traced |
+| Password-change invalidation | Reset and forced change revoke all the user's sessions; a normal change keeps only the current session | Not traced |
 | Account lock | Not applicable (tenant); Admin: 5 failed logins → 15-min lock | 5-attempt lockout |
-| Multi-device/session | Not currently implemented (no concurrent-session limit or listing found) | Same |
+| Multi-device/session | An administrator can list and revoke a user's sessions and devices (`UserAccountsController`). No concurrent-session limit | Not currently implemented |
 
 ## 7. Logout Workflow
 
 1. Frontend: `DashboardHomeComponent.signOut()` → `AuthStore.logout()`.
 2. `POST /api/v1/auth/logout` with CSRF header; any API error is swallowed client-side.
-3. Backend: `SignOutAsync("TenantScheme")` → `TenantDatabaseTicketStore.RemoveAsync` (`IsRevoked=true`); explicitly deletes `onevo_csrf`, `onevo_mfa`, `onevo_legal_pending`, `onevo_legal_csrf`; `onevo_session` cleared by the sign-out itself. Returns 204.
+3. Backend: `SignOutAsync("TenantScheme")` → `TenantDatabaseTicketStore.RemoveAsync` (`IsRevoked=true`); explicitly deletes `crownus_csrf`, `crownus_mfa`, `crownus_legal_pending`, `crownus_legal_csrf`; `crownus_session` cleared by the sign-out itself. Returns 204.
 4. Frontend `finally` block always resets `AuthState` to initial values and navigates to `/auth/login`, regardless of API outcome.
 
 ```mermaid
@@ -169,16 +188,16 @@ sequenceDiagram
 
 ## 8. Authorization and Permissions
 
-Frontend never hides UI as a security measure per se — but notably, **no
-permission-gating UI consumer exists yet** (§12); `permissions[]`/`activeModules[]`
-are populated in the store but unused for conditional rendering. Backend is
+The frontend hides screens and actions the user may not use (`permission.guard.ts`,
+`PermissionService`, the `has-permission` directive), but only for usability. The backend is
 the sole authority: `[RequirePermission]` (tenant) and `[RequirePlatformPermission]`
-(admin) filters check claims rebuilt fresh every request by `PermissionResolver`
+(admin) filters check claims built by `PermissionResolver`
 (superuser shortcut, module entitlement filtering, role + per-user override
 resolution, derived permissions). Unauthenticated → 401; authenticated but
 missing permission → 403. `AdminPolicy` additionally requires a `platform_role`
-claim to exist, but the doc comment is explicit that role name is never itself
-an authorization rule — only permission codes are.
+claim and confirmed MFA, but the doc comment is explicit that role name is never itself
+an authorization rule — only permission codes are. Endpoints with no attribute fall back to
+"signed in" (`FallbackPolicy`), so nothing is public by accident.
 
 ## 9. Authentication Error Behaviour
 
@@ -200,14 +219,14 @@ an authorization rule — only permission codes are.
 
 | Control | Value |
 |---|---|
-| HttpOnly | `onevo_session`, `admin_session`, `onevo_mfa`, `onevo_legal_pending`, `admin_mfa` = true; CSRF cookies = false (by design, double-submit) |
+| HttpOnly | `crownus_session`, `admin_session`, `crownus_mfa`, `crownus_legal_pending`, `admin_mfa` = true; CSRF cookies = false (by design, double-submit) |
 | Secure | `SameAsRequest` in Development, `Always` otherwise (session cookies); CSRF cookies always secure outside Development |
-| SameSite | `Strict` on all cookies |
+| SameSite | `Strict` on all session, CSRF, MFA and legal cookies; `Lax` on the `crownus_last_tenant` hint |
 | CSRF | Header token hashed and compared to session-bound `csrf_token_hash` claim (not a plain cookie/header string match) |
 | Password hashing | BCrypt work factor 12 |
-| Rate limiting | Per-IP + per-identity (email/token/challenge), in-memory (`AuthRateLimitingMiddleware`, explicitly flagged "Phase 1, process-local — must be replaced before horizontal scale") |
-| Tenant isolation | Host resolution → claim cross-check → EF query filters → PostgreSQL RLS (defense in depth) |
-| Session revocation | DB-flag based, immediate on logout |
+| Rate limiting | Per-IP + per-identity (email/token/challenge), through `IAttemptCounter` (`AuthRateLimitingMiddleware`): shared in Redis when it is configured, in-process otherwise. The global limiter is described in `docs/deployment/rate-limits.md` |
+| Tenant isolation | Host resolution → claim cross-check → EF query filters → SQL Server RLS (defense in depth) |
+| Session revocation | DB flag, which also evicts the cached ticket in that API instance, and in the other instances through Redis when Redis is configured |
 | Sensitive-data logging | Not verified in this pass (out of scope of code read) |
 | Correlation ID | `X-Correlation-ID`, generated per-request both sides |
 | CORS | Configured in `Program.cs` (not detailed in this pass) |
@@ -219,7 +238,7 @@ an authorization rule — only permission codes are.
 Integration tests exercise the real `CsrfProtectionMiddleware`; there is no test-only bypass. Every test class that calls mutating endpoints:
 
 1. Creates its client with `HandleCookies = false` and logs in over real HTTP (tenant: base-domain login → session exchange; admin: `POST /admin/v1/auth/login`).
-2. Parses `Set-Cookie` from the login response and keeps the session cookie (`onevo_session` / `admin_session`) and the CSRF cookie value (`onevo_csrf` / `admin_csrf`).
+2. Parses `Set-Cookie` from the login response and keeps the session cookie (`crownus_session` / `admin_session`) and the CSRF cookie value (`crownus_csrf` / `admin_csrf`).
 3. Sends `Cookie: <session cookie>` on every request and `X-CSRF-Token: <csrf cookie value>` on POST/PUT/PATCH/DELETE.
 
 The middleware hashes the header and compares it with the `csrf_token_hash` stored on that session, so a test that reuses a CSRF value from a different login, or sends the header without the matching session cookie, gets 403. Paths in the middleware's `ExemptPaths` set (login, password reset, MFA verify, session exchange, invitation acceptance, ...) need no header.
@@ -235,13 +254,11 @@ The integration jobs in `ci.yml` were long labelled as having a "CSRF-handling i
 ## 12. Current Gaps and Risks
 
 - **Frontend/backend contract mismatch (partial)**: the auth plan doc (`Hrms--Web-application---front-end---v1/docs/superpowers/plans/finished/2026-07-28/2026-07-28-core-auth-login-legal-consent.md`) predates the `workspace`/`redirect_required`/`continue_url`/session-exchange mechanism entirely — no design doc covers the currently-implemented flow.
-- **Legacy dead code**: `IJwtTokenService.GenerateDeviceToken` is registered in DI but has zero call sites anywhere in `src/` — scaffolding for an unbuilt device/agent auth surface.
-- **Legacy table, narrow use**: `RefreshToken`/`IRefreshTokenRepository` exist and are only touched by `ResetPasswordCommandHandler` (revocation on password reset) — no login path ever issues one. Confirms cookie-only sessions but leaves unused infrastructure in place.
-- **Known unfixed inconsistency (backend team's own report)**: `ForcePasswordChangeCommandHandler` requires tenant-host context, but the continue-URL is built from the host where login started — a base-domain-triggered forced password change can produce an unreachable `continue_url`.
-- **No permission-gating UI**: `permissions[]`/`activeModules[]` are fetched and stored but no component reads them for conditional rendering yet — acceptable at this stage since only a placeholder dashboard exists, but a gap once real feature modules land.
-- **No multi-session/device management**: no listing or selective revocation of concurrent sessions found on either side.
+- **Legacy table, narrow use**: `RefreshToken`/`IRefreshTokenRepository` exist and are only ever revoked — no login path issues one. Confirms cookie-only sessions but leaves unused infrastructure in place.
+- **Forced password change from the base domain**: `ForcePasswordChangeCommandHandler` requires tenant-host context, so a forced change that starts from a base-domain login gets a 401 there.
+- **Session management is for administrators only**: users cannot list or revoke their own sessions, and platform-admin sessions cannot be listed at all.
 - **`PermissionVersionMiddleware` scope**: explicitly bypasses normal tenant cookie sessions; only guards a non-browser `perm_ver`-claim contract that isn't otherwise documented as built yet.
-- **Missing tests observed**: no frontend test found exercising the full login → legal-consent → session-exchange → dashboard chain end-to-end (only unit specs per file); backend has strong architecture-test coverage for the login retirement/tenant-isolation guarantees but no test was found covering the `force-change-password` continue-URL inconsistency above.
+- **Missing tests observed**: no frontend test found exercising the full login → legal-consent → session-exchange → dashboard chain end-to-end (only unit specs per file); backend has strong architecture-test coverage for the login retirement/tenant-isolation guarantees but no test was found covering the base-domain `force-change-password` gap above.
 - **Correlation-ID generation**: frontend `correlation.interceptor.ts` builds its UUID manually via `Math.random()` rather than `crypto.randomUUID()` — not a security-critical value, but non-standard.
 
 ## 13. Authentication Working Summary
@@ -252,12 +269,12 @@ validates credentials (with timing-safe multi-tenant candidate checking),
 clears MFA/legal-acceptance gates, then hands the browser to the correct
 tenant subdomain via a short-lived one-time code so that session and CSRF
 cookies can be set on the right host. Every subsequent request revalidates
-the session and reloads permissions directly from PostgreSQL — nothing about
+the session and takes permissions from the database (cached for at most 30 seconds) — nothing about
 authorization is cached in the cookie itself. CSRF is enforced by hashing a
 mirrored header value against a claim on that same session, not a simple
 cookie/header string match. Logout and password reset revoke the underlying
 DB session record, not just the cookie. The design is deliberately mid-migration
 away from tenant-host password login and an older JWT/refresh-token model,
 with architecture tests actively guarding against regressions to the retired
-flow; a handful of leftover unused interfaces and one documented continue-URL
-edge case remain as known, unresolved technical debt.
+flow; the unused refresh-token table and the base-domain forced password change
+remain as known, unresolved technical debt.

@@ -5,9 +5,9 @@ in sync.
 
 | App                | URL                                      | Repo                                                   |
 |--------------------|-------------------------------------------|---------------------------------------------------------|
-| Backend API        | `https://onexso.com:7229`                 | `HRMS-Backend-v1` (this repo)                            |
-| Tenant App         | `https://{tenant}.onexso.com:4200`        | `Hrms--Web-application---front-end---v1`                 |
-| Platform Admin     | `https://admin.onexso.com:4300`           | `HRMS-Platform-Administration-Front-End-v1`               |
+| Backend API        | `https://crownus.test:7229`                 | `HRMS-Backend-v1` (this repo)                            |
+| Tenant App         | `https://{tenant}.crownus.test:4200`        | `Hrms--Web-application---front-end---v1`                 |
+| Platform Admin     | `https://admin.crownus.test:4300`           | `HRMS-Platform-Administration-Front-End-v1`               |
 
 Only one dev server can bind a given port at a time. The Tenant App and Platform Admin apps must
 never share a port — the "wrong app answers on this port" failure mode doesn't look like an

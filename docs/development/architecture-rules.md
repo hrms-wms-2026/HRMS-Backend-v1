@@ -28,7 +28,8 @@ its own file under `src/ONEVO.Infrastructure/Registration/`:
 `TimeAttendanceRegistration`, `LeaveRegistration`, `MonitoringRegistration`, `CoreHrRegistration`,
 `InboxRegistration`, `WorkManagementRegistration`, `StorageRegistration`, `CalendarIntegrationsRegistration`,
 `MessagingRegistration`, `RequestContextRegistration`, `DashboardRegistration`, `RecurringJobsRegistration`,
-`SharedStateSessionsRegistration`, `SeedersRegistration`, then `ConfigurationStartupValidator`.
+`SharedStateSessionsRegistration`, `SeedersRegistration`, then the database rate limit settings
+(`RateLimitSettingsRegistration`, task 46) and `ConfigurationStartupValidator`.
 
 **Order.** DI keeps registrations of the same service type in the order they were added: that is the order an
 `IEnumerable<T>` gives (inbox sources and their filter options, outbox handlers, team action sources, escalation
@@ -55,20 +56,20 @@ that read `DependencyInjection.cs` as text now read the `Registration/` files to
 
 ### Files to split (follow-up tasks, not done in task 25)
 
-Sizes on 2026-11-20.
+Sizes on 2026-12-23. None of these has been split yet, and most have grown since the first list on 2026-11-20.
 
 | File | Lines | Suggested split |
 |---|---|---|
-| `Infrastructure/Persistence/Repositories/CoreHr/EfEmployeeRepository.cs` | ~1,055 | By concern: reads for lists and search, profile and identity reads, hierarchy and reporting lines, writes. Keep `IEmployeeRepository` as is; make the class `partial` first, then move each area to its own file |
-| `Application/Features/CoreHr/OnboardingDraft/Services/OnboardingDraftWriteService.cs` | 822 | Per wizard step (personal, job, compensation, documents) plus finalize; one shared draft loader |
-| `Application/Features/TimeAttendance/Queries/AttendanceReadHandlers.cs` | 747 | One file per query handler (the file holds several) |
-| `Api/Controllers/Tenant/CoreHr/EmployeesController.cs` | ~695 | By resource: employee CRUD and list, profile, documents, access and invitations |
-| `Application/Features/TimeAttendance/Inbox/AttendanceInboxSourceProvider.cs` | 689 | Per kind (correction, work mode, location, device) behind one provider that delegates, as `AttendanceAlertInbox` already does for alerts |
-| `Application/Features/TimeAttendance/Commands/AttendanceCorrections/AttendanceCorrectionWorkflow.cs` | 662 | Submit, approve or reject, revert |
-| `Application/Features/Leave/Inbox/LeaveInboxSourceProvider.cs` | 622 | List and counts, detail, actions |
-| `Application/Features/CoreHr/EmployeeAuthority/Services/EmployeeAuthorityResolver.cs` | 588 | Visibility, approval scope, escalation targets |
-| `Infrastructure/Persistence/Repositories/OrgStructure/Position/EfPositionRepository.cs` | 587 | Reads, writes, people chart queries |
-| `Application/Features/TimeAttendance/Commands/WorkAreaChangeRequests/WorkAreaChangeRequestWorkflow.cs` | 585 | As corrections |
+| `Infrastructure/Persistence/Repositories/CoreHr/EfEmployeeRepository.cs` | 1,127 | By concern: reads for lists and search, profile and identity reads, hierarchy and reporting lines, writes. Keep `IEmployeeRepository` as is; make the class `partial` first, then move each area to its own file |
+| `Application/Features/CoreHr/OnboardingDraft/Services/OnboardingDraftWriteService.cs` | 944 | Per wizard step (personal, job, compensation, documents) plus finalize; one shared draft loader |
+| `Application/Features/TimeAttendance/Queries/AttendanceReadHandlers.cs` | 773 | One file per query handler (the file holds several) |
+| `Api/Controllers/Tenant/CoreHr/EmployeesController.cs` | 826 | By resource: employee CRUD and list, profile, documents, access and invitations |
+| `Application/Features/TimeAttendance/Inbox/AttendanceInboxSourceProvider.cs` | 743 | Per kind (correction, work mode, location, device) behind one provider that delegates, as `AttendanceAlertInbox` already does for alerts |
+| `Application/Features/TimeAttendance/Commands/AttendanceCorrections/AttendanceCorrectionWorkflow.cs` | 713 | Submit, approve or reject, revert |
+| `Application/Features/Leave/Inbox/LeaveInboxSourceProvider.cs` | 647 | List and counts, detail, actions |
+| `Application/Features/CoreHr/EmployeeAuthority/Services/EmployeeAuthorityResolver.cs` | 607 | Visibility, approval scope, escalation targets |
+| `Infrastructure/Persistence/Repositories/OrgStructure/Position/EfPositionRepository.cs` | 607 | Reads, writes, people chart queries |
+| `Application/Features/TimeAttendance/Commands/WorkAreaChangeRequests/WorkAreaChangeRequestWorkflow.cs` | 589 | As corrections |
 | `Infrastructure/Services/Monitoring/ActivityMonitoring/MonitoringToggleResolverService.cs` | 579 | Toggle resolution, caching |
 
 ## Who a row is about: employee_id or user_id (task 42)

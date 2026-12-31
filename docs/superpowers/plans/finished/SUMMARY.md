@@ -2,7 +2,7 @@
 
 **Purpose:** Completed plans and point-in-time audit/fix reports. Everything here was moved from the flat `plans/` folder on 2026-08-06 as part of the `finished/` + `next/` restructure (see `docs/superpowers/rules/FILE_CREATION_RULES.md`). Files were **not** re-split or content-edited during the move — only relocated, per the migration rule (existing files get moved + status-tagged, not retroactively restructured into parts). The `plans/kajaa/` personal folder was also dissolved into this structure the same day — its 3 finished plans now live here too (see "From `kajaa/`" below).
 
-**Last updated:** 2026-09-21
+**Last updated:** 2026-12-23
 
 ## Layout: date subfolders
 
@@ -195,3 +195,7 @@ FILE_CREATION_RULES rule 1 allows nothing loose in `finished/`. Point-in-time re
 ## 2026-10-28/
 
 - `2026-09-02-objective-asset-attachments-backend.md` — Objective Asset Attachments (Backend). built 2026-10-28 (upload, delete, download endpoints + assets on Get Objective).
+
+## 2026-12-23/
+
+- `2026-12-23-phase1-core-docs-sync.md` — Phase 1 core documents synced with the code (documents only). Inventory rebuilt from the EF model, architecture document moved to SQL Server.

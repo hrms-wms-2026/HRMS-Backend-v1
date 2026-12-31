@@ -2,11 +2,11 @@
 
 **Purpose:** Point-in-time, code-verified investigation/implementation reports. Unlike `project_ core/` (living architecture docs), these are dated snapshots of what was found or built for a specific task.
 
-**Last updated:** 2026-08-03
+**Last updated:** 2026-12-23
 
 ## Files
 
-- `authentication.md` — **Code-verified source of truth** for the full login/session/CSRF/authorization flow (base-domain login, workspace-selection challenge, exchange-code hand-off, MFA, legal-acceptance gate, logout), with an explicit "Current Gaps and Risks" section. Per [[PROCESS_RULES]] rule 4, this outranks the generic Authentication section in `ONEVO_Backend_Architecture_Document.md` wherever the two differ.
+- `authentication.md` — **Code-verified source of truth** (last checked against the code 2026-12-23) for the full login/session/CSRF/authorization flow (base-domain login, workspace-selection challenge, exchange-code hand-off, MFA, legal-acceptance gate, logout), with an explicit "Current Gaps and Risks" section. Per [[PROCESS_RULES]] rule 4, this outranks the generic Authentication section in `ONEVO_Backend_Architecture_Document.md` wherever the two differ.
 - `TENANT_SESSION_EXCHANGE_LOGIN_FLOW_REPORT.md` — implementation/verification report for the base-domain-to-tenant-host session-exchange mechanism (the one-time code hand-off).
 - `LOGIN_WORKSPACE_RESPONSE_FIX_REPORT.md` — fix report for tenant/workspace fields missing from login response DTOs.
 - `DEV_SMOKE_MULTI_TENANT_SEED_EXPANSION_REPORT.md` — report for expanding the Development/Test-only `DevSmokeTestTenantSeeder` to two tenants with multiple seeded users/roles/legal entities.
