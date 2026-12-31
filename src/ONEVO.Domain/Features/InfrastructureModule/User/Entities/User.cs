@@ -18,6 +18,10 @@ public class User : BaseEntity
     public DateTimeOffset? PasswordResetTokenExpiresAt { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
 
+    // Wrong passwords in a row, and the lock they lead to (SEC-06). See ILoginLockoutRepository.
+    public int FailedLoginCount { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
+
     // Suspension from Settings > Users. IsActive = false alone also means "invite not accepted
     // yet" or "offboarded", so suspension is tracked separately; reactivate only clears this.
     public DateTimeOffset? SuspendedAt { get; set; }

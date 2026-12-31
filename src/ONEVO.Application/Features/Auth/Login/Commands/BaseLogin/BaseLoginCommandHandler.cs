@@ -4,6 +4,7 @@ using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.Auth.Login.DTOs.Responses;
 using ONEVO.Application.Features.Auth.Login.RepositoryInterfaces;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
+using ONEVO.Domain.Features.InfrastructureModule.Entities;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.BaseLogin;
 
@@ -18,19 +19,25 @@ public class BaseLoginCommandHandler : IRequestHandler<BaseLoginCommand, Result<
     private readonly ILoginWorkspaceSelectionChallengeRepository _workspaceChallenges;
     private readonly ILoginContinuationService _continuation;
     private readonly IDateTimeProvider _clock;
+    private readonly ILoginLockoutRepository _lockouts;
+    private readonly ITenantContextSwitcher _tenantSwitcher;
 
     public BaseLoginCommandHandler(
         IBaseLoginCandidateRepository candidates,
         IBaseLoginFixedWorkVerifier verifier,
         ILoginWorkspaceSelectionChallengeRepository workspaceChallenges,
         ILoginContinuationService continuation,
-        IDateTimeProvider clock)
+        IDateTimeProvider clock,
+        ILoginLockoutRepository lockouts,
+        ITenantContextSwitcher tenantSwitcher)
     {
         _candidates = candidates;
         _verifier = verifier;
         _workspaceChallenges = workspaceChallenges;
         _continuation = continuation;
         _clock = clock;
+        _lockouts = lockouts;
+        _tenantSwitcher = tenantSwitcher;
     }
 
     public async Task<Result<BaseLoginResultDto>> Handle(BaseLoginCommand request, CancellationToken cancellationToken)
@@ -44,17 +51,54 @@ public class BaseLoginCommandHandler : IRequestHandler<BaseLoginCommand, Result<
             return Result<BaseLoginResultDto>.Failure(GenericCredentialFailureMessage, 401);
 
         if (verification.MatchedCandidates.Count == 0)
+        {
+            await RegisterFailuresAsync(candidateRows, cancellationToken);
+            return Result<BaseLoginResultDto>.Failure(GenericCredentialFailureMessage, 401);
+        }
+
+        // A locked account answers like a wrong password, so a right guess is not confirmed.
+        var openCandidates = await ExcludeLockedAsync(verification.MatchedCandidates, cancellationToken);
+        if (openCandidates.Count == 0)
             return Result<BaseLoginResultDto>.Failure(GenericCredentialFailureMessage, 401);
 
-        if (verification.MatchedCandidates.Count == 1)
+        if (openCandidates.Count == 1)
         {
             return await CompleteSingleCandidateLoginAsync(
-                verification.MatchedCandidates[0], request.IpAddress, request.UserAgent, cancellationToken);
+                openCandidates[0], request.IpAddress, request.UserAgent, cancellationToken);
         }
 
         return await CreateWorkspaceSelectionChallengeAsync(
-            normalizedEmail, verification.MatchedCandidates, request.IpAddress, request.UserAgent, cancellationToken);
+            normalizedEmail, openCandidates, request.IpAddress, request.UserAgent, cancellationToken);
     }
+
+    private async Task RegisterFailuresAsync(IReadOnlyList<BaseLoginCandidateRow> candidates, CancellationToken ct)
+    {
+        foreach (var candidate in candidates)
+        {
+            await SwitchToTenantOfAsync(candidate, ct);
+            await _lockouts.RegisterFailureAsync(candidate.UserId, _clock.UtcNow, ct);
+        }
+    }
+
+    private async Task<IReadOnlyList<BaseLoginCandidateRow>> ExcludeLockedAsync(
+        IReadOnlyList<BaseLoginCandidateRow> candidates, CancellationToken ct)
+    {
+        var open = new List<BaseLoginCandidateRow>();
+        foreach (var candidate in candidates)
+        {
+            await SwitchToTenantOfAsync(candidate, ct);
+            if (await _lockouts.TryPassAsync(candidate.UserId, _clock.UtcNow, ct))
+                open.Add(candidate);
+        }
+
+        return open;
+    }
+
+    // RLS only lets a user row be read or changed inside its own tenant. The lookup returns Active and
+    // Trial tenants only; the status given here is not used (see BaseForgotPasswordCommandHandler).
+    private Task SwitchToTenantOfAsync(BaseLoginCandidateRow candidate, CancellationToken ct) =>
+        _tenantSwitcher.SwitchToTenantAsync(
+            new TenantRegistryEntry(candidate.TenantId, candidate.Slug, TenantStatus.Active, null), ct);
 
     private async Task<Result<BaseLoginResultDto>> CompleteSingleCandidateLoginAsync(
         BaseLoginCandidateRow candidate,

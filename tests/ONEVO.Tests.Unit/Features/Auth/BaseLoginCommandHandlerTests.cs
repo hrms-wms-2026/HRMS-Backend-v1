@@ -18,10 +18,14 @@ public sealed class BaseLoginCommandHandlerTests
         public Mock<ILoginWorkspaceSelectionChallengeRepository> WorkspaceChallenges { get; } = new();
         public Mock<ILoginContinuationService> Continuation { get; } = new();
         public Mock<IDateTimeProvider> Clock { get; } = new();
+        public Mock<ILoginLockoutRepository> Lockouts { get; } = new();
+        public Mock<ITenantContextSwitcher> TenantSwitcher { get; } = new();
 
         public HandlerFixture()
         {
             Clock.Setup(c => c.UtcNow).Returns(DateTimeOffset.Parse("2026-07-24T12:00:00Z"));
+            Lockouts.Setup(l => l.TryPassAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
         }
 
         public BaseLoginCommandHandler Build() => new(
@@ -29,7 +33,9 @@ public sealed class BaseLoginCommandHandlerTests
             Verifier.Object,
             WorkspaceChallenges.Object,
             Continuation.Object,
-            Clock.Object);
+            Clock.Object,
+            Lockouts.Object,
+            TenantSwitcher.Object);
     }
 
     [Fact]

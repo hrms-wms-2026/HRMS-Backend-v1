@@ -120,6 +120,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "employee_work_schedules.shift_id",
         // 20261230084038_AddTimeOffTaskCover
         "leave_requests.no_cover_reason",
+        // 20261231063559_AddUserLoginLockout (SEC-06)
+        "users.failed_login_count", "users.locked_until",
     ];
 
     [Fact]
