@@ -20,6 +20,7 @@ public class UserConfiguration : IEntityTypeConfiguration<UserEntity>
         builder.Property(u => u.FirstName).HasMaxLength(100).IsRequired();
         builder.Property(u => u.LastName).HasMaxLength(100).IsRequired();
         builder.Property(u => u.PasswordResetTokenHash).HasMaxLength(128);
+        builder.Property(u => u.FailedLoginCount).HasDefaultValue(0);
         builder.HasIndex(u => new { u.TenantId, u.Email }).IsUnique();
 
         // Case-insensitive per-tenant uniqueness guarantee. The plain { TenantId, Email } index above

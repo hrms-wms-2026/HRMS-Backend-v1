@@ -162,5 +162,9 @@ limiter. Each line is a separate counter in a fixed window.
 | `/api/v1/monitoring/screenshots/request` | 10 / 1 min | |
 | `/api/v1/monitoring/tray/upload` | 5 / 1 min | |
 
+Besides these limits, five wrong passwords in a row lock a tenant user's account for 15 minutes (SEC-06), also
+through `force-change-password`. The count is in `users.failed_login_count` and `users.locked_until`, so a restart
+does not clear it. A locked account gets the same answer as a wrong password. A password reset unlocks it.
+
 Note: `/api/v1/auth/login` allows 20 attempts per IP in 5 minutes. A UAT office of 50 people on
 one IP who all sign in within 5 minutes will hit this limit. Task 07 leaves it unchanged by design.

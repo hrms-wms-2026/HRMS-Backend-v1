@@ -38,6 +38,8 @@ public sealed class ForcePasswordChangeLegalTests
         var clock = new Mock<IDateTimeProvider>();
         var tenant = new Mock<ITenantContext>();
         var sessions = new Mock<ISessionRepository>();
+        var lockouts = new Mock<ILoginLockoutRepository>();
+        lockouts.Setup(l => l.TryPassAsync(user.Id, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var calls = new List<string>();
 
         tenant.SetupGet(t => t.IsResolved).Returns(true);
@@ -81,7 +83,8 @@ public sealed class ForcePasswordChangeLegalTests
             continuation.Object,
             clock.Object,
             tenant.Object,
-            sessions.Object);
+            sessions.Object,
+            lockouts.Object);
 
         var result = await handler.Handle(
             new ForcePasswordChangeCommand(

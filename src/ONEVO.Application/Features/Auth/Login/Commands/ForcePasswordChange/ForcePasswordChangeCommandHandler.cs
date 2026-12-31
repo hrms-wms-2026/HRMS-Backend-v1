@@ -23,6 +23,7 @@ public class ForcePasswordChangeCommandHandler : IRequestHandler<ForcePasswordCh
     private readonly IDateTimeProvider _clock;
     private readonly ITenantContext _tenantContext;
     private readonly ISessionRepository _sessions;
+    private readonly ILoginLockoutRepository _lockouts;
 
     public ForcePasswordChangeCommandHandler(
         IUserRepository users,
@@ -32,7 +33,8 @@ public class ForcePasswordChangeCommandHandler : IRequestHandler<ForcePasswordCh
         ILoginContinuationService continuation,
         IDateTimeProvider clock,
         ITenantContext tenantContext,
-        ISessionRepository sessions)
+        ISessionRepository sessions,
+        ILoginLockoutRepository lockouts)
     {
         _users = users;
         _unitOfWork = unitOfWork;
@@ -42,6 +44,7 @@ public class ForcePasswordChangeCommandHandler : IRequestHandler<ForcePasswordCh
         _clock = clock;
         _tenantContext = tenantContext;
         _sessions = sessions;
+        _lockouts = lockouts;
     }
 
     public async Task<Result<LoginResponseDto>> Handle(ForcePasswordChangeCommand request, CancellationToken cancellationToken)
@@ -55,7 +58,14 @@ public class ForcePasswordChangeCommandHandler : IRequestHandler<ForcePasswordCh
         if (user is null || !user.IsActive)
             return Result<LoginResponseDto>.Failure("Invalid credentials.", 401);
 
+        // The same lockout as sign-in: this endpoint also tells whether a password is right.
         if (!_passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+        {
+            await _lockouts.RegisterFailureAsync(user.Id, _clock.UtcNow, cancellationToken);
+            return Result<LoginResponseDto>.Failure("Invalid credentials.", 401);
+        }
+
+        if (!await _lockouts.TryPassAsync(user.Id, _clock.UtcNow, cancellationToken))
             return Result<LoginResponseDto>.Failure("Invalid credentials.", 401);
 
         if (!user.MustChangePassword)

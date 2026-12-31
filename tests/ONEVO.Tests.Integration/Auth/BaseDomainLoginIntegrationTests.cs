@@ -995,4 +995,32 @@ public sealed class BaseDomainLoginIntegrationTests : IClassFixture<BaseDomainLo
         exchangedBody.Should().NotContain("\"jwt\"");
     }
 
+    /// <summary>SEC-06. The rate limit counters are cleared between attempts, as after a restart.</summary>
+    [Fact]
+    public async Task FiveWrongPasswords_LockTheAccount_UntilTheLockExpires()
+    {
+        const string password = "CorrectPassword1!";
+        var (_, userId, email) = await _fixture.SeedActiveUserAsync("sec06-lockout", "sec06-lockout@test.onevo.dev", password);
+
+        for (var i = 0; i < 5; i++)
+        {
+            _fixture.ResetInMemoryRateLimits();
+            (await _fixture.PostLoginAsync(email, "WrongPassword1!")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
+
+        _fixture.ResetInMemoryRateLimits();
+        (await _fixture.PostLoginAsync(email, password)).StatusCode.Should().Be(
+            HttpStatusCode.Unauthorized, "a locked account must not confirm the right password");
+
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).ExecuteUpdateAsync(
+                setters => setters.SetProperty(u => u.LockedUntil, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        }
+
+        _fixture.ResetInMemoryRateLimits();
+        (await _fixture.PostLoginAsync(email, password)).StatusCode.Should().Be(
+            HttpStatusCode.Accepted, "the password is accepted again and the legal step follows");
+    }
 }

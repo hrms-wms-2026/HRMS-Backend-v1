@@ -80,6 +80,8 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
             user.MustChangePassword = false;
             user.PasswordSetByAdmin = false;
             user.TemporaryPasswordExpiresAt = null;
+            user.FailedLoginCount = 0;
+            user.LockedUntil = null;
             user.UpdatedAt = now;
 
             // Revoke all existing refresh tokens (force re-login)
