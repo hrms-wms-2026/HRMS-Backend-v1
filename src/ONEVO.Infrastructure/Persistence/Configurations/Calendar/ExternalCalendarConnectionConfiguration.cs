@@ -21,9 +21,6 @@ public class ExternalCalendarConnectionConfiguration : IEntityTypeConfiguration<
         builder.Property(c => c.Status).HasMaxLength(20).IsRequired();
         builder.Property(c => c.RefreshTokenEncrypted).IsRequired();
 
-        builder.HasIndex(c => new { c.TenantId, c.UserId })
-            .HasDatabaseName("ix_external_calendar_connections_tenant_id_user_id");
-
         builder.HasIndex(c => new { c.TenantId, c.UserId, c.Provider })
             .IsUnique()
             .HasDatabaseName("ix_external_calendar_connections_one_per_user_provider");

@@ -41,7 +41,6 @@ public class ManagementCoverageRecordConfiguration : IEntityTypeConfiguration<Ma
             .HasForeignKey(m => m.CoveredDepartmentId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(m => m.TenantId).HasDatabaseName("ix_management_coverage_records_tenant_id");
         builder.HasIndex(m => m.LegalEntityId).HasDatabaseName("ix_management_coverage_records_legal_entity_id");
         builder.HasIndex(m => m.OwnerPositionId).HasDatabaseName("ix_management_coverage_records_owner_position_id");
         builder.HasIndex(m => m.CoveredPositionId).HasDatabaseName("ix_management_coverage_records_covered_position_id");

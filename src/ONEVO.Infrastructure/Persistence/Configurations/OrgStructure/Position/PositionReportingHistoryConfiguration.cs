@@ -27,7 +27,6 @@ public class PositionReportingHistoryConfiguration : IEntityTypeConfiguration<Po
             .HasForeignKey(h => h.ReportsToPositionId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(h => h.TenantId).HasDatabaseName("ix_position_reporting_history_tenant_id");
         builder.HasIndex(h => h.PositionId).HasDatabaseName("ix_position_reporting_history_position_id");
         builder.HasIndex(h => h.ReportsToPositionId).HasDatabaseName("ix_position_reporting_history_reports_to_position_id");
         builder.HasIndex(h => new { h.TenantId, h.PositionId, h.EffectiveFrom, h.EffectiveTo })

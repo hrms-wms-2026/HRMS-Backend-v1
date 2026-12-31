@@ -98,7 +98,6 @@ public class LegalEntityConfiguration : IEntityTypeConfiguration<LegalEntity>
         builder.Property(l => l.OfficeLongitude).HasColumnName("office_longitude");
 
         // Existing index, preserved as-is.
-        builder.HasIndex(l => l.TenantId);
 
         // New tenant-scoped uniqueness. Name is always non-null today, so this
         // is a plain unique index; company_code and registration_number are

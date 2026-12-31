@@ -80,7 +80,13 @@ public class ConversationMessageConfiguration : IEntityTypeConfiguration<Convers
     public void Configure(EntityTypeBuilder<ConversationMessage> builder)
     {
         builder.ToTable("conversation_messages");
-        builder.HasKey(m => m.Id);
+        // Task 40a: clustered on (tenant_id, created_at, id) instead of the random GUID id, so new messages append at
+        // the end of the table. The primary key on id stays, nonclustered. The (conversation_id, created_at) index
+        // below carries the clustered key in its leaf, so it also answers the tenant predicate without a lookup.
+        builder.HasKey(m => m.Id).IsClustered(false);
+        builder.HasIndex(m => new { m.TenantId, m.CreatedAt, m.Id })
+            .IsClustered()
+            .HasDatabaseName("cx_conversation_messages_tenant_created");
         builder.Property(m => m.Kind).HasMaxLength(20).IsRequired();
         builder.Property(m => m.BodyHtml).HasMaxLength(10_000).IsRequired();
         builder.Property(m => m.SystemEventJson).HasMaxLength(2000);

@@ -30,7 +30,6 @@ public class PositionAccessTemplateConfiguration : IEntityTypeConfiguration<Posi
         builder.Property(t => t.CreatedAt)
             .IsRequired();
 
-        builder.HasIndex(t => t.TenantId);
         builder.HasIndex(t => new { t.TenantId, t.PositionId }).IsUnique();
 
         builder.HasOne<ONEVO.Domain.Features.OrgStructure.Entities.Position>()

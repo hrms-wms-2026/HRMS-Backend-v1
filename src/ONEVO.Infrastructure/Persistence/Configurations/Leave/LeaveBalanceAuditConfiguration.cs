@@ -22,8 +22,6 @@ public class LeaveBalanceAuditConfiguration : IEntityTypeConfiguration<LeaveBala
             "(covers_from_month IS NULL AND covers_to_month IS NULL) OR " +
             "(covers_from_month BETWEEN 1 AND 12 AND covers_to_month BETWEEN covers_from_month AND 12)"));
 
-        builder.HasIndex(a => new { a.TenantId, a.EmployeeId, a.LeaveTypeId })
-            .HasDatabaseName("ix_leave_balance_audits_tenant_employee_type");
         builder.HasIndex(a => new { a.TenantId, a.EmployeeId, a.LeaveTypeId, a.Year })
             .HasDatabaseName("ix_leave_balance_audits_tenant_employee_type_year");
 
