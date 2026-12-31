@@ -166,6 +166,71 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandlerTests
         Assert.Equal("Human Resorces", ov.OriginalFields["department"]);
     }
 
+    [Theory]
+    [InlineData(BulkOnboardingIssueTypes.Actions.MapExisting, "full_time", null)]
+    [InlineData(BulkOnboardingIssueTypes.Actions.SetDefault, null, "full_time")]
+    public async Task EmploymentTypeNotFound_WritesTheChosenCodeOntoTheSelectedRows(
+        string action, string? targetId, string? newValue)
+    {
+        var mapping = SetUpEmploymentTypeRow("Full-time");
+
+        var result = await CreateHandler().Handle(new ResolveBulkOnboardingIssuesCommand(
+            _batchId, "employment_type_not_found:Full-time", action,
+            targetId, newValue, null, [2], null, null), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        // Draft creation reads the effective row, so the code has to be there and not only in a value map.
+        Assert.Equal("full_time", EffectiveEmploymentType(mapping, "Full-time"));
+        Assert.Null(_batch.DefaultEmploymentType);
+    }
+
+    [Fact]
+    public async Task EmploymentTypeNotFound_CanBeFixedAgainAfterAWrongCorrection()
+    {
+        var mapping = SetUpEmploymentTypeRow("Permanent");
+        await CreateHandler().Handle(new ResolveBulkOnboardingIssuesCommand(
+            _batchId, "employment_type_not_found:Permanent", BulkOnboardingIssueTypes.Actions.EditImportedValue,
+            null, "fulltme", null, [2], null, null), CancellationToken.None);
+
+        await CreateHandler().Handle(new ResolveBulkOnboardingIssuesCommand(
+            _batchId, "employment_type_not_found:fulltme", BulkOnboardingIssueTypes.Actions.MapExisting,
+            "full_time", null, null, [2], null, null), CancellationToken.None);
+
+        Assert.Equal("full_time", EffectiveEmploymentType(mapping, "Permanent"));
+    }
+
+    [Fact]
+    public async Task SetDefault_EmploymentTypeMissing_UpdatesBatchDefault()
+    {
+        await CreateHandler().Handle(new ResolveBulkOnboardingIssuesCommand(
+            _batchId, BulkOnboardingIssueTypes.EmploymentTypeMissing, BulkOnboardingIssueTypes.Actions.SetDefault,
+            null, "contract", null, [2], null, null), CancellationToken.None);
+
+        Assert.Equal("contract", _batch.DefaultEmploymentType);
+    }
+
+    private Dictionary<string, string?> SetUpEmploymentTypeRow(string importedValue)
+    {
+        var mapping = new Dictionary<string, string?> { ["employmentType"] = "Type" };
+        _batch.ColumnMappingJson = JsonSerializer.Serialize(mapping);
+        _batches.Setup(b => b.ListTrackedRowsAsync(_tenantId, _batchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<BulkOnboardingBatchRow>
+            {
+                new()
+                {
+                    BatchId = _batchId,
+                    RowNumber = 2,
+                    RawDataJson = JsonSerializer.Serialize(new Dictionary<string, string> { ["Type"] = importedValue })
+                }
+            });
+        return mapping;
+    }
+
+    private string EffectiveEmploymentType(Dictionary<string, string?> mapping, string importedValue) =>
+        BulkOnboardingResolutionStateSerializer.BuildEffectiveRawData(
+            new Dictionary<string, string> { ["Type"] = importedValue }, mapping,
+            BulkOnboardingResolutionStateSerializer.Deserialize(_batch.ResolutionStateJson), 2)["Type"];
+
     [Fact]
     public async Task IncreaseCapacity_WithOrgManage_UpdatesPosition()
     {

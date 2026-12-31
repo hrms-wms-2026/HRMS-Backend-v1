@@ -86,6 +86,15 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandler
                 if (string.IsNullOrWhiteSpace(request.TargetId))
                     return Result<ValidateBulkOnboardingBatchResult>.Failure("Choose a record to continue.");
 
+                // An employment type is stored by its code, with no resolved id on the row, so the code has to
+                // replace the imported text for draft creation to pick it up.
+                if (field is "employmentType")
+                {
+                    await ApplyCorrectedValueAsync(
+                        batch.Id, mapping, field, request.TargetId, importedValue, applyRows, state, ct);
+                    break;
+                }
+
                 // Row-scoped remap (e.g. capacity split): override selected rows to the target label,
                 // then map that label to the target id. Batch-wide remap keeps the value-map on the
                 // original imported value.
@@ -122,16 +131,8 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandler
                 if (string.IsNullOrWhiteSpace(request.NewValue))
                     return Result<ValidateBulkOnboardingBatchResult>.Failure("Enter a corrected value to continue.");
 
-                if (applyRows.Count > 0)
-                {
-                    await ApplyRowFieldOverridesAsync(
-                        batch.Id, mapping, field, request.NewValue, importedValue, applyRows, state, ct);
-                }
-                else
-                {
-                    UpsertValueMap(state, field, importedValue ?? string.Empty,
-                        BulkOnboardingIssueTypes.Actions.EditImportedValue, targetId: null, request.NewValue);
-                }
+                await ApplyCorrectedValueAsync(
+                    batch.Id, mapping, field, request.NewValue, importedValue, applyRows, state, ct);
                 break;
             }
             case BulkOnboardingIssueTypes.Actions.CreateDepartment:
@@ -206,7 +207,16 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandler
                     if (string.IsNullOrWhiteSpace(request.NewValue) && string.IsNullOrWhiteSpace(request.TargetId))
                         return Result<ValidateBulkOnboardingBatchResult>.Failure(
                             "Choose an employment type to continue.");
-                    batch.DefaultEmploymentType = request.NewValue ?? request.TargetId;
+
+                    var employmentType = string.IsNullOrWhiteSpace(request.NewValue) ? request.TargetId! : request.NewValue;
+
+                    // A default only fills blank cells, so a cell holding an unknown value is corrected instead.
+                    if (issueType == BulkOnboardingIssueTypes.EmploymentTypeNotFound &&
+                        !string.Equals(importedValue, batch.DefaultEmploymentType, StringComparison.OrdinalIgnoreCase))
+                        await ApplyCorrectedValueAsync(
+                            batch.Id, mapping, field, employmentType, importedValue, applyRows, state, ct);
+                    else
+                        batch.DefaultEmploymentType = employmentType;
                 }
                 else
                 {
@@ -282,6 +292,24 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandler
         return null;
     }
 
+    /// <summary>Replaces the imported text on the selected rows, or on every row holding it when none are selected.</summary>
+    private async Task ApplyCorrectedValueAsync(
+        Guid batchId,
+        IReadOnlyDictionary<string, string?> mapping,
+        string field,
+        string newValue,
+        string? importedValue,
+        ISet<int> applyRows,
+        BulkOnboardingResolutionState state,
+        CancellationToken ct)
+    {
+        if (applyRows.Count > 0)
+            await ApplyRowFieldOverridesAsync(batchId, mapping, field, newValue, importedValue, applyRows, state, ct);
+        else
+            UpsertValueMap(state, field, importedValue ?? string.Empty,
+                BulkOnboardingIssueTypes.Actions.EditImportedValue, targetId: null, newValue);
+    }
+
     private async Task ApplyRowFieldOverridesAsync(
         Guid batchId,
         IReadOnlyDictionary<string, string?> mapping,
@@ -300,10 +328,17 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandler
             if (mapping.TryGetValue(field, out var col) && col is not null && originalRaw.TryGetValue(col, out var v))
                 currentImported = v;
 
+            var existing = state.RowOverrides.FirstOrDefault(o => o.RowNumber == row.RowNumber);
+            // A row corrected before reports the corrected text as its imported value, not the file's.
+            var alreadyCorrected = existing is not null &&
+                existing.Fields.TryGetValue(field, out var corrected) &&
+                string.Equals(corrected, originalImported, StringComparison.OrdinalIgnoreCase);
+
             // Capacity issues use the resolved position name as importedValue; row CSV may still
             // hold the original import text. Allow override when originalImported matches either.
             if (originalImported is not null &&
                 currentImported is not null &&
+                !alreadyCorrected &&
                 !string.Equals(currentImported, originalImported, StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(
                     BulkOnboardingNameMatcher.Normalize(currentImported),
@@ -314,7 +349,6 @@ public sealed class ResolveBulkOnboardingIssuesCommandHandler
                 continue;
             }
 
-            var existing = state.RowOverrides.FirstOrDefault(o => o.RowNumber == row.RowNumber);
             if (existing is null)
             {
                 existing = new BulkOnboardingRowOverride { RowNumber = row.RowNumber };
