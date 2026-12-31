@@ -92,14 +92,7 @@ public class BulkOnboardingRowValidator : IBulkOnboardingRowValidator
                 BulkOnboardingIssueTypes.EmploymentTypeMissing, "employmentType",
                 "Employment type is required (set a default for the batch or add an Employment Type column).");
 
-        var employmentTypeMap = BulkOnboardingResolutionStateSerializer.FindValueMap(
-            resolutionState, "employmentType", employmentType);
-        if (employmentTypeMap?.TargetId is not null &&
-            string.Equals(employmentTypeMap.Action, BulkOnboardingIssueTypes.Actions.MapExisting, StringComparison.Ordinal))
-        {
-            employmentType = employmentTypeMap.NewValue ?? employmentType;
-        }
-        else if (await _employmentTypeRepository.GetIdByCodeAsync(employmentType, ct) is null)
+        if (await _employmentTypeRepository.GetIdByCodeAsync(employmentType, ct) is null)
         {
             return Invalid(
                 BulkOnboardingIssueTypes.EmploymentTypeNotFound, "employmentType",
