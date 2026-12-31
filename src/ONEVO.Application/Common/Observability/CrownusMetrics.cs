@@ -37,6 +37,13 @@ public static class CrownusMetrics
     public static void RecordSignInFailure(string surface, int status)
         => SignInFailures.Add(1, new TagList { { "surface", surface }, { "status", status } });
 
+    /// <summary>Rows deleted by the retention purge (task 30): tags <c>group</c> and <c>table</c>.</summary>
+    public static readonly Counter<long> RetentionDeletedRows = Meter.CreateCounter<long>(
+        "crownus.retention.deleted_rows", unit: "{row}", description: "Rows deleted by the data retention purge.");
+
+    public static void RecordRetentionDeleted(string group, string table, int rows)
+        => RetentionDeletedRows.Add(rows, new TagList { { "group", group }, { "table", table } });
+
     public static void RecordRateLimitRejection(string limiter, string partition)
         => RateLimitRejections.Add(1, new TagList { { "limiter", limiter }, { "partition", partition } });
 }
