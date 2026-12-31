@@ -75,10 +75,16 @@ public sealed class GetTenantSupportTicketQueryHandler
     }
 }
 
-public sealed record CreateTenantSupportTicketCommand(string? Subject, string? Description, string? Priority, string? Category)
+/// <summary>
+/// <paramref name="CorrelationIds"/>: references of the user's recent failed requests (DEC-114), stored on the
+/// ticket so support staff can search Application Insights. They are never copied into an audit row.
+/// </summary>
+public sealed record CreateTenantSupportTicketCommand(
+    string? Subject, string? Description, string? Priority, string? Category,
+    IReadOnlyList<string?>? CorrelationIds = null)
     : IRequest<Result<TenantSupportTicketDto>>, IAuditedCommand<Result<TenantSupportTicketDto>>, ISupportTicketInput
 {
-    // Subject, description and category are customer text: never copied into the audit row.
+    // Subject, description, category and correlation ids are customer input: never copied into the audit row.
     public AuditEntry DescribeAudit(Result<TenantSupportTicketDto>? response)
         => AuditEntry.For("support_ticket.created", "support_ticket", response?.Value?.Id, null, new { Priority });
 }
@@ -109,7 +115,8 @@ public sealed class CreateTenantSupportTicketCommandHandler
     public async Task<Result<TenantSupportTicketDto>> Handle(
         CreateTenantSupportTicketCommand request, CancellationToken cancellationToken)
     {
-        var error = SupportTicketRules.ValidateTicket(request.Subject, request.Description, request.Priority, request.Category);
+        var error = SupportTicketRules.ValidateTicket(request.Subject, request.Description, request.Priority, request.Category)
+            ?? SupportTicketRules.ValidateCorrelationIds(request.CorrelationIds);
         if (error is not null) return Result<TenantSupportTicketDto>.Failure(error);
 
         var name = await TenantActor.NameAsync(_repository, _currentUser, cancellationToken);
@@ -126,6 +133,7 @@ public sealed class CreateTenantSupportTicketCommandHandler
             CreatedByUserId = _currentUser.UserId,
             CreatedByName = name,
             AwaitingSupport = true,
+            CorrelationIds = SupportTicketRules.JoinCorrelationIds(request.CorrelationIds),
             CreatedAt = _clock.UtcNow,
         };
 

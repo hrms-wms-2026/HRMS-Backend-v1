@@ -12,12 +12,13 @@ namespace ONEVO.Tests.Unit.Features.Application.Common.Auditing;
 
 /// <summary>
 /// Security audit PA-SEC-001: support, announcement and MFA-reset commands are audited, and their audit rows
-/// never carry ticket text, comment text, announcement bodies or attachment file names.
+/// never carry ticket text, comment text, announcement bodies, attachment file names or request correlation ids.
 /// </summary>
 public sealed class SupportAuditProjectionTests
 {
     private const string Text = "PRIVATE_TICKET_TEXT_6c1f";
     private const string FileName = "PRIVATE_FILE_NAME_payslip.pdf";
+    private const string CorrelationId = "PRIVATE-CORRELATION-ID-7d2e";
     private static readonly Guid Id = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     private static SupportUpload Upload() => new(Stream.Null, FileName, "application/pdf", 1234);
@@ -44,6 +45,7 @@ public sealed class SupportAuditProjectionTests
         { new SetPlatformAnnouncementPublishedCommand(Id, true, Id), "announcement.published" },
         { new DeletePlatformAnnouncementCommand(Id), "announcement.deleted" },
         { new CreateTenantSupportTicketCommand(Text, Text, "high", Text), "support_ticket.created" },
+        { new CreateTenantSupportTicketCommand(Text, Text, "high", Text, [CorrelationId]), "support_ticket.created" },
         { new UpdateTenantSupportTicketCommand(Id, Text, Text, "low", Text), "support_ticket.updated" },
         { new AddTenantSupportTicketCommentCommand(Id, Text), "support_ticket.commented" },
         { new UploadTenantSupportTicketAttachmentCommand(Id, Upload()), "support_ticket.attachment_added" },
@@ -58,7 +60,7 @@ public sealed class SupportAuditProjectionTests
         var details = JsonSerializer.Serialize(entry.Details);
 
         entry.Action.Should().Be(action);
-        details.Should().NotContain(Text).And.NotContain(FileName);
+        details.Should().NotContain(Text).And.NotContain(FileName).And.NotContain(CorrelationId);
     }
 
     [Fact]
