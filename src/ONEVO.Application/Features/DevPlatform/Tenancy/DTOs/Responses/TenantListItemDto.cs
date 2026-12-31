@@ -6,7 +6,9 @@ public sealed record TenantListItemDto(
     string Slug,
     string Status,
     DateTimeOffset CreatedAt,
-    bool IsTest = false);
+    bool IsTest = false,
+    int EmployeeCount = 0,
+    int? IncludedSeats = null);
 
 public sealed record TenantListResponseDto(
     IReadOnlyList<TenantListItemDto> Items,

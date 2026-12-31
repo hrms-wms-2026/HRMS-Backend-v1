@@ -586,6 +586,10 @@ public sealed class BulkOnboardingBatchProcessorTests : IAsyncLifetime
     {
         public Task<SeatDecision> EvaluateAsync(Guid tenantId, CancellationToken ct = default) =>
             Task.FromResult(new SeatDecision(SeatDecisionStatus.Blocked, 0, 0, 0, 0, false, true, "no seats"));
+
+        public Task<IReadOnlyDictionary<Guid, SeatUsage>> GetUsageAsync(
+            IReadOnlyCollection<Guid> tenantIds, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     /// <summary>Clears the shared change tracker after every save, as OnboardingDraftWriteService does when a
