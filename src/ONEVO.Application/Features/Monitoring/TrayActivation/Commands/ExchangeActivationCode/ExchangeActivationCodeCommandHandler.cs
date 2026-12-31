@@ -74,6 +74,12 @@ public class ExchangeActivationCodeCommandHandler
                     "A different device is already approved for your account. A request has been sent for approval.",
                     409, "device_change_pending");
             }
+            catch (EmployeeRecordMissingException)
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+                return Result<TrayAuthResponseDto>.Failure(
+                    EmployeeRecordMissingException.UserMessage, 409, EmployeeRecordMissingException.ErrorCode);
+            }
 
             await _unitOfWork.SaveChangesAsync(ct);
             return Result<TrayAuthResponseDto>.Success(credentials);

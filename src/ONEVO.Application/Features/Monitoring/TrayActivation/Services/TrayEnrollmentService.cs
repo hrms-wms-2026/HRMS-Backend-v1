@@ -9,6 +9,7 @@ using ONEVO.Application.Features.Monitoring.TrayActivation.Exceptions;
 using ONEVO.Application.Features.Monitoring.TrayActivation.Models;
 using ONEVO.Application.Features.Monitoring.TrayActivation.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.TrayActivation.ServiceInterfaces;
+using ONEVO.Domain.Features.InfrastructureModule.Entities;
 using ONEVO.Domain.Features.Monitoring.TrayActivation.Entities;
 using IEmployeeRepository = ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces.IEmployeeRepository;
 
@@ -74,9 +75,12 @@ public sealed class TrayEnrollmentService : ITrayEnrollmentService
             // The request belongs to the user's employee (device_change_requests.employee_id is an employees id, which the
             // approval workflow reads back with IEmployeeRepository.GetByIdAsync). A user without an employee has no
             // approver, so the second device is still refused but no request is raised.
+            // The token endpoints run in system mode, where RLS hides employees and blocks device_change_requests,
+            // so this must run in the user's own workspace.
+            await SwitchToTenantAsync(request.TenantId, ct);
             var employee = await _employees.GetDefaultForUserAsync(request.TenantId, request.UserId, ct);
             if (employee is null)
-                throw new DeviceChangePendingException();
+                throw new EmployeeRecordMissingException();
             var legalEntityId = request.LegalEntityId ?? employee.LegalEntityId;
 
             await _deviceChangeRequests.UpsertPendingAsync(new DeviceChangeRequest
@@ -179,12 +183,9 @@ public sealed class TrayEnrollmentService : ITrayEnrollmentService
         Guid? legalEntityId,
         CancellationToken ct)
     {
-        var tenant = await _tenantRepository.GetByIdAsync(tenantId, ct);
+        var tenant = await SwitchToTenantAsync(tenantId, ct);
         if (tenant is null)
             return new EmployeeIdentity(null, null, null, "profile_unavailable", null);
-
-        await _tenantSwitcher.SwitchToTenantAsync(
-            new TenantRegistryEntry(tenant.Id, tenant.Slug, tenant.Status, PlanCode: null), ct);
 
         var profile = await _repository.FindEmployeeProfileAsync(userId, tenantId, legalEntityId, ct);
         if (profile is not null)
@@ -216,6 +217,15 @@ public sealed class TrayEnrollmentService : ITrayEnrollmentService
             legalEntityId.HasValue ? "profile_unavailable" : "company_context_required",
             tenant.Slug,
             OrganizationName: tenant.Name);
+    }
+
+    private async Task<Tenant?> SwitchToTenantAsync(Guid tenantId, CancellationToken ct)
+    {
+        var tenant = await _tenantRepository.GetByIdAsync(tenantId, ct);
+        if (tenant is not null)
+            await _tenantSwitcher.SwitchToTenantAsync(
+                new TenantRegistryEntry(tenant.Id, tenant.Slug, tenant.Status, PlanCode: null), ct);
+        return tenant;
     }
 
     private static string? FullNameOrNull(string first, string last)

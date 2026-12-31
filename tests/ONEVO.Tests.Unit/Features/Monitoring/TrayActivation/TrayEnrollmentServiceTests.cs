@@ -301,7 +301,7 @@ public class TrayEnrollmentServiceTests
     }
 
     [Fact]
-    public async Task IssueAsync_WhenDifferentFingerprintAndUserHasNoEmployee_RefusesWithoutRaisingARequest()
+    public async Task IssueAsync_WhenDifferentFingerprintAndUserHasNoEmployee_SaysSoInsteadOfClaimingARequestWasSent()
     {
         var repository = new Mock<ITrayActivationRepository>();
         repository.Setup(r => r.FindActiveDeviceForUserAsync(UserId, TenantId, It.IsAny<CancellationToken>()))
@@ -315,9 +315,43 @@ public class TrayEnrollmentServiceTests
 
         var act = () => service.IssueAsync(Request(), CancellationToken.None);
 
-        await act.Should().ThrowAsync<DeviceChangePendingException>();
+        await act.Should().ThrowAsync<EmployeeRecordMissingException>();
         deviceChangeRequests.Verify(r => r.UpsertPendingAsync(
             It.IsAny<DeviceChangeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>TRAY-01: the token endpoints run in system mode, where row-level security hides the employee
+    /// and blocks the insert.</summary>
+    [Fact]
+    public async Task IssueAsync_WhenDifferentFingerprint_IsInTheUsersWorkspaceBeforeItReadsTheEmployeeAndSaves()
+    {
+        var repository = new Mock<ITrayActivationRepository>();
+        repository.Setup(r => r.FindActiveDeviceForUserAsync(UserId, TenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TrayDeviceRegistration
+            {
+                Id = Guid.NewGuid(), UserId = UserId, TenantId = TenantId,
+                DeviceFingerprint = "fp-old", IsActive = true,
+            });
+        var calls = new List<string>();
+        var switcher = new Mock<ITenantContextSwitcher>();
+        switcher.Setup(s => s.SwitchToTenantAsync(It.IsAny<TenantRegistryEntry>(), It.IsAny<CancellationToken>()))
+            .Callback((TenantRegistryEntry tenant, CancellationToken _) => calls.Add($"switch {tenant.TenantId}"))
+            .Returns(Task.CompletedTask);
+        var employees = new Mock<IEmployeeRepository>();
+        employees.Setup(r => r.GetDefaultForUserAsync(TenantId, UserId, It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("employee"))
+            .ReturnsAsync(new ONEVO.Domain.Features.CoreHr.Entities.Employee { Id = Guid.NewGuid(), LegalEntityId = LegalEntityId });
+        var deviceChangeRequests = new Mock<IDeviceChangeRequestRepository>();
+        deviceChangeRequests.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("save"))
+            .ReturnsAsync(1);
+        var service = CreateService(repository, TokenService(),
+            deviceChangeRequests: deviceChangeRequests, employees: employees, tenantSwitcher: switcher);
+
+        var act = () => service.IssueAsync(Request(), CancellationToken.None);
+
+        await act.Should().ThrowAsync<DeviceChangePendingException>();
+        calls.Should().Equal($"switch {TenantId}", "employee", "save");
     }
 
     private static TrayEnrollmentRequest Request() => new(
@@ -335,7 +369,8 @@ public class TrayEnrollmentServiceTests
         Mock<IDeviceChangeRequestRepository>? deviceChangeRequests = null,
         Mock<IEmployeeRepository>? employees = null,
         Mock<ILegalAcceptanceChecker>? legalChecker = null,
-        Mock<ILegalLoginChallengeRepository>? legalChallenges = null)
+        Mock<ILegalLoginChallengeRepository>? legalChallenges = null,
+        Mock<ITenantContextSwitcher>? tenantSwitcher = null)
     {
         var tenantRepository = new Mock<ITenantRepository>();
         tenantRepository.Setup(r => r.GetByIdAsync(TenantId, It.IsAny<CancellationToken>()))
@@ -345,7 +380,7 @@ public class TrayEnrollmentServiceTests
             repository.Object,
             userRepository?.Object ?? new Mock<IUserRepository>().Object,
             tenantRepository.Object,
-            new Mock<ITenantContextSwitcher>().Object,
+            tenantSwitcher?.Object ?? new Mock<ITenantContextSwitcher>().Object,
             tokens.Object,
             new Mock<IDateTimeProvider>().Object,
             deviceChangeRequests?.Object ?? new Mock<IDeviceChangeRequestRepository>().Object,

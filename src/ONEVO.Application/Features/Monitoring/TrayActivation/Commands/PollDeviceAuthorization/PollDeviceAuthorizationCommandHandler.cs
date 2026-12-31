@@ -105,6 +105,13 @@ public sealed class PollDeviceAuthorizationCommandHandler
                 return Failure("device_change_pending",
                     "A different device is already approved for your account. A request has been sent for approval.");
             }
+            catch (EmployeeRecordMissingException)
+            {
+                authorization.Status = DeviceAuthorizationStatus.Consumed;
+                authorization.ConsumedAt = now;
+                await _unitOfWork.SaveChangesAsync(innerCt);
+                return Failure(EmployeeRecordMissingException.ErrorCode, EmployeeRecordMissingException.UserMessage);
+            }
 
             authorization.Status = DeviceAuthorizationStatus.Consumed;
             authorization.ConsumedAt = now;
