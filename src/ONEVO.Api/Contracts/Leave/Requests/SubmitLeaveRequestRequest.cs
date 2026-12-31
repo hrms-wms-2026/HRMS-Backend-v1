@@ -5,7 +5,8 @@ public sealed record SubmitLeaveRequestRequest(
     DateTimeOffset StartAt,
     DateTimeOffset EndAt,
     string? Reason,
-    IReadOnlyList<Guid>? FileRecordIds);
+    IReadOnlyList<Guid>? FileRecordIds,
+    ONEVO.Application.Features.Leave.Covering.TaskCoverChoice? Cover = null);
 
 public sealed record SubmitLeaveRequestOnBehalfRequest(
     Guid EmployeeId,
@@ -13,4 +14,8 @@ public sealed record SubmitLeaveRequestOnBehalfRequest(
     DateTimeOffset StartAt,
     DateTimeOffset EndAt,
     string? Reason,
-    IReadOnlyList<Guid>? FileRecordIds);
+    IReadOnlyList<Guid>? FileRecordIds,
+    ONEVO.Application.Features.Leave.Covering.TaskCoverChoice? Cover = null);
+
+public sealed record ChooseTaskCoverRequest(IReadOnlyList<ONEVO.Application.Features.Leave.Covering.TaskCoverPick> Picks,
+    IReadOnlyList<ONEVO.Application.Features.Leave.Covering.TaskCoverReplacement>? Replacements = null);

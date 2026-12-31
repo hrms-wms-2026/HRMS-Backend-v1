@@ -35,6 +35,7 @@ public sealed class GetTaskByIdQueryHandler : IRequestHandler<GetTaskByIdQuery, 
     private readonly IEntityAssetRepository _entityAssets;
     private readonly IWorkApprovalRequestRepository _approvalRequests;
     private readonly ITaskAccessResolver? _taskAccess;
+    private readonly ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader? _covers;
 
     public GetTaskByIdQueryHandler(
         ICurrentUser currentUser,
@@ -49,7 +50,8 @@ public sealed class GetTaskByIdQueryHandler : IRequestHandler<GetTaskByIdQuery, 
         IEntityAssetRepository entityAssets,
         IWorkHierarchyService hierarchy,
         IWorkApprovalRequestRepository approvalRequests,
-        ITaskAccessResolver? taskAccess = null)
+        ITaskAccessResolver? taskAccess = null,
+        ONEVO.Application.Features.WorkManagement.Tasks.Services.ITaskCoverReader? covers = null)
     {
         _currentUser = currentUser;
         _identity = identity;
@@ -64,6 +66,7 @@ public sealed class GetTaskByIdQueryHandler : IRequestHandler<GetTaskByIdQuery, 
         _entityAssets = entityAssets;
         _approvalRequests = approvalRequests;
         _taskAccess = taskAccess;
+        _covers = covers;
     }
 
     public async Task<Result<WorkTaskResponse>> Handle(GetTaskByIdQuery request, CancellationToken ct)
@@ -95,7 +98,8 @@ public sealed class GetTaskByIdQueryHandler : IRequestHandler<GetTaskByIdQuery, 
             var accessibleObjectiveIds =
                 (await _hierarchy.LoadTreeAsync(tenantId, project.Id, ct)).AtOrBelow(
                     await _members.GetActiveObjectiveIdsForEmployeeInProjectAsync(tenantId, project.Id, callerEmployeeId.Value, ct));
-            if (!accessibleObjectiveIds.Contains(task.ObjectiveId))
+            if (!accessibleObjectiveIds.Contains(task.ObjectiveId)
+                && (_covers is null || !await _covers.IsCoveringAsync(tenantId, task.Id, callerEmployeeId.Value, ct)))
                 return Result<WorkTaskResponse>.NotFound("Task not found.");
         }
 
@@ -135,7 +139,9 @@ public sealed class GetTaskByIdQueryHandler : IRequestHandler<GetTaskByIdQuery, 
             attachments,
             ParentTaskId: task.ParentTaskId, CreatedAt: task.CreatedAt,
             HasPendingApproval: pendingTaskIds.Contains(task.Id),
-            TaskKind: task.TaskKind, VisibilityScope: task.VisibilityScope);
+            TaskKind: task.TaskKind, VisibilityScope: task.VisibilityScope,
+            IsCovering: _covers is not null && !assigneeIds.Contains(callerEmployeeId.Value)
+                && await _covers.IsCoveringAsync(tenantId, task.Id, callerEmployeeId.Value, ct));
 
         return Result<WorkTaskResponse>.Success(response);
     }

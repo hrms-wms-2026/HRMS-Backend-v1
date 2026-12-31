@@ -8514,6 +8514,11 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("leave_type_id");
 
+                    b.Property<string>("NoCoverReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("no_cover_reason");
+
                     b.Property<bool>("NoticePeriodMissed")
                         .HasColumnType("bit")
                         .HasColumnName("notice_period_missed");
@@ -8803,6 +8808,115 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasDatabaseName("ux_leave_request_informed_people_request_employee");
 
                     b.ToTable("leave_request_informed_people", (string)null);
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveTaskCover", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("answered_at");
+
+                    b.Property<Guid>("CoverEmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("cover_employee_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeclineReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("decline_reason");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date")
+                        .HasColumnName("from_date");
+
+                    b.Property<Guid>("LeaveRequestId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("leave_request_id");
+
+                    b.Property<Guid?>("ReplacesCoverId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("replaces_cover_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date")
+                        .HasColumnName("to_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_leave_task_covers");
+
+                    b.HasIndex("CoverEmployeeId")
+                        .HasDatabaseName("ix_leave_task_covers_cover_employee_id");
+
+                    b.HasIndex("LeaveRequestId")
+                        .HasDatabaseName("ix_leave_task_covers_leave_request_id");
+
+                    b.HasIndex("ReplacesCoverId")
+                        .HasDatabaseName("ix_leave_task_covers_replaces_cover_id");
+
+                    b.HasIndex("TenantId", "LeaveRequestId")
+                        .HasDatabaseName("ix_leave_task_covers_tenant_request");
+
+                    b.HasIndex("TenantId", "CoverEmployeeId", "Status", "ToDate")
+                        .HasDatabaseName("ix_leave_task_covers_tenant_person_status");
+
+                    b.ToTable("leave_task_covers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_leave_task_covers_status", "status IN ('pending', 'accepted', 'declined', 'closed')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveTaskCoverTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("LeaveTaskCoverId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("leave_task_cover_id");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("task_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_leave_task_cover_tasks");
+
+                    b.HasIndex("LeaveTaskCoverId")
+                        .HasDatabaseName("ix_leave_task_cover_tasks_leave_task_cover_id");
+
+                    b.HasIndex("TaskId")
+                        .HasDatabaseName("ix_leave_task_cover_tasks_task_id");
+
+                    b.HasIndex("TenantId", "LeaveTaskCoverId", "TaskId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_leave_task_cover_tasks_cover_task");
+
+                    b.ToTable("leave_task_cover_tasks", (string)null);
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.Leave.Type.Entities.LeaveType", b =>
@@ -21774,6 +21888,60 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_leave_request_informed_people_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveTaskCover", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("CoverEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_task_covers_employees_cover_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.Leave.Request.Entities.LeaveRequest", null)
+                        .WithMany()
+                        .HasForeignKey("LeaveRequestId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_task_covers_leave_requests_leave_request_id");
+
+                    b.HasOne("ONEVO.Domain.Features.Leave.Request.Entities.LeaveTaskCover", null)
+                        .WithMany()
+                        .HasForeignKey("ReplacesCoverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_leave_task_covers_leave_task_covers_replaces_cover_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_task_covers_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.Leave.Request.Entities.LeaveTaskCoverTask", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.Leave.Request.Entities.LeaveTaskCover", null)
+                        .WithMany()
+                        .HasForeignKey("LeaveTaskCoverId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_task_cover_tasks_leave_task_covers_leave_task_cover_id");
+
+                    b.HasOne("ONEVO.Domain.Features.WorkManagement.Tasks.Entities.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_task_cover_tasks_work_tasks_task_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_leave_task_cover_tasks_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.Leave.Type.Entities.LeaveType", b =>

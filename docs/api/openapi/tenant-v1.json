@@ -14992,6 +14992,104 @@
         }
       }
     },
+    "/api/v1/leave/requests/cover-options": {
+      "get": {
+        "tags": [
+          "LeaveRequests"
+        ],
+        "parameters": [
+          {
+            "name": "startAt",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "endAt",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCoverOptionsResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCoverOptionsResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCoverOptionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/leave/requests/{requestId}/cover": {
+      "post": {
+        "tags": [
+          "LeaveRequests"
+        ],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseTaskCoverRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseTaskCoverRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseTaskCoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/leave/requests/documents": {
       "post": {
         "tags": [
@@ -26406,6 +26504,29 @@
           }
         }
       },
+      "ChooseTaskCoverRequest": {
+        "required": [
+          "picks"
+        ],
+        "type": "object",
+        "properties": {
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCoverPick"
+            }
+          },
+          "replacements": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskCoverReplacement"
+            }
+          }
+        }
+      },
       "ClockInPolicyScopeRequest": {
         "required": [
           "type"
@@ -26580,6 +26701,102 @@
           "newParentTaskId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "CoverableTaskResponse": {
+        "required": [
+          "taskId",
+          "shortId",
+          "title",
+          "dueDate",
+          "projectName"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shortId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "projectName": {
+            "type": "string"
+          }
+        }
+      },
+      "CoveringForResponse": {
+        "required": [
+          "coverId",
+          "employeeId",
+          "employeeName",
+          "fromDate",
+          "toDate",
+          "taskCount",
+          "accepted",
+          "away"
+        ],
+        "type": "object",
+        "properties": {
+          "coverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "fromDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "taskCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "away": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverPersonResponse"
+            }
+          }
+        }
+      },
+      "CoverPersonResponse": {
+        "required": [
+          "employeeId",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -30688,6 +30905,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskCoverChoice"
+              }
+            ]
           }
         }
       },
@@ -30728,6 +30955,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskCoverChoice"
+              }
+            ]
           }
         }
       },
@@ -30817,6 +31054,108 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "TaskCoverChoice": {
+        "type": "object",
+        "properties": {
+          "picks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskCoverPick"
+            }
+          },
+          "replacements": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TaskCoverReplacement"
+            }
+          },
+          "withoutCoverReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TaskCoverOptionsResponse": {
+        "required": [
+          "tasks",
+          "covering",
+          "away",
+          "hiddenEmployeeIds"
+        ],
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverableTaskResponse"
+            }
+          },
+          "covering": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoveringForResponse"
+            }
+          },
+          "away": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverPersonResponse"
+            }
+          },
+          "hiddenEmployeeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "TaskCoverPick": {
+        "required": [
+          "coverEmployeeId",
+          "taskIds"
+        ],
+        "type": "object",
+        "properties": {
+          "coverEmployeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "TaskCoverReplacement": {
+        "required": [
+          "coverId",
+          "employeeId"
+        ],
+        "type": "object",
+        "properties": {
+          "coverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

@@ -35,6 +35,7 @@ public sealed class OutboxInboxChangeNotifier : IInboxChangeNotifier
 public static class InboxRefs
 {
     public static ItemRef LeaveRequest(Guid id) => new("leave", "request", id);
+    public static ItemRef TimeOffCover(Guid id) => new("time_off_cover", "cover", id);
     public static ItemRef AttendanceCorrection(Guid id) => new("attendance", "correction", id);
     public static ItemRef AttendanceWorkModeChange(Guid id) => new("attendance", "work_mode_change", id);
     public static ItemRef AttendanceLocationChange(Guid id) => new("attendance", "location_change", id);

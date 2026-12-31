@@ -20,6 +20,7 @@ public class LeaveRequestConfiguration : IEntityTypeConfiguration<LeaveRequest>
         builder.Property(r => r.UnpaidHours).HasColumnType("decimal(8,2)");
         builder.Property(r => r.ExceedsBalanceByHours).HasColumnType("decimal(8,2)");
         builder.Property(r => r.ConflictSnapshotJson).IsJsonColumn();
+        builder.Property(r => r.NoCoverReason).HasMaxLength(300);
 
         builder.HasIndex(r => new { r.TenantId, r.EmployeeId }).HasDatabaseName("ix_leave_requests_tenant_employee");
         builder.HasIndex(r => new { r.TenantId, r.Status }).HasDatabaseName("ix_leave_requests_tenant_status");

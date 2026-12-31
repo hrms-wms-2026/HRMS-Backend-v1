@@ -65,7 +65,9 @@ public sealed record LeaveApprovalDetailResponse(
     bool CanChangeDecision,
     bool CanInformOthers = false,
     // How several approvers decide (LeaveApprovalModes), so the screen can say who it waits for.
-    string? ApprovalMode = null);
+    string? ApprovalMode = null,
+    // Who covers their tasks, and whether they are covering for someone else on these days.
+    IReadOnlyList<ONEVO.Application.Features.Inbox.Contracts.InboxFact>? TaskCover = null);
 
 public sealed record LeaveApprovalApproverResponse(
     Guid ApproverEmployeeId,

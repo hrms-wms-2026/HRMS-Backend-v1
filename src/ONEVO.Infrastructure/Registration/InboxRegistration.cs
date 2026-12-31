@@ -56,6 +56,11 @@ internal static class InboxRegistration
         services.AddScoped<ONEVO.Application.Features.Conversations.Contracts.IConversationSubjectResolver, ONEVO.Application.Features.Leave.Inbox.LeaveConversationSubjectResolver>();
         services.AddScoped<ONEVO.Application.Features.Inbox.Revert.IInboxDecisionReverter, ONEVO.Application.Features.Leave.Inbox.LeaveDecisionReverter>();
 
+        // Task cover: its own source, so the cover person never sees a time off item.
+        services.AddInboxKind(ONEVO.Application.Features.Leave.Covering.TaskCoverInboxKinds.Descriptor);
+        services.AddScoped<ONEVO.Application.Features.Inbox.Contracts.IInboxSourceProvider, ONEVO.Application.Features.Leave.Covering.TaskCoverInboxSourceProvider>();
+        services.AddScoped<ONEVO.Application.Features.Conversations.Contracts.IConversationSubjectResolver, ONEVO.Application.Features.Leave.Covering.TaskCoverConversationSubjectResolver>();
+
         // Position access and seat increase approvals in the Inbox.
         foreach (var kind in ONEVO.Application.Features.CoreHr.Onboarding.Inbox.OnboardingInboxKinds.Descriptors)
             services.AddInboxKind(kind);

@@ -29,6 +29,7 @@ public sealed class SubmitLeaveRequestCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly IInboxChangeNotifier? _inbox;
     private readonly LeaveInboxEntrySync _inboxEntries;
+    private readonly ONEVO.Application.Features.Leave.Covering.TaskCoverService? _covers;
 
     public SubmitLeaveRequestCommandHandler(
         ICurrentUser currentUser,
@@ -39,7 +40,8 @@ public sealed class SubmitLeaveRequestCommandHandler
         LeaveApprovalDecisionService decisions,
         IUnitOfWork unitOfWork,
         LeaveInboxEntrySync inboxEntries,
-        IInboxChangeNotifier? inbox = null)
+        IInboxChangeNotifier? inbox = null,
+        ONEVO.Application.Features.Leave.Covering.TaskCoverService? covers = null)
     {
         _currentUser = currentUser;
         _clock = clock;
@@ -50,6 +52,7 @@ public sealed class SubmitLeaveRequestCommandHandler
         _unitOfWork = unitOfWork;
         _inbox = inbox;
         _inboxEntries = inboxEntries;
+        _covers = covers;
     }
 
     public async Task<Result<LeaveRequestResponse>> Handle(SubmitLeaveRequestCommand command, CancellationToken ct)
@@ -99,6 +102,13 @@ public sealed class SubmitLeaveRequestCommandHandler
             CreatedAt = now
         };
 
+        // HR sending it for someone else is never held up by cover: that person picks theirs afterwards.
+        var cover = _covers is null
+            ? null
+            : await _covers.PlanAsync(request, draft.TargetEmployee, command.Cover, required: !command.IsOnBehalfRequest, ct);
+        if (cover is { IsSuccess: false })
+            return Result<LeaveRequestResponse>.Failure(cover.Error!, cover.StatusCode ?? 400);
+
         var approvers = (draft.ApprovalMode == LeaveApprovalModes.None
             ? []
             : draft.Approvers.Approvers).Select(row => new LeaveRequestApprover
@@ -147,6 +157,12 @@ public sealed class SubmitLeaveRequestCommandHandler
                 await _requests.AddPendingRequestAsync(
                     new LeaveRequestWriteSet(request, approvers, documents, dayAllocations, draft.Entitlement),
                     transactionCt);
+
+                if (_covers is not null)
+                {
+                    await _covers.StageAsync(request, draft.TargetEmployee, cover!.Value!, transactionCt);
+                    await _unitOfWork.SaveChangesAsync(transactionCt);
+                }
 
                 // The request is in the approvers' Inbox now; the bell tells them so (it only shows notification rows).
                 if (draft.ApprovalMode != LeaveApprovalModes.None && approvers.Count > 0)

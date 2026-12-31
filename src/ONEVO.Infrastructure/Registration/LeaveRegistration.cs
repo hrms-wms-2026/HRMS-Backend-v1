@@ -107,6 +107,8 @@ internal static class LeaveRegistration
         services.AddScoped<ONEVO.Application.Features.Leave.Informing.TimeOffPeriodReader>();
         services.AddScoped<ONEVO.Application.Features.Leave.Informing.ITimeOffInformNotifier,
             ONEVO.Application.Features.Leave.Informing.TimeOffInformNotifier>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Covering.ITaskCoverRepository, ONEVO.Infrastructure.Persistence.Repositories.Leave.Covering.EfTaskCoverRepository>();
+        services.AddScoped<ONEVO.Application.Features.Leave.Covering.TaskCoverService>();
         // Task 37: leave writes its inbox_items header; leave badge counts read it.
         services.AddScoped<ONEVO.Application.Features.Leave.Inbox.LeaveInboxEntrySync>();
         services.AddScoped<ONEVO.Application.Features.Inbox.Contracts.IInboxHeaderCountSource, ONEVO.Application.Features.Leave.Inbox.LeaveInboxCountSource>();
