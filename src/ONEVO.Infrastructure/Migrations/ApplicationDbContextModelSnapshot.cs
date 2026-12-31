@@ -9230,6 +9230,7 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_activity_snapshots");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
                     b.HasIndex("AgentDeviceId")
                         .HasDatabaseName("ix_activity_snapshots_agent_device_id");
 
@@ -9239,6 +9240,11 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("TenantId", "AgentDeviceId", "CapturedAt")
                         .IsUnique()
                         .HasDatabaseName("ix_activity_snapshots_tenant_device_captured");
+
+                    b.HasIndex("TenantId", "CapturedAt", "Id")
+                        .HasDatabaseName("cx_activity_snapshots_tenant_captured");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CapturedAt", "Id"));
 
                     b.HasIndex("TenantId", "EmployeeId", "CapturedAt")
                         .IsDescending(false, false, true)
@@ -9287,6 +9293,7 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_app_usage_snapshots");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
                     b.HasIndex("AgentDeviceId")
                         .HasDatabaseName("ix_app_usage_snapshots_agent_device_id");
 
@@ -9294,7 +9301,13 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasDatabaseName("ix_app_usage_snapshots_employee_id");
 
                     b.HasIndex("TenantId", "AgentDeviceId", "CapturedAt")
+                        .IsUnique()
                         .HasDatabaseName("ix_app_usage_snapshots_tenant_device_captured");
+
+                    b.HasIndex("TenantId", "CapturedAt", "Id")
+                        .HasDatabaseName("cx_app_usage_snapshots_tenant_captured");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CapturedAt", "Id"));
 
                     b.HasIndex("TenantId", "EmployeeId", "CapturedAt")
                         .IsDescending(false, false, true)
@@ -9704,6 +9717,7 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_device_state_snapshots");
 
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
                     b.HasIndex("AgentDeviceId")
                         .HasDatabaseName("ix_device_state_snapshots_agent_device_id");
 
@@ -9711,7 +9725,13 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasDatabaseName("ix_device_state_snapshots_employee_id");
 
                     b.HasIndex("TenantId", "AgentDeviceId", "CapturedAt")
+                        .IsUnique()
                         .HasDatabaseName("ix_device_state_snapshots_tenant_device_captured");
+
+                    b.HasIndex("TenantId", "CapturedAt", "Id")
+                        .HasDatabaseName("cx_device_state_snapshots_tenant_captured");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("TenantId", "CapturedAt", "Id"));
 
                     b.HasIndex("TenantId", "EmployeeId", "CapturedAt")
                         .IsDescending(false, false, true)
