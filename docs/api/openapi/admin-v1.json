@@ -3283,6 +3283,36 @@
             "description": "OK"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "PlatformAccess"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlatformRoleRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlatformRoleRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlatformRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/admin/v1/platform-access/roles/{roleId}": {
@@ -3439,6 +3469,52 @@
       }
     },
     "/admin/v1/platform-access/users/{platformUserId}/revoke-invite": {
+      "post": {
+        "tags": [
+          "PlatformAccess"
+        ],
+        "parameters": [
+          {
+            "name": "platformUserId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/v1/platform-access/users/{platformUserId}/deactivate": {
+      "post": {
+        "tags": [
+          "PlatformAccess"
+        ],
+        "parameters": [
+          {
+            "name": "platformUserId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/v1/platform-access/users/{platformUserId}/reactivate": {
       "post": {
         "tags": [
           "PlatformAccess"
@@ -5779,6 +5855,31 @@
             }
           },
           "countryNameSnapshots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CreatePlatformRoleRequest": {
+        "required": [
+          "name",
+          "description",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "permissions": {
             "type": "array",
             "items": {
               "type": "string"

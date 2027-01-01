@@ -36,6 +36,19 @@ public class RevokePlatformUserInviteCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_AcceptedInvite_IsConflict_AndKeepsTheAccountActive()
+    {
+        var user = new PlatformUser { Id = Guid.NewGuid(), Status = PlatformUser.StatusActive, InviteStatus = PlatformUser.InviteAccepted };
+        _users.Setup(u => u.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        var result = await CreateHandler().Handle(new RevokePlatformUserInviteCommand(user.Id), CancellationToken.None);
+
+        result.StatusCode.Should().Be(409);
+        user.Status.Should().Be(PlatformUser.StatusActive);
+        _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_ValidUser_RevokesInviteAndDeactivatesUser()
     {
         var userId = Guid.NewGuid();

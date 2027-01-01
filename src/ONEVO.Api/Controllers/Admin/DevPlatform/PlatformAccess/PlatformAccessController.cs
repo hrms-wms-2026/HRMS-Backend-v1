@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.CreatePlatformRole;
+using ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.SetPlatformUserStatus;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.UpdatePlatformRolePermissions;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.UpdatePlatformUserRoles;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.Commands.RevokePlatformUserSession;
@@ -74,6 +76,17 @@ public class PlatformAccessController : ControllerBase
         return Ok(response);
     }
 
+    [HttpPost("roles")]
+    [RequirePlatformPermission(PlatformPermissionCatalog.RolesManage)]
+    public async Task<IActionResult> CreateRole([FromBody] CreatePlatformRoleRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(
+            new CreatePlatformRoleCommand(request.Name, request.Description, request.Permissions), ct);
+        return result.IsSuccess
+            ? CreatedAtAction(nameof(GetRoleDetail), new { roleId = result.Value!.Id }, result.Value)
+            : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
     [HttpPut("roles/{roleId}/permissions")]
     [RequirePlatformPermission(PlatformPermissionCatalog.RolesManage)]
     public async Task<IActionResult> UpdateRolePermissions(Guid roleId, [FromBody] UpdatePlatformRolePermissionsRequest request, CancellationToken ct)
@@ -104,6 +117,24 @@ public class PlatformAccessController : ControllerBase
     public async Task<IActionResult> RevokeInvite(Guid platformUserId, CancellationToken ct)
     {
         var result = await _mediator.Send(new RevokePlatformUserInviteCommand(platformUserId), ct);
+        return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
+    }
+
+    /// <summary>Ends another admin's access: no sign-in, every session revoked. Roles and MFA are kept.</summary>
+    [HttpPost("users/{platformUserId}/deactivate")]
+    [RequirePlatformPermission(PlatformPermissionCatalog.AccountsManage)]
+    public Task<IActionResult> DeactivateUser(Guid platformUserId, CancellationToken ct)
+        => SetUserStatusAsync(platformUserId, active: false, ct);
+
+    /// <summary>Restores a deactivated admin with the roles and MFA they had.</summary>
+    [HttpPost("users/{platformUserId}/reactivate")]
+    [RequirePlatformPermission(PlatformPermissionCatalog.AccountsManage)]
+    public Task<IActionResult> ReactivateUser(Guid platformUserId, CancellationToken ct)
+        => SetUserStatusAsync(platformUserId, active: true, ct);
+
+    private async Task<IActionResult> SetUserStatusAsync(Guid platformUserId, bool active, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new SetPlatformUserStatusCommand(platformUserId, active), ct);
         return result.IsSuccess ? NoContent() : Problem(result.Error, statusCode: result.StatusCode ?? 400);
     }
 
