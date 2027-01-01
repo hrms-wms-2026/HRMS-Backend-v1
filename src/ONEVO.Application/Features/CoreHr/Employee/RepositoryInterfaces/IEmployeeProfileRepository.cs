@@ -4,6 +4,7 @@ namespace ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
 
 public interface IEmployeeProfileRepository
 {
+    Task AddAddressAsync(EmployeeAddress address, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeAddress>> ListAddressesAsync(Guid tenantId, Guid employeeId, CancellationToken ct = default);
 
     /// <summary>Deletes every existing address row for the employee and inserts the replacement

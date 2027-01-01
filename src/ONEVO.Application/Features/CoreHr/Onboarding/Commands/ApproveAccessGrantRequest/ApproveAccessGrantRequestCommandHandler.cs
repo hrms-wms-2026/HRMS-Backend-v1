@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.CoreHr.BulkOnboarding.Services;
 using MediatR;
 using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
@@ -67,6 +68,7 @@ public class ApproveAccessGrantRequestCommandHandler
     private readonly IOnboardingWizardLookupService? _wizardLookups;
     private readonly IOfficeProjectReconciler? _officeReconciler;
     private readonly IClockInExemptionService? _exemptions;
+    private readonly IImportedProfileWriter? _importedProfiles;
 
     public ApproveAccessGrantRequestCommandHandler(
         IAccessGrantRequestRepository accessGrantRequestRepository,
@@ -94,8 +96,10 @@ public class ApproveAccessGrantRequestCommandHandler
         IEmployeeChecklistWorkTaskProvisioner? workTaskProvisioner = null,
         IOnboardingWizardLookupService? wizardLookups = null,
         IOfficeProjectReconciler? officeReconciler = null,
-        IClockInExemptionService? exemptions = null)
+        IClockInExemptionService? exemptions = null,
+        IImportedProfileWriter? importedProfiles = null)
     {
+        _importedProfiles = importedProfiles;
         _accessGrantRequestRepository = accessGrantRequestRepository;
         _draftRepository = draftRepository;
         _employeeRepository = employeeRepository;
@@ -348,7 +352,10 @@ public class ApproveAccessGrantRequestCommandHandler
 
         var employee = OnboardingFinalizeFactory.NewEmployee(
             draft, employeeId, user.Id, employmentTypeId.Value, draft.StartDate!.Value, _currentUser.UserId);
+        _importedProfiles?.ApplyToEmployee(draft, employee);
         await _employeeRepository.AddAsync(employee, ct);
+        if (_importedProfiles is not null)
+            await _importedProfiles.AddDetailsAsync(draft, employeeId, _currentUser.UserId, ct);
         if (_exemptions is not null)
             await _exemptions.StartForNewEmployeeAsync(
                 draft.TenantId, employeeId, draft.WorkModeId, employee.HireDate, _currentUser.UserId, ct);

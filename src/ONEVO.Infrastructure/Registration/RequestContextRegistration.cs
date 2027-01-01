@@ -18,6 +18,7 @@ internal static class RequestContextRegistration
         services.AddScoped<TenantContextAccessor>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContextAccessor>());
         services.AddScoped<IWritableTenantContext>(sp => sp.GetRequiredService<TenantContextAccessor>());
+        services.AddScoped<IBackgroundActor, BackgroundActor>();
         services.AddScoped<ICurrentUser, CurrentUserService>();
         services.AddScoped<ICurrentPlatformUserContext, CurrentPlatformUserContext>();
         // F-07: client IP and user agent for the platform audit log.

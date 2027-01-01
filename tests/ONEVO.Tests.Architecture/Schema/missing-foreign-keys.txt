@@ -8,6 +8,7 @@ attendance_alert_deductions.alert_id | reference | AttendanceAlertMaterializer h
 attendance_alerts.source_id | polymorphic | the type column next to it names the table, so no foreign key is possible
 audit_logs.correlation_id | external | a request correlation id, not a row
 audit_logs.resource_id | polymorphic | the type column next to it names the table, so no foreign key is possible
+bulk_onboarding_org_proposals.published_id | polymorphic | proposal_type says whether it is a department or a position, so no foreign key is possible
 calendar_event_meetings.external_calendar_connection_id | reference | DisconnectCalendarConnection hard-deletes the connection and keeps the meeting row (it records the provider meeting); a key would make the disconnect fail (task 39e)
 calendar_event_participant_rsvp_history.event_id | mixed | a personal calendar event id or a meeting series id (MeetingAttendeeService), with no type column, so no single parent (task 39e)
 calendar_event_reminders_sent.event_id | mixed | the occurrence's series id (CalendarEventReminderService), a meeting series or a personal event, with no type column (task 39e)

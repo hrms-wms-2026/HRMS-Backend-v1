@@ -31,6 +31,10 @@ public class OnboardingDraft : BaseEntity
     public Guid? SelectedTemplateId { get; set; }
     public string? EditedTasksJson { get; set; }
 
+    /// <summary>Extra profile details a bulk import supplied (phone, birth date, address, bank account, emergency
+    /// contact), as encrypted JSON. Written to the employee when the draft is finalized or its position is approved.</summary>
+    public string? ImportedProfileEncrypted { get; set; }
+
     public string Status { get; set; } = OnboardingDraftStatus.Draft;
     public string? DraftReason { get; set; }
     public string LastSavedStep { get; set; } = OnboardingWizardStep.EmployeeDetails;

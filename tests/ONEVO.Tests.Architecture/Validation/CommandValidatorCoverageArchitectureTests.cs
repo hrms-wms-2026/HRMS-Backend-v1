@@ -85,7 +85,7 @@ public sealed class CommandValidatorCoverageArchitectureTests
         "Conversations.Commands.AddConversationParticipants.AddConversationParticipantsCommand",
         "Conversations.Commands.EditConversationMessage.EditConversationMessageCommand",
         "Conversations.Commands.PostConversationMessage.PostConversationMessageCommand",
-        "CoreHr.BulkOnboarding.Commands.RequestBulkOnboardingFinalize.RequestBulkOnboardingFinalizeCommand",
+        "CoreHr.BulkOnboarding.Commands.BulkImport.FinalizeBulkImportCommand",
         "CoreHr.Offboarding.Commands.CreateBypassRequest.CreateBypassRequestCommand",
         "CoreHr.Offboarding.Commands.RejectBypassRequest.RejectBypassRequestCommand",
         "CoreHr.Onboarding.Commands.RejectAccessGrantRequest.RejectAccessGrantRequestCommand",

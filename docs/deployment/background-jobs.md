@@ -47,7 +47,7 @@ what still stops the API from running as a separate web and worker instance.
 | `WellnessRuleEvaluatorJob` | `wellness-rule-evaluator` | 5 min | 5 min | Break and idle alerts for monitored employees | Not checked; now leased |
 | `LocationRuleEvaluatorJob` | `location-rule-evaluator` | 5 min | 5 min | Outside-work-location alerts | Not checked; now leased |
 | `AgentCommandExpiryJob` | `agent-command-expiry` | 2 min | 2 min | Expires tray commands nobody picked up | Yes (one update) |
-| `BulkOnboardingBatchProcessor` | `bulk-onboarding` | 10 s | 2 h | Creates and finalises drafts for bulk onboarding batches | No: both instances would take the oldest pending batch. Released after each pass (no gap) |
+| `BulkOnboardingBatchProcessor` | `bulk-onboarding` | 3 s | 5 min | Does the steps of confirmed bulk onboarding imports, as the person who confirmed them; once a minute, takes over the outcome of people who waited for a seat or an approval | No: both instances would do the same step. Released after each pass (no gap); a pass ends between two steps after 1 min and the next one carries on. Each step's outcome is saved as soon as it ends, so after a crash another instance resumes once the lease expires (at most 7 min) |
 | `OfficeProjectReconciliationStartupService` | `office-project-reconciliation` | once, 30 s after start | 30 min | Backfills each tenant's Office project | Not checked; now leased and kept 30 min, so instances started together run it once |
 | `OutboxProcessor` | none | 1 s poll (setting) | none | Dispatches outbox messages; hourly idempotency purge | Yes: messages are claimed atomically (`OutboxClaimStore`, `UPDLOCK`/`READPAST`), tested in `OutboxClaimLockingTests` and `OutboxClaimOwnershipIntegrationTests` |
 | `OutboxRetentionPurgeJob` | `outbox-retention-purge` | 6 h | 30 min | Deletes `published` outbox rows older than `Outbox:PublishedRetentionDays` (14), 1,000 per statement, logs the count. Keeps `failed` and `pending` rows (task 31) | Yes (delete) |
@@ -91,9 +91,6 @@ while seeding, SQL Server frees the lock with its session (`ReferenceSeedingLock
 
   Until Redis is configured, run every instance with `BackgroundJobs__Enabled=true` (the default), or run exactly
   one instance. The leases already make several job-running instances safe.
-- **Bulk onboarding can create drafts twice after an interrupted pass.** Row statuses are saved at the end of a
-  pass, while each draft is saved as it is created. A pass stopped half way (shutdown, or the 2-hour limit)
-  creates those drafts again next time. This was true before task 13 for shutdowns; it needs a save per row.
 - **Time limits are first estimates.** Read the `Job … completed in … ms` lines on UAT and adjust.
 
 ## Tests

@@ -25,6 +25,8 @@ public static class UploadPurposeCatalog
     public const string ConversationAttachment = "conversation_attachment";
     public const string ConversationAvatar = "conversation_avatar";
     public const string SupportTicketAttachment = "support_ticket_attachment";
+    /// <summary>The original roster of a bulk onboarding import. Downloaded only through the import itself.</summary>
+    public const string BulkOnboardingSource = "bulk_onboarding_source";
 
     private static readonly IReadOnlyList<string> ImageContentTypes = new[]
     {
@@ -88,6 +90,10 @@ public static class UploadPurposeCatalog
         [MonitoringScreenshot] = new UploadPurposeRule(10 * 1024 * 1024, ImageContentTypes, ImageExtensions),
         [ProjectCover] = new UploadPurposeRule(5 * 1024 * 1024, ImageContentTypes, ImageExtensions),
         [ProjectBanner] = new UploadPurposeRule(5 * 1024 * 1024, ImageContentTypes, ImageExtensions),
+        [BulkOnboardingSource] = new UploadPurposeRule(
+            5 * 1024 * 1024,
+            new[] { "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+            new[] { ".csv", ".xlsx" }),
         [GenericDocument] = new UploadPurposeRule(
             25 * 1024 * 1024,
             new[]

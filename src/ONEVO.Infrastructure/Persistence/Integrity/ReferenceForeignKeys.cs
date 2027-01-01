@@ -189,6 +189,13 @@ public static class ReferenceForeignKeys
         Fk<Employee, User>(b, x => x.UserId);
         Fk<EmployeeHierarchyClosure, PositionAssignment>(b, x => x.SourcePositionAssignmentId);
         Fk<BulkOnboardingBatch, User>(b, x => x.CreatedByUserId);
+        Fk<BulkOnboardingBatch, User>(b, x => x.ArchivedById);
+        Fk<BulkOnboardingRevision, User>(b, x => x.UploadedById);
+        Fk<BulkOnboardingOrgProposal, User>(b, x => x.RequestedById);
+        Fk<BulkOnboardingFieldDecision, User>(b, x => x.ReviewedById);
+        Fk<BulkOnboardingPlan, User>(b, x => x.RequestedById);
+        Fk<BulkOnboardingJob, User>(b, x => x.RequestedById);
+        Fk<BulkOnboardingEvent, User>(b, x => x.ActorUserId);
         Fk<BulkOnboardingBatch, WorkMode>(b, x => x.DefaultWorkModeId);
         Fk<BulkOnboardingBatch, ChecklistTemplate>(b, x => x.DefaultChecklistTemplateId);
         Fk<BulkOnboardingBatchRow, Department>(b, x => x.ResolvedDepartmentId);

@@ -1,3 +1,4 @@
+using ONEVO.Application.Features.CoreHr.BulkOnboarding.Services;
 using ONEVO.Application.Common.Authorization;
 using ONEVO.Application.Common.Exceptions;
 using ONEVO.Application.Common.Models;
@@ -71,6 +72,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
     private readonly IOfficeProjectReconciler? _officeReconciler;
     private readonly IClockInExemptionService? _exemptions;
     private readonly ISeatIncreaseRequestRepository? _seatIncreaseRequests;
+    private readonly IImportedProfileWriter? _importedProfiles;
 
     public OnboardingDraftWriteService(
         IOnboardingDraftRepository draftRepository,
@@ -99,8 +101,10 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
         IOnboardingWizardLookupService? wizardLookups = null,
         IOfficeProjectReconciler? officeReconciler = null,
         ISeatIncreaseRequestRepository? seatIncreaseRequests = null,
-        IClockInExemptionService? exemptions = null)
+        IClockInExemptionService? exemptions = null,
+        IImportedProfileWriter? importedProfiles = null)
     {
+        _importedProfiles = importedProfiles;
         _seatIncreaseRequests = seatIncreaseRequests;
         _exemptions = exemptions;
         _draftRepository = draftRepository;
@@ -662,6 +666,7 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
 
         var employee = OnboardingFinalizeFactory.NewEmployee(
             draft, employeeId, user.Id, employmentTypeId, draft.StartDate.Value, actingUserId);
+        _importedProfiles?.ApplyToEmployee(draft, employee);
         await _employeeRepository.AddAsync(employee, ct);
         if (_exemptions is not null)
             await _exemptions.StartForNewEmployeeAsync(
@@ -697,6 +702,8 @@ public class OnboardingDraftWriteService : IOnboardingDraftWriteService
             await _unitOfWork.ExecuteInTransactionAsync(async txnCt =>
             {
                 await _draftRepository.SaveChangesAsync(txnCt);
+                if (_importedProfiles is not null)
+                    await _importedProfiles.AddDetailsAsync(draft, employeeId, actingUserId, txnCt);
 
                 // Clock-in evidence the wizard changed for this employee only. Added after the
                 // employee row is flushed above (employee_monitoring_overrides references it)

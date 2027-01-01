@@ -6,7 +6,6 @@ using ONEVO.Application.Features.Auth.Login.Commands.BaseForgotPassword;
 using ONEVO.Application.Features.Auth.Login.Commands.MfaVerify;
 using ONEVO.Application.Features.Auth.Login.Commands.RequestPasswordReset;
 using ONEVO.Application.Features.Calendar.Commands.AddCalendarEventGuests;
-using ONEVO.Application.Features.CoreHr.BulkOnboarding.Commands.RequestBulkOnboardingFinalize;
 using ONEVO.Application.Features.CoreHr.Offboarding.Commands.CreateBypassRequest;
 using ONEVO.Application.Features.CoreHr.Offboarding.Commands.RejectBypassRequest;
 using ONEVO.Application.Features.CoreHr.Onboarding.Commands.RejectAccessGrantRequest;
@@ -21,15 +20,6 @@ public sealed class IdListDecisionAndAuthValidatorTests
     private const string Challenge = "q8y0hJ7sV2m3Xo1c4Zb5Nn6Aa7Kk8Ll9Mm0Pp1Qq2Rr3Ss4Tt5Uu6Vv7Ww8Xx9Yy0Zz1Aa2Bb3Cc4Dd5Ee6Ff7Gg8Hh==";
 
     // ---- Id lists ----
-
-    [Fact]
-    public void BulkOnboardingFinalize_UpTo200Drafts_Passes_More_Fails()
-    {
-        var validator = new RequestBulkOnboardingFinalizeCommandValidator();
-        validator.TestValidate(new RequestBulkOnboardingFinalizeCommand(Guid.NewGuid(), Ids(200))).ShouldNotHaveAnyValidationErrors();
-        validator.TestValidate(new RequestBulkOnboardingFinalizeCommand(Guid.NewGuid(), Ids(201)))
-            .ShouldHaveValidationErrorFor(x => x.OnboardingDraftIds);
-    }
 
     [Fact]
     public void SetSprintTasks_UpTo500PerList_Passes_More_Fails()

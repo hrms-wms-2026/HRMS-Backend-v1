@@ -44,6 +44,16 @@ public static class RlsTableRegistry
             ["leave_task_cover_tasks"] = RlsPredicate.Tenant,
             // AddTimeOffPolicyApprovers
             ["leave_policy_version_approvers"] = RlsPredicate.Tenant,
+            // AddBulkOnboardingRuns
+            ["bulk_onboarding_revisions"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_revision_rows"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_org_proposals"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_field_decisions"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_plans"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_jobs"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_actions"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_mapping_templates"] = RlsPredicate.Tenant,
+            ["bulk_onboarding_events"] = RlsPredicate.Tenant,
         };
 
     /// <summary>Every table under tenant isolation: the baseline plus everything added after it.</summary>

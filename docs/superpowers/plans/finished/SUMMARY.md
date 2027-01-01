@@ -195,3 +195,7 @@ FILE_CREATION_RULES rule 1 allows nothing loose in `finished/`. Point-in-time re
 ## 2026-10-28/
 
 - `2026-09-02-objective-asset-attachments-backend.md` — Objective Asset Attachments (Backend). built 2026-10-28 (upload, delete, download endpoints + assets on Get Objective).
+
+## 2027-01-01/
+
+- `2026-12-31-bulk-onboarding-workspace.md` — Bulk Onboarding Workspace (backend and web). built 2027-01-01 (persistent import runs, corrected files, staged organization changes, field decisions, hierarchy review, confirmed job).

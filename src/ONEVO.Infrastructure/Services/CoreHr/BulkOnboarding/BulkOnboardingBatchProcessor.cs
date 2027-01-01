@@ -1,14 +1,11 @@
-using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
-using ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers;
+using ONEVO.Application.Features.Auth.Permission.ServiceInterfaces;
 using ONEVO.Application.Features.CoreHr.BulkOnboarding.RepositoryInterfaces;
-using ONEVO.Application.Features.CoreHr.Employee.RepositoryInterfaces;
-using ONEVO.Application.Features.CoreHr.OnboardingDraft.Services;
-using ONEVO.Application.Features.CoreHr.OnboardingDrafts.Commands.SaveOnboardingDraft;
-using ONEVO.Application.Features.CoreHr.OnboardingDrafts.RepositoryInterfaces;
+using ONEVO.Application.Features.CoreHr.BulkOnboarding.Services;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Domain.Features.CoreHr.Entities;
 using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
@@ -16,23 +13,29 @@ using ONEVO.Infrastructure.Services.SharedPlatform.Jobs;
 namespace ONEVO.Infrastructure.Services.CoreHr.BulkOnboarding;
 
 /// <summary>
-/// Polls for batches in draft_creation_pending or finalize_pending and drives
-/// IOnboardingDraftWriteService per row - same BackgroundService/PeriodicTimer shape as
-/// OutboxProcessor, no MediatR (see spec §6.1 and plan Task 4 for why).
+/// Works through confirmed imports, one step at a time and as the person who confirmed them. Each step uses three
+/// service scopes: one to check the person against the company as it is now, one to do the work, and one to write how it
+/// ended. The work may leave its own database context half changed when it fails, and that must not reach the outcome.
 /// </summary>
 public sealed class BulkOnboardingBatchProcessor : BackgroundService
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
 
-    /// <summary>Released after each pass (no gap): any instance may take the next batch, never two at once. Each row's
-    /// outcome is written as soon as its draft is saved, and a pass links a draft an earlier, interrupted pass already
-    /// created for the row instead of creating it again, so a pass stopped half way (time limit or shutdown) is safe
-    /// to resume.</summary>
+    /// <summary>Released after each pass (no gap): any instance may take the next job, never two at once. Each step's
+    /// outcome is saved as soon as it ends, and a repeated step first looks for work an interrupted one already did, so
+    /// a pass stopped half way (time limit or shutdown) is safe to resume. The limit is short because a server that dies
+    /// keeps its lease until it expires, and the import stands still until then.</summary>
     public static readonly JobSchedule Schedule = new(
-        "bulk-onboarding", TimeSpan.FromHours(2), TimeSpan.Zero, Microsoft.Extensions.Logging.LogLevel.Debug);
+        "bulk-onboarding", TimeSpan.FromMinutes(5), TimeSpan.Zero, LogLevel.Debug);
+
+    /// <summary>After this long a pass ends between two steps and the next one carries on, so a large import never
+    /// reaches the time limit in the middle of a step.</summary>
+    private static readonly TimeSpan PassLength = TimeSpan.FromMinutes(1);
 
     private readonly IServiceProvider _services;
     private readonly ILogger<BulkOnboardingBatchProcessor> _logger;
+    private DateTimeOffset _nextSweep = DateTimeOffset.MinValue;
 
     public BulkOnboardingBatchProcessor(IServiceProvider services, ILogger<BulkOnboardingBatchProcessor> logger)
     {
@@ -49,7 +52,7 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
             {
                 try
                 {
-                    // Two instances would otherwise both pick the oldest pending batch and create its drafts twice.
+                    // Two instances would otherwise both take the oldest job and do its steps twice.
                     await _services.RunExclusiveAsync(Schedule, ct => ProcessOnceAsync(ct), stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -58,264 +61,153 @@ public sealed class BulkOnboardingBatchProcessor : BackgroundService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Bulk onboarding batch processing iteration failed; will retry.");
+                    _logger.LogWarning(ex, "Bulk onboarding iteration failed; will retry.");
                 }
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // PeriodicTimer.WaitForNextTickAsync throws when the token passed to it is
-            // cancelled (unlike disposing the timer itself, which returns false instead) -
-            // an ordinary host shutdown must not surface as an unhandled exception here,
-            // since HostOptions.BackgroundServiceExceptionBehavior = StopHost treats any
-            // unhandled exception from a BackgroundService as a crash.
+            // PeriodicTimer.WaitForNextTickAsync throws when its token is cancelled. An ordinary shutdown must not
+            // surface as an unhandled exception: BackgroundServiceExceptionBehavior.StopHost treats that as a crash.
         }
     }
 
-    /// <summary>Public so integration tests can drive one iteration synchronously without
-    /// waiting on the poll timer - same precedent as ActivityDailySummaryJob.RunAggregationAsync.</summary>
+    /// <summary>Public so integration tests can drive one iteration without waiting for the timer.</summary>
     public async Task ProcessOnceAsync(CancellationToken ct)
     {
-        await using var scope = _services.CreateAsyncScope();
-        var batchRepository = scope.ServiceProvider.GetRequiredService<IBulkOnboardingBatchRepository>();
+        BulkOnboardingJob? job;
+        await using (var scope = AdminScope())
+            job = await scope.ServiceProvider.GetRequiredService<IBulkImportRepository>()
+                .FindNextJobAsync(scope.ServiceProvider.GetRequiredService<IDateTimeProvider>().UtcNow, ct);
+        if (job is not null)
+            await ProcessJobAsync(job, ct);
 
-        var writableTenantContext = scope.ServiceProvider.GetRequiredService<IWritableTenantContext>();
-        writableTenantContext.SetAdminMode();
-
-        var batch = await batchRepository.GetOldestPendingAsync(BulkOnboardingBatchStatus.DraftCreationPending, ct)
-            ?? await batchRepository.GetOldestPendingAsync(BulkOnboardingBatchStatus.FinalizePending, ct);
-        if (batch is null)
-            return;
-
-        var tenantRepository = scope.ServiceProvider.GetRequiredService<ITenantRepository>();
-        var tenantSwitcher = scope.ServiceProvider.GetRequiredService<ITenantContextSwitcher>();
-        var writeService = scope.ServiceProvider.GetRequiredService<IOnboardingDraftWriteService>();
-        var clock = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>();
-
-        var tenant = await tenantRepository.GetByIdAsync(batch.TenantId, ct);
-        if (tenant is null)
+        if (DateTimeOffset.UtcNow >= _nextSweep)
         {
-            _logger.LogError("Bulk onboarding batch {BatchId} references missing tenant {TenantId}.", batch.Id, batch.TenantId);
-            return;
-        }
-        await tenantSwitcher.SwitchToTenantAsync(new TenantRegistryEntry(tenant.Id, tenant.Slug, tenant.Status, PlanCode: null), ct);
-
-        if (batch.Status == BulkOnboardingBatchStatus.DraftCreationPending)
-        {
-            var draftRepository = scope.ServiceProvider.GetRequiredService<IOnboardingDraftRepository>();
-            await ProcessDraftCreationAsync(batch, batchRepository, draftRepository, writeService, clock, ct);
-        }
-        else
-        {
-            await ProcessFinalizeAsync(
-                batch, batchRepository, scope.ServiceProvider.GetRequiredService<IOnboardingDraftRepository>(),
-                scope.ServiceProvider.GetRequiredService<IEmployeeRepository>(), writeService, clock, ct);
+            await SettleWaitingPeopleAsync(ct);
+            _nextSweep = DateTimeOffset.UtcNow + SweepInterval;
         }
     }
 
-    // Outcomes are written with SaveRowOutcomeAsync / SetBatchStatusAsync rather than by editing tracked rows: the
-    // write service shares this scope's DbContext and may clear its change tracker (see RequestSeatIncreaseAsync),
-    // which would silently drop tracked row and batch edits and leave the batch pending, to be processed again.
-    private static async Task ProcessDraftCreationAsync(
-        BulkOnboardingBatch batch, IBulkOnboardingBatchRepository batchRepository,
-        IOnboardingDraftRepository draftRepository, IOnboardingDraftWriteService writeService,
-        IDateTimeProvider clock, CancellationToken ct)
+    private async Task ProcessJobAsync(BulkOnboardingJob job, CancellationToken ct)
     {
-        var rows = await batchRepository.ListRowsAsync(batch.TenantId, batch.Id, ct);
-        var mapping = JsonSerializer.Deserialize<Dictionary<string, string?>>(batch.ColumnMappingJson ?? "{}") ?? new();
-        var resolutionState = ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingResolutionStateSerializer
-            .Deserialize(batch.ResolutionStateJson);
-        var linkedDraftIds = rows.Where(r => r.OnboardingDraftId is not null)
-            .Select(r => r.OnboardingDraftId!.Value).ToHashSet();
-
-        foreach (var row in rows.Where(r => r.Status == BulkOnboardingBatchRowStatus.Valid))
+        var passEnds = DateTimeOffset.UtcNow + PassLength;
+        while (DateTimeOffset.UtcNow < passEnds)
         {
-            var originalRaw = JsonSerializer.Deserialize<Dictionary<string, string>>(row.RawDataJson) ?? new();
-            var raw = ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingResolutionStateSerializer
-                .BuildEffectiveRawData(originalRaw, mapping, resolutionState, row.RowNumber);
-            string? Get(string field)
+            ct.ThrowIfCancellationRequested();
+            BulkOnboardingAction? action;
+            bool allDone;
+            await using (var scope = await ActorScopeAsync(job, ct))
             {
-                var synthetic = $"__override_{field}";
-                if (raw.TryGetValue(synthetic, out var overridden) && overridden.Length > 0)
-                    return overridden;
-                return mapping.TryGetValue(field, out var col) && col is not null && raw.TryGetValue(col, out var v) ? v : null;
+                var recorder = scope.ServiceProvider.GetRequiredService<BulkImportJobRecorder>();
+                (action, allDone) = await recorder.StartNextAsync(job, ct);
+                if (allDone)
+                    await recorder.CompleteAsync(job, ct);
             }
-
-            var workEmail = Get("workEmail") ?? string.Empty;
-
-            // A pass stopped between saving a draft and writing the row's outcome left a draft behind with no row
-            // pointing at it: link that one instead of creating the employee's draft a second time.
-            if (!string.IsNullOrWhiteSpace(workEmail))
-            {
-                var existingDraftId = await draftRepository.FindOpenDraftIdAsync(
-                    batch.TenantId, batch.LegalEntityId, batch.CreatedByUserId, workEmail, batch.CreatedAt,
-                    linkedDraftIds, ct);
-                if (existingDraftId is { } draftId)
-                {
-                    linkedDraftIds.Add(draftId);
-                    await batchRepository.SaveRowOutcomeAsync(
-                        batch.TenantId, row.Id, BulkOnboardingBatchRowStatus.DraftCreated, draftId, null, clock.UtcNow, ct);
-                    continue;
-                }
-            }
-
-            var command = new SaveOnboardingDraftCommand(
-                DraftId: null,
-                FirstName: Get("firstName") ?? string.Empty,
-                LastName: Get("lastName") ?? string.Empty,
-                WorkEmail: workEmail,
-                LegalEntityId: batch.LegalEntityId,
-                DepartmentId: row.ResolvedDepartmentId,
-                PositionId: row.ResolvedPositionId,
-                EmploymentType: Get("employmentType") ?? batch.DefaultEmploymentType ?? string.Empty,
-                StartDate: ONEVO.Application.Features.CoreHr.BulkOnboarding.Helpers.BulkOnboardingDateParser
-                    .TryParse(Get("startDate"), out var startDate) ? startDate : default,
-                EmployeeNumber: Get("employeeNumber"),
-                WorkModeId: row.ResolvedWorkModeId ?? batch.DefaultWorkModeId,
-                SelectedTemplateId: row.ResolvedTemplateId,
-                EditedTasksJson: null,
-                LastSavedStep: OnboardingWizardStep.ReviewAndSubmit,
-                IfMatchVersion: null,
-                ReportsToEmployeeId: row.ResolvedReportsToEmployeeId,
-                ReportingManagerSetAtFinalize: row.ResolvedReportsToEmployeeId is null
-                    && !string.IsNullOrWhiteSpace(Get("reportingManager")));
-
-            var result = await writeService.SaveAsync(batch.TenantId, batch.CreatedByUserId, command, ct);
-            if (result.IsSuccess)
-            {
-                linkedDraftIds.Add(result.Value!.Id);
-                await batchRepository.SaveRowOutcomeAsync(
-                    batch.TenantId, row.Id, BulkOnboardingBatchRowStatus.DraftCreated, result.Value!.Id, null, clock.UtcNow, ct);
-            }
-            else
-            {
-                await batchRepository.SaveRowOutcomeAsync(
-                    batch.TenantId, row.Id, BulkOnboardingBatchRowStatus.DraftFailed, row.OnboardingDraftId, result.Error,
-                    clock.UtcNow, ct);
-            }
-        }
-
-        await batchRepository.SetBatchStatusAsync(
-            batch.TenantId, batch.Id, BulkOnboardingBatchStatus.DraftsCreated, completedAt: null, clock.UtcNow, ct);
-    }
-
-    private static async Task ProcessFinalizeAsync(
-        BulkOnboardingBatch batch, IBulkOnboardingBatchRepository batchRepository,
-        IOnboardingDraftRepository draftRepository, IEmployeeRepository employeeRepository,
-        IOnboardingDraftWriteService writeService, IDateTimeProvider clock, CancellationToken ct)
-    {
-        var selectedIds = JsonSerializer.Deserialize<List<Guid>>(batch.SelectedDraftIdsJson ?? "[]") ?? new();
-        var rows = await batchRepository.ListRowsAsync(batch.TenantId, batch.Id, ct);
-        var mapping = JsonSerializer.Deserialize<Dictionary<string, string?>>(batch.ColumnMappingJson ?? "{}") ?? new();
-        var resolutionState = BulkOnboardingResolutionStateSerializer.Deserialize(batch.ResolutionStateJson);
-
-        // A row already finalized (by an earlier, interrupted pass) is not finalized again.
-        var pending = rows.Where(r => r.OnboardingDraftId is not null
-                && selectedIds.Contains(r.OnboardingDraftId!.Value)
-                && r.Status != BulkOnboardingBatchRowStatus.Finalized)
-            .Select(r =>
-            {
-                var raw = BulkOnboardingResolutionStateSerializer.BuildEffectiveRawData(
-                    JsonSerializer.Deserialize<Dictionary<string, string>>(r.RawDataJson) ?? new(),
-                    mapping, resolutionState, r.RowNumber);
-                return new FinalizeRow(
-                    r,
-                    BulkOnboardingFieldReader.Get(raw, mapping, "workEmail")?.Trim().ToLowerInvariant(),
-                    r.ResolvedReportsToEmployeeId is null
-                        ? BulkOnboardingFieldReader.Get(raw, mapping, "reportingManager")?.Trim().ToLowerInvariant()
-                        : null);
-            })
-            .ToList();
-
-        foreach (var item in OrderManagersFirst(pending))
-        {
-            var row = item.Row;
-            string? managerNote = null;
-            if (!string.IsNullOrEmpty(item.ManagerEmail))
-            {
-                // Named in the Reporting Manager column but not active at validation (another row of this
-                // file, or still invited): their employee record exists now if they were finalized.
-                var managerId = await employeeRepository.FindIdByEmailInLegalEntityAsync(
-                    batch.TenantId, batch.LegalEntityId, item.ManagerEmail, ct);
-                if (managerId is { } id)
-                {
-                    var draft = await draftRepository.GetTrackedAsync(batch.TenantId, row.OnboardingDraftId!.Value, ct);
-                    if (draft is not null && draft.ReportsToEmployeeId != id)
-                    {
-                        draft.ReportsToEmployeeId = id;
-                        draft.UpdatedAt = clock.UtcNow;
-                        await draftRepository.SaveChangesAsync(ct);
-                    }
-                }
-                else
-                {
-                    managerNote = $"Reporting manager '{item.ManagerEmail}' was not onboarded, so no reporting manager was set. Set it on the employee's profile.";
-                }
-            }
-
-            var result = await writeService.FinalizeAsync(batch.TenantId, batch.CreatedByUserId, row.OnboardingDraftId!.Value, ct);
-            string status;
-            string? error = managerNote;
-            if (!result.IsSuccess)
-            {
-                // FinalizeAsync persists WaitingForSeat on the draft then returns 409 Conflict
-                // when seats are blocked - map that onto the batch row instead of finalize_failed.
-                status = result.StatusCode == 409
-                    && result.Error is not null
-                    && result.Error.Contains("seat", StringComparison.OrdinalIgnoreCase)
-                    ? BulkOnboardingBatchRowStatus.WaitingForSeat
-                    : BulkOnboardingBatchRowStatus.FinalizeFailed;
-                error = result.Error;
-            }
-            else
-            {
-                status = result.Value!.Status switch
-                {
-                    OnboardingDraftStatus.WaitingForSeat => BulkOnboardingBatchRowStatus.WaitingForSeat,
-                    OnboardingDraftStatus.WaitingForPositionApproval => BulkOnboardingBatchRowStatus.WaitingForPositionApproval,
-                    OnboardingDraftStatus.Finalized => BulkOnboardingBatchRowStatus.Finalized,
-                    _ => BulkOnboardingBatchRowStatus.FinalizeFailed,
-                };
-            }
-
-            await batchRepository.SaveRowOutcomeAsync(
-                batch.TenantId, row.Id, status, row.OnboardingDraftId, error, clock.UtcNow, ct);
-        }
-
-        var now = clock.UtcNow;
-        await batchRepository.SetBatchStatusAsync(
-            batch.TenantId, batch.Id, BulkOnboardingBatchStatus.FinalizeCompleted, now, now, ct);
-    }
-
-    private sealed record FinalizeRow(BulkOnboardingBatchRow Row, string? WorkEmail, string? ManagerEmail);
-
-    /// <summary>Row order, except a row whose reporting manager is another row of this pass comes after that
-    /// row, so the manager's employee record exists when it is linked. Validation rejects loops; any left
-    /// over keep row order.</summary>
-    private static IEnumerable<FinalizeRow> OrderManagersFirst(IReadOnlyList<FinalizeRow> rows)
-    {
-        var byEmail = new Dictionary<string, FinalizeRow>();
-        foreach (var row in rows.OrderBy(r => r.Row.RowNumber))
-            if (!string.IsNullOrEmpty(row.WorkEmail))
-                byEmail.TryAdd(row.WorkEmail, row);
-
-        var emitted = new HashSet<FinalizeRow>();
-        var visiting = new HashSet<FinalizeRow>();
-        var ordered = new List<FinalizeRow>();
-
-        void Visit(FinalizeRow row)
-        {
-            if (emitted.Contains(row) || !visiting.Add(row))
+            if (action is null)
                 return;
-            if (!string.IsNullOrEmpty(row.ManagerEmail) && byEmail.TryGetValue(row.ManagerEmail, out var manager))
-                Visit(manager);
-            visiting.Remove(row);
-            if (emitted.Add(row))
-                ordered.Add(row);
-        }
 
-        foreach (var row in rows.OrderBy(r => r.Row.RowNumber))
-            Visit(row);
-        return ordered;
+            BulkImportOutcome? outcome = null;
+            try
+            {
+                BulkImportState state;
+                await using (var scope = await ActorScopeAsync(job, ct))
+                {
+                    var repository = scope.ServiceProvider.GetRequiredService<IBulkImportRepository>();
+                    var run = (await repository.GetRunAsync(job.TenantId, job.BatchId, ct))!;
+                    state = await scope.ServiceProvider.GetRequiredService<BulkImportRunService>().LoadAsync(run, ct, action.RecordId);
+                }
+                await using (var scope = await ActorScopeAsync(job, ct))
+                    outcome = await scope.ServiceProvider.GetRequiredService<BulkImportActionExecutor>().ExecuteAsync(job, action, state, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Ids only: the message of a database error can contain the values it was given.
+                _logger.LogWarning("Bulk onboarding step {ActionId} of job {JobId} failed with {ErrorType}; will retry.",
+                    action.Id, job.Id, ex.GetType().Name);
+            }
+
+            await using (var scope = await ActorScopeAsync(job, ct))
+            {
+                var recorder = scope.ServiceProvider.GetRequiredService<BulkImportJobRecorder>();
+                // The work is done, so a shutdown now must not lose how it ended.
+                if (outcome is null)
+                    await recorder.RetryLaterAsync(job, action.Id, CancellationToken.None);
+                else
+                    await recorder.RecordAsync(job, action.Id, outcome, CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>People who waited for a seat or an approval are finished outside the import. Take over what happened.</summary>
+    private async Task SettleWaitingPeopleAsync(CancellationToken ct)
+    {
+        IReadOnlyList<BulkImportWorkItem> waiting;
+        await using (var scope = AdminScope())
+            waiting = await scope.ServiceProvider.GetRequiredService<IBulkImportRepository>().FindDecidedWaitingRunsAsync(ct);
+        foreach (var item in waiting)
+        {
+            try
+            {
+                await using var scope = AdminScope();
+                await SwitchTenantAsync(scope.ServiceProvider, item.TenantId, ct);
+                var repository = scope.ServiceProvider.GetRequiredService<IBulkImportRepository>();
+                var run = await repository.GetRunAsync(item.TenantId, item.BatchId, ct);
+                if (run is null || run.RunStatus == BulkOnboardingRunStatus.Processing)
+                    continue;
+                await scope.ServiceProvider.GetRequiredService<BulkImportRunService>().LoadAsync(run, ct);
+                await repository.SaveChangesAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("Could not settle bulk onboarding run {RunId}: {ErrorType}.", item.BatchId, ex.GetType().Name);
+            }
+        }
+    }
+
+    private AsyncServiceScope AdminScope()
+    {
+        var scope = _services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IWritableTenantContext>().SetAdminMode();
+        return scope;
+    }
+
+    /// <summary>A scope limited to the job's tenant that acts as the person who confirmed the import, with the
+    /// permissions they have at this moment.</summary>
+    private async Task<AsyncServiceScope> ActorScopeAsync(BulkOnboardingJob job, CancellationToken ct)
+    {
+        var scope = AdminScope();
+        try
+        {
+            var services = scope.ServiceProvider;
+            await SwitchTenantAsync(services, job.TenantId, ct);
+            var run = await services.GetRequiredService<IBulkImportRepository>().GetRunAsync(job.TenantId, job.BatchId, ct);
+            var user = await services.GetRequiredService<ONEVO.Application.Features.Auth.Login.RepositoryInterfaces.IUserRepository>()
+                .GetByIdAsync(job.RequestedById, ct);
+            var active = user is { IsActive: true } && user.TenantId == job.TenantId;
+            var permissions = active
+                ? await services.GetRequiredService<IPermissionResolver>().ResolveAsync(job.RequestedById, job.TenantId, run?.LegalEntityId, ct)
+                : [];
+            services.GetRequiredService<IBackgroundActor>().ActAs(
+                new BackgroundActorUser(job.RequestedById, job.TenantId, user?.Email ?? string.Empty, permissions, run?.LegalEntityId));
+            return scope;
+        }
+        catch
+        {
+            await scope.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task SwitchTenantAsync(IServiceProvider services, Guid tenantId, CancellationToken ct)
+    {
+        var tenant = await services.GetRequiredService<ITenantRepository>().GetByIdAsync(tenantId, ct)
+            ?? throw new InvalidOperationException($"Tenant {tenantId} of a bulk onboarding job does not exist.");
+        await services.GetRequiredService<ITenantContextSwitcher>()
+            .SwitchToTenantAsync(new TenantRegistryEntry(tenant.Id, tenant.Slug, tenant.Status, PlanCode: null), ct);
     }
 }
