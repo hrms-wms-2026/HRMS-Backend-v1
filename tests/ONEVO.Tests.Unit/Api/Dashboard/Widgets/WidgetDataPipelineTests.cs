@@ -31,6 +31,7 @@ public sealed class WidgetDataPipelineTests
         services.AddScoped<TenantContextStub>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContextStub>());
         services.AddScoped<IWritableTenantContext>(sp => sp.GetRequiredService<TenantContextStub>());
+        services.AddScoped(_ => Mock.Of<IScopeDbConnection>());
         services.AddDashboardWidgetDataProviders();
         await using var root = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 

@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
@@ -357,6 +358,33 @@ public sealed class RequestConnectionRlsIntegrationTests : IClassFixture<Request
         // the other four reads, and one more for the switch to B.
         setsAfterReads.Should().Be(2);
         counter.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task A_scope_that_keeps_its_connection_open_sets_the_tenant_once_and_reads_only_that_tenant()
+    {
+        // What WidgetDataOrchestrator does per widget: a scope of its own, tenant first, then one open connection.
+        using var counter = new SessionContextCommandCounter(_f.DatabaseName);
+        async Task<(List<Guid> Seen, int Sets)> ReadFiveTimesAsync(TenantRegistryEntry tenant)
+        {
+            var before = counter.Count;
+            await using var scope = _f.Scopes.CreateAsyncScope();
+            Resolve(scope.ServiceProvider, tenant);
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await new ScopeDbConnection(db, NullLogger<ScopeDbConnection>.Instance).KeepOpenAsync(default);
+            var seen = new List<Guid>();
+            for (var i = 0; i < 5; i++)
+                seen = await VisibleUsersAsync(db);
+            return (seen, counter.Count - before);
+        }
+
+        var a = await ReadFiveTimesAsync(_f.TenantA);
+        var b = await ReadFiveTimesAsync(_f.TenantB);
+
+        a.Seen.Should().Equal(_f.UserA);
+        b.Seen.Should().Equal(_f.UserB);
+        a.Sets.Should().Be(1, "five reads share one connection, whose tenant is set when it opens");
+        b.Sets.Should().Be(1);
     }
 
     /// <summary>Counts commands that call sp_set_session_context on one database, from SqlClient's diagnostics:

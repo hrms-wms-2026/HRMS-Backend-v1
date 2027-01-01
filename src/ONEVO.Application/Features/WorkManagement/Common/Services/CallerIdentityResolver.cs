@@ -24,11 +24,13 @@ public class CallerIdentityResolver : ICallerIdentityResolver
     public async Task<IReadOnlyDictionary<Guid, string>> ResolveDisplayNamesByEmployeeIdAsync(
         Guid tenantId, IReadOnlyList<Guid> employeeIds, CancellationToken ct = default)
     {
+        var distinctIds = employeeIds.Distinct().ToList();
+        var employees = await _employees.ListByIdsAsync(tenantId, distinctIds, ct);
+
         var result = new Dictionary<Guid, string>();
-        foreach (var employeeId in employeeIds.Distinct())
+        foreach (var employeeId in distinctIds)
         {
-            var employee = await _employees.GetByIdAsync(tenantId, employeeId, ct);
-            if (employee is not null)
+            if (employees.TryGetValue(employeeId, out var employee))
                 result[employeeId] = $"{employee.FirstName} {employee.LastName}";
         }
         return result;
@@ -40,12 +42,12 @@ public class CallerIdentityResolver : ICallerIdentityResolver
         var distinctIds = employeeIds.Distinct().ToList();
         var avatarFileIdByEmployeeId = await _entityAssets.GetPrimaryFileIdsByOwnerAsync(
             tenantId, EntityAssetOwnerTypes.Employee, distinctIds, UploadPurposeCatalog.EmployeeAvatar, ct);
+        var employees = await _employees.ListByIdsAsync(tenantId, distinctIds, ct);
 
         var result = new Dictionary<Guid, EmployeeIdentityDto>();
         foreach (var employeeId in distinctIds)
         {
-            var employee = await _employees.GetByIdAsync(tenantId, employeeId, ct);
-            if (employee is not null)
+            if (employees.TryGetValue(employeeId, out var employee))
             {
                 var avatarFileId = avatarFileIdByEmployeeId.TryGetValue(employeeId, out var fid) ? (Guid?)fid : null;
                 result[employeeId] = new EmployeeIdentityDto($"{employee.FirstName} {employee.LastName}", avatarFileId);

@@ -54,10 +54,9 @@ public class CallerIdentityResolverTests
         var tenantId = Guid.NewGuid();
         var employeeId1 = Guid.NewGuid();
         var employeeId2 = Guid.NewGuid();
-        _employees.Setup(e => e.GetByIdAsync(tenantId, employeeId1, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Employee { Id = employeeId1, TenantId = tenantId, FirstName = "Ada", LastName = "Lovelace" });
-        _employees.Setup(e => e.GetByIdAsync(tenantId, employeeId2, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Employee { Id = employeeId2, TenantId = tenantId, FirstName = "Grace", LastName = "Hopper" });
+        SetupEmployees(tenantId,
+            new Employee { Id = employeeId1, TenantId = tenantId, FirstName = "Ada", LastName = "Lovelace" },
+            new Employee { Id = employeeId2, TenantId = tenantId, FirstName = "Grace", LastName = "Hopper" });
 
         var result = await _sut.ResolveDisplayNamesByEmployeeIdAsync(tenantId, [employeeId1, employeeId2], CancellationToken.None);
 
@@ -70,11 +69,42 @@ public class CallerIdentityResolverTests
     {
         var tenantId = Guid.NewGuid();
         var employeeId = Guid.NewGuid();
-        _employees.Setup(e => e.GetByIdAsync(tenantId, employeeId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Employee?)null);
+        SetupEmployees(tenantId);
 
         var result = await _sut.ResolveDisplayNamesByEmployeeIdAsync(tenantId, [employeeId], CancellationToken.None);
 
         Assert.False(result.ContainsKey(employeeId));
     }
+
+    [Fact]
+    public async Task Names_and_identities_load_every_employee_in_one_call()
+    {
+        var tenantId = Guid.NewGuid();
+        var ada = new Employee { Id = Guid.NewGuid(), TenantId = tenantId, FirstName = "Ada", LastName = "Lovelace" };
+        var grace = new Employee { Id = Guid.NewGuid(), TenantId = tenantId, FirstName = "Grace", LastName = "Hopper" };
+        var missing = Guid.NewGuid();
+        var avatar = Guid.NewGuid();
+        SetupEmployees(tenantId, ada, grace);
+        _entityAssets.Setup(r => r.GetPrimaryFileIdsByOwnerAsync(
+                tenantId, It.IsAny<string>(), It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, Guid> { [ada.Id] = avatar });
+        Guid[] ids = [grace.Id, missing, ada.Id, grace.Id];
+
+        var names = await _sut.ResolveDisplayNamesByEmployeeIdAsync(tenantId, ids, CancellationToken.None);
+        var identities = await _sut.ResolveIdentitiesByEmployeeIdAsync(tenantId, ids, CancellationToken.None);
+
+        // Same entries, in the order asked for, as the one-by-one lookup gave.
+        Assert.Equal([(grace.Id, "Grace Hopper"), (ada.Id, "Ada Lovelace")], names.Select(n => (n.Key, n.Value)));
+        Assert.Equal(new EmployeeIdentityDto("Ada Lovelace", avatar), identities[ada.Id]);
+        Assert.Equal(new EmployeeIdentityDto("Grace Hopper", null), identities[grace.Id]);
+        Assert.Equal(2, identities.Count);
+        _employees.Verify(e => e.ListByIdsAsync(tenantId,
+            It.Is<IReadOnlyCollection<Guid>>(c => c.Count == 3), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _employees.Verify(e => e.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private void SetupEmployees(Guid tenantId, params Employee[] found) =>
+        _employees.Setup(e => e.ListByIdsAsync(tenantId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(found.ToDictionary(e => e.Id));
 }

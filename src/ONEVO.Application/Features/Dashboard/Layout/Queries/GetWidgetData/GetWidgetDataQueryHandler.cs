@@ -41,7 +41,7 @@ public sealed class GetWidgetDataQueryHandler(
 
         if (query.ManifestVersion is not null)
         {
-            var capabilitiesUnavailable = await access.CapabilitiesUnavailableAsync(ct);
+            var capabilitiesUnavailable = await access.CapabilitiesUnavailableAsync(dashboard.DashboardKey, ct);
             var current = Breakpoints.All.Any(breakpoint =>
                 DashboardManifestVersion.Create(
                     dashboard.Id,

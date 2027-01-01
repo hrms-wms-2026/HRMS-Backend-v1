@@ -80,7 +80,7 @@ public sealed class GetWidgetDataQueryHandlerTests
         var result = await Handler().Handle(new GetWidgetDataQuery(widget.Id, "stale-version"), default);
 
         Assert.Equal(403, result.StatusCode);
-        _access.Verify(a => a.CapabilitiesUnavailableAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _access.Verify(a => a.CapabilitiesUnavailableAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _orchestrator.Verify(o => o.LoadOneAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -137,7 +137,7 @@ public sealed class GetWidgetDataQueryHandlerTests
         Assert.Equal(WidgetDataStatus.Success, result.Value.Status);
         Assert.Equal(Now, result.Value.FetchedAt);
         Assert.Same(payload, result.Value.Payload);
-        _access.Verify(a => a.CapabilitiesUnavailableAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _access.Verify(a => a.CapabilitiesUnavailableAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
