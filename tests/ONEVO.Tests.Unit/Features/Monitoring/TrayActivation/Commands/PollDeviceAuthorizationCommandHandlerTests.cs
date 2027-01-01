@@ -26,6 +26,30 @@ public sealed class PollDeviceAuthorizationCommandHandlerTests
     public async Task Handle_WhenEnrollmentServiceThrowsDeviceChangePending_ReturnsDeviceChangePendingFailure()
     {
         var authorization = ApprovedAuthorization();
+
+        var result = await HandleAsync(authorization, new DeviceChangePendingException());
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("device_change_pending");
+        authorization.Status.Should().Be(DeviceAuthorizationStatus.Consumed);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheUserHasNoEmployeeRecord_DoesNotSayARequestWasSent()
+    {
+        var authorization = ApprovedAuthorization();
+
+        var result = await HandleAsync(authorization, new EmployeeRecordMissingException());
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("employee_record_missing");
+        result.Error.Should().Contain("no approval request was sent");
+        authorization.Status.Should().Be(DeviceAuthorizationStatus.Consumed);
+    }
+
+    private static async Task<Result<TrayAuthResponseDto>> HandleAsync(
+        TrayDeviceAuthorization authorization, Exception enrollmentFailure)
+    {
         var repository = new Mock<ITrayActivationRepository>();
         repository.Setup(r => r.LockDeviceAuthorizationForPollAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(authorization);
@@ -34,7 +58,7 @@ public sealed class PollDeviceAuthorizationCommandHandlerTests
         var enrollmentService = new Mock<ITrayEnrollmentService>();
         enrollmentService
             .Setup(s => s.IssueAsync(It.IsAny<TrayEnrollmentRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DeviceChangePendingException());
+            .ThrowsAsync(enrollmentFailure);
         var unitOfWork = CreateUnitOfWork();
         var clock = new Mock<IDateTimeProvider>();
         clock.Setup(c => c.UtcNow).Returns(Now);
@@ -42,12 +66,8 @@ public sealed class PollDeviceAuthorizationCommandHandlerTests
             repository.Object, tokenService.Object, enrollmentService.Object,
             clock.Object, unitOfWork.Object);
 
-        var result = await handler.Handle(
+        return await handler.Handle(
             new PollDeviceAuthorizationCommand("device-code", "fingerprint"), CancellationToken.None);
-
-        result.IsSuccess.Should().BeFalse();
-        result.ErrorCode.Should().Be("device_change_pending");
-        authorization.Status.Should().Be(DeviceAuthorizationStatus.Consumed);
     }
 
     private static TrayDeviceAuthorization ApprovedAuthorization() => new()

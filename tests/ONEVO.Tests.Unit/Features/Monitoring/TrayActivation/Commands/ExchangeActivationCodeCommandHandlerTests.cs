@@ -22,6 +22,26 @@ public sealed class ExchangeActivationCodeCommandHandlerTests
     [Fact]
     public async Task Handle_WhenEnrollmentServiceThrowsDeviceChangePending_ReturnsDeviceChangePendingFailure()
     {
+        var result = await HandleAsync(new DeviceChangePendingException());
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("device_change_pending");
+        result.StatusCode.Should().Be(409);
+    }
+
+    [Fact]
+    public async Task Handle_WhenTheUserHasNoEmployeeRecord_DoesNotSayARequestWasSent()
+    {
+        var result = await HandleAsync(new EmployeeRecordMissingException());
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("employee_record_missing");
+        result.StatusCode.Should().Be(409);
+        result.Error.Should().Contain("no approval request was sent");
+    }
+
+    private static async Task<Result<TrayAuthResponseDto>> HandleAsync(Exception enrollmentFailure)
+    {
         var activationCode = new TrayActivationCode
         {
             Id = Guid.NewGuid(),
@@ -38,18 +58,14 @@ public sealed class ExchangeActivationCodeCommandHandlerTests
         var enrollmentService = new Mock<ITrayEnrollmentService>();
         enrollmentService
             .Setup(s => s.IssueAsync(It.IsAny<TrayEnrollmentRequest>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DeviceChangePendingException());
+            .ThrowsAsync(enrollmentFailure);
         var unitOfWork = CreateUnitOfWork();
         var handler = new ExchangeActivationCodeCommandHandler(
             repository.Object, tokenService.Object, enrollmentService.Object, unitOfWork.Object);
 
-        var result = await handler.Handle(
+        return await handler.Handle(
             new ExchangeActivationCodeCommand("ABC123", "DESKTOP-1", "Windows 11", "fingerprint"),
             CancellationToken.None);
-
-        result.IsSuccess.Should().BeFalse();
-        result.ErrorCode.Should().Be("device_change_pending");
-        result.StatusCode.Should().Be(409);
     }
 
     private static Mock<IUnitOfWork> CreateUnitOfWork()
