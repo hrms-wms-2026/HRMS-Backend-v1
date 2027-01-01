@@ -7,18 +7,21 @@ namespace ONEVO.Application.Features.DevPlatform.Provisioning.ServiceInterfaces;
 public interface ITenantOwnerInvitationService
 {
     /// <summary>
-    /// Standalone path: validates, looks up/creates the Owner role, creates invite records,
-    /// SaveChanges, and sends email. For use outside the CreateTenant orchestration.
+    /// Standalone path: checks the role, creates the invite records and queues the email in one
+    /// save. While the tenant is provisioning the role must be Owner; a live tenant takes any of
+    /// its roles. For use outside the CreateTenant orchestration.
     /// </summary>
-    Task<Result<TenantInvitationDto>> InviteOwnerAsync(
+    Task<Result<TenantInvitationDto>> InviteAdminAsync(
         Guid tenantId,
+        Guid roleId,
         TenantOwnerInviteRequest request,
         CancellationToken ct);
 
     /// <summary>
     /// Orchestration path: creates User, UserRole, and InvitationToken entities in the
     /// DbContext using the supplied (already-seeded) Owner role id. Does NOT call
-    /// SaveChanges and does NOT send email. The caller invokes
+    /// SaveChanges and does NOT send email. An invited admin who never accepted and whose
+    /// invitation has ended gets a new invitation instead of a second user. The caller invokes
     /// <see cref="QueueInviteEmailAsync"/> and then commits the surrounding transaction.
     /// </summary>
     Task<Result<PendingOwnerInvite>> CreateInviteRecordsAsync(
