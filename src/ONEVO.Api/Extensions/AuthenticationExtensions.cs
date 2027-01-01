@@ -78,8 +78,12 @@ internal static class AuthenticationExtensions
                 if (!string.IsNullOrWhiteSpace(adminCookieDomain))
                     options.Cookie.Domain = adminCookieDomain;
                 options.SlidingExpiration = true;
-                options.ExpireTimeSpan = ONEVO.Application.Common.Models.Auth.SessionPolicy.SlidingWindow;
+                options.ExpireTimeSpan = ONEVO.Application.Common.Models.Auth.AdminSessionPolicy.IdleTimeout;
                 // SessionStore is set via Options configuration below
+
+                // DEC-060 option A: background polls (the support bell) are authenticated but never extend the
+                // session, so an untouched tab still reaches the F-03 idle timeout.
+                options.Events.OnCheckSlidingExpiration = ONEVO.Api.Auth.BackgroundRequest.SkipSlidingRenewal;
 
                 options.Events.OnRedirectToLogin = context =>
                 {
