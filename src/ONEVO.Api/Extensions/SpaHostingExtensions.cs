@@ -1,5 +1,4 @@
 using Microsoft.Extensions.FileProviders;
-using ONEVO.Api.Middleware;
 using ONEVO.Application.Common.Tenancy;
 
 namespace ONEVO.Api.Extensions;
@@ -155,7 +154,7 @@ public static class SpaHostingExtensions
                 return false;
 
             var subdomain = host[..^suffix.Length];
-            return HostTenantResolutionMiddleware.AdminSubdomains.Contains(subdomain);
+            return TenantSlugRules.AdminSubdomains.Contains(subdomain);
         }
     }
 }
