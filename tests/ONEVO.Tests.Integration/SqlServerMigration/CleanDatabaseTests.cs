@@ -49,7 +49,8 @@ public sealed class CleanDatabaseTests(SqlServerFixture fixture)
             }
         }
 
-        Assert.Empty(RlsTableRegistry.Tables.Keys.Except(covered));
-        Assert.Empty(covered.Except(RlsTableRegistry.Tables.Keys));
+        var registered = RlsTableRegistry.Tables.Keys.Concat(RlsTableRegistry.PlatformTables).ToList();
+        Assert.Empty(registered.Except(covered));
+        Assert.Empty(covered.Except(registered));
     }
 }

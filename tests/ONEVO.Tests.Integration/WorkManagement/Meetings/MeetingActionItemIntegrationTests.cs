@@ -349,7 +349,7 @@ public sealed class MeetingActionItemIntegrationTests
 
         db.TaskAssignments.Add(new TaskAssignment
         {
-            Id = Guid.NewGuid(), TaskId = assigned.Value!.Task!.Id, EmployeeId = w.Attendee,
+            Id = Guid.NewGuid(), TenantId = w.H.TenantId, TaskId = assigned.Value!.Task!.Id, EmployeeId = w.Attendee,
             UserId = w.AttendeeUserId, AssignedById = w.Organizer, AssignedAt = DateTimeOffset.UtcNow,
         });
         await db.SaveChangesAsync();

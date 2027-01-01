@@ -211,6 +211,7 @@ public sealed partial class DapiHistorySeeder
             db.TaskAssignments.Add(new TaskAssignment
             {
                 Id = id,
+                TenantId = DapiTenantId,
                 TaskId = taskId,
                 UserId = DapiOwnerUserId,
                 EmployeeId = ownerId,

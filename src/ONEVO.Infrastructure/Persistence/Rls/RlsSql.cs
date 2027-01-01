@@ -87,6 +87,26 @@ public static class RlsSql
             """;
     }
 
+    /// <summary>
+    /// SEC-00 finding 3 (DEC-269): platform tables (admin users, their sessions and roles, platform audit, payment
+    /// gateways) have no tenant_id. They are readable and writable in admin and system mode only, never in tenant
+    /// mode. System mode stays open because the admin login runs anonymously on the root host or SingleHost.
+    /// Created by migration AddPlatformTablePolicies, not by CreateFunctions (the baseline).
+    /// </summary>
+    public static string CreatePlatformAdminFunction() =>
+        Function("fn_platform_admin", string.Empty, $"{Mode} IN (N'admin', N'system')");
+
+    /// <summary>A policy for a platform table in RlsTableRegistry.PlatformTables.</summary>
+    public static string CreatePlatformPolicy(string table) => $"""
+        CREATE SECURITY POLICY rls.policy_{table}
+            ADD FILTER PREDICATE rls.fn_platform_admin() ON dbo.{table},
+            ADD BLOCK PREDICATE rls.fn_platform_admin() ON dbo.{table} AFTER INSERT,
+            ADD BLOCK PREDICATE rls.fn_platform_admin() ON dbo.{table} AFTER UPDATE,
+            ADD BLOCK PREDICATE rls.fn_platform_admin() ON dbo.{table} BEFORE UPDATE,
+            ADD BLOCK PREDICATE rls.fn_platform_admin() ON dbo.{table} BEFORE DELETE
+            WITH (STATE = ON, SCHEMABINDING = ON);
+        """;
+
     /// <summary>For a migration that must change tenant_id: drop, alter, then CreatePolicy again.</summary>
     public static string DropPolicy(string table) => $"DROP SECURITY POLICY rls.policy_{table};";
 

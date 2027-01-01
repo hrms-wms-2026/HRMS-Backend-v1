@@ -62,6 +62,12 @@ if (!generatingOpenApiDocuments)
     {
         await DatabaseMigrationRunner.MigrateIfPendingAsync(builder.Configuration);
     }
+
+    // SEC-00 finding 6: after migrations, so a table and its policy added by a pending migration arrive together.
+    await ONEVO.Infrastructure.Configuration.DatabaseSettingsStartupValidator.ValidateRowLevelSecurityAsync(
+        builder.Configuration.GetConnectionString("DefaultConnection")!,
+        builder.Environment.EnvironmentName,
+        CancellationToken.None);
 }
 
 // Task 17: OpenTelemetry when an exporter is configured (docs/deployment/observability.md). Serilog then also

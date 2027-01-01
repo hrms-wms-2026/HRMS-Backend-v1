@@ -95,6 +95,7 @@ public sealed partial class DapiOrgStructureSeeder
                 db.TaskAssignments.Add(new TaskAssignment
                 {
                     Id = assignmentId,
+                    TenantId = DapiTenantId,
                     TaskId = taskId,
                     UserId = userId,
                     EmployeeId = employeeId,

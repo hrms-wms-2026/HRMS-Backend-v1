@@ -139,10 +139,12 @@ public class PlatformAuditLogArchitectureTests
     }
 
     [Fact]
-    public void Platform_audit_log_is_platform_wide_and_needs_no_rls_policy()
+    public void Platform_audit_log_is_platform_wide_and_closed_to_tenant_mode()
     {
         Assert.False(typeof(ITenantOwnedEntity).IsAssignableFrom(typeof(PlatformAuditLog)));
         Assert.False(RlsTableRegistry.Tables.ContainsKey("platform_audit_logs"));
+        // SEC-00 finding 3 (DEC-269): readable in admin and system mode only.
+        Assert.Contains("platform_audit_logs", RlsTableRegistry.PlatformTables);
     }
 
     [Fact]

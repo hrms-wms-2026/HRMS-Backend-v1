@@ -190,7 +190,7 @@ public sealed class SqlServerRlsCoverageTests(SqlServerFixture fixture)
         }
 
         string[] required = ["FILTER", "BLOCK AFTER INSERT", "BLOCK AFTER UPDATE", "BLOCK BEFORE UPDATE", "BLOCK BEFORE DELETE"];
-        var incomplete = RlsTableRegistry.Tables.Keys
+        var incomplete = RlsTableRegistry.Tables.Keys.Concat(RlsTableRegistry.PlatformTables)
             .Where(table => !seen.TryGetValue(table, out var predicates) || required.Except(predicates).Any())
             .ToList();
 
@@ -275,9 +275,14 @@ public sealed class SqlServerAppLoginRightsTests(SqlServerFixture fixture) : IAs
             }
         }
 
-        // The two pre-tenant login lookups: password by email, and Google by subject + email (DEC-062).
+        // The two pre-tenant login lookups: password by email, and Google by subject + email (DEC-062), and the
+        // startup RLS policy check, which returns table names only (SEC-00 finding 6, DEC-267).
         Assert.Equal(
-            ["auth_internal.auth_lookup_base_login_candidates", "auth_internal.auth_lookup_google_login_candidates"],
+            [
+                "auth_internal.auth_lookup_base_login_candidates",
+                "auth_internal.auth_lookup_google_login_candidates",
+                "security_internal.rls_uncovered_tables",
+            ],
             procedures.Order(StringComparer.Ordinal).ToList());
     }
 
@@ -389,5 +394,111 @@ public sealed class SqlServerConnectionIsolationTests(SqlServerFixture fixture) 
 
         Assert.NotNull(await repository.GetByKeyHashForTenantResolutionAsync(key));
         Assert.Null(await repository.GetByKeyHashForTenantResolutionAsync(key.ToUpperInvariant()));
+    }
+}
+
+/// <summary>SEC-00 finding 3 (DEC-269): platform tables are closed to tenant mode, open to admin and system.</summary>
+[Collection(SqlServerCollection.Name)]
+public sealed class SqlServerPlatformTableRlsTests(SqlServerFixture fixture) : IAsyncLifetime
+{
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static TestDatabase? _shared;
+    private TestDatabase _database = null!;
+
+    // Append-only (post-migration-grants.sql): the app login may not delete from them in any mode.
+    private static readonly HashSet<string> AppendOnlyTables = ["platform_audit_logs", "platform_auth_events"];
+
+    public static TheoryData<string> Tables()
+    {
+        var data = new TheoryData<string>();
+        foreach (var table in RlsTableRegistry.PlatformTables)
+        {
+            data.Add(table);
+        }
+
+        return data;
+    }
+
+    public async Task InitializeAsync()
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            if (_shared is null)
+            {
+                var proof = new RlsProofDatabase(fixture);
+                await proof.InitializeAsync();
+                _shared = proof.Database;
+            }
+
+            _database = _shared;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private static async Task<SqlConnection> ConnectAsync(string connectionString, string mode, Guid? tenant = null)
+    {
+        var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = TenantRlsInterceptor.SetTenantCommand(connection, tenant?.ToString() ?? "", mode);
+        await command.ExecuteNonQueryAsync();
+        return connection;
+    }
+
+    private static async Task<int> ScalarAsync(SqlConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return (int)(await command.ExecuteScalarAsync())!;
+    }
+
+    [Theory]
+    [MemberData(nameof(Tables))]
+    public async Task PlatformTable_IsClosedToTenantMode(string table)
+    {
+        await using (var seed = await ConnectAsync(_database.Admin, "admin"))
+        {
+            await RowFactory.InsertAsync(seed, table, new Dictionary<string, object?>());
+        }
+
+        await using (var admin = await ConnectAsync(_database.App, "admin"))
+        {
+            Assert.True(await ScalarAsync(admin, $"SELECT COUNT(*) FROM [{table}]") >= 1, "Admin mode cannot see the row.");
+        }
+
+        await using (var system = await ConnectAsync(_database.App, "system"))
+        {
+            Assert.True(await ScalarAsync(system, $"SELECT COUNT(*) FROM [{table}]") >= 1, "System mode cannot see the row.");
+        }
+
+        await using var tenant = await ConnectAsync(_database.App, "tenant", Guid.NewGuid());
+        Assert.Equal(0, await ScalarAsync(tenant, $"SELECT COUNT(*) FROM [{table}]"));
+
+        await using (var delete = tenant.CreateCommand())
+        {
+            delete.CommandText = $"DELETE FROM [{table}]";
+            if (AppendOnlyTables.Contains(table))
+            {
+                var denied = await Assert.ThrowsAsync<SqlException>(() => delete.ExecuteNonQueryAsync());
+                Assert.Equal(229, denied.Number);
+            }
+            else
+            {
+                Assert.Equal(0, await delete.ExecuteNonQueryAsync());
+            }
+        }
+
+        var insert = await Assert.ThrowsAsync<SqlException>(
+            () => RowFactory.InsertAsync(tenant, table, new Dictionary<string, object?>()));
+        Assert.Equal(33504, insert.Number);
+
+        await using var none = new SqlConnection(_database.App);
+        await none.OpenAsync();
+        Assert.Equal(0, await ScalarAsync(none, $"SELECT COUNT(*) FROM [{table}]"));
     }
 }

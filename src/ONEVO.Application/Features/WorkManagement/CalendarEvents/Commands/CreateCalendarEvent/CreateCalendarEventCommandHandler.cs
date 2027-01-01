@@ -123,6 +123,7 @@ public sealed class CreateCalendarEventCommandHandler : IRequestHandler<CreateCa
         var memberships = objectiveIds.Select(objectiveId => new CalendarEventObjective
         {
             Id = Guid.NewGuid(),
+            TenantId = calendarEvent.TenantId,
             CalendarEventId = calendarEvent.Id,
             ObjectiveId = objectiveId,
             AddedAt = now
@@ -130,6 +131,7 @@ public sealed class CreateCalendarEventCommandHandler : IRequestHandler<CreateCa
         var taskMemberships = directTaskIds.Select(taskId => new CalendarEventTask
         {
             Id = Guid.NewGuid(),
+            TenantId = calendarEvent.TenantId,
             CalendarEventId = calendarEvent.Id,
             TaskId = taskId,
             AddedAt = now

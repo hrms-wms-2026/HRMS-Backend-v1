@@ -94,6 +94,7 @@ public class AssignTaskCommandHandler : IRequestHandler<AssignTaskCommand, Resul
             await _assignments.AddAsync(new TaskAssignment
             {
                 Id = Guid.NewGuid(),
+                TenantId = task.TenantId,
                 TaskId = task.Id,
                 UserId = assignee.UserId,
                 EmployeeId = assignee.Id,

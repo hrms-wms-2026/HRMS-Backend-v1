@@ -273,6 +273,7 @@ public sealed partial class WorkManagementDapiDemoSeeder
         db.TaskAssignments.Add(new TaskAssignment
         {
             Id = assignmentId,
+            TenantId = DapiTenantId,
             TaskId = taskId,
             UserId = ResolveUserId(personKey),
             EmployeeId = employeeIdByPersonKey[personKey],

@@ -95,7 +95,7 @@ public sealed class TaskCreateApplier : IApprovalActionApplier
         {
             await _assignments.AddAsync(new TaskAssignment
             {
-                Id = Guid.NewGuid(), TaskId = task.Id, UserId = requester.UserId, EmployeeId = requester.Id,
+                Id = Guid.NewGuid(), TenantId = task.TenantId, TaskId = task.Id, UserId = requester.UserId, EmployeeId = requester.Id,
                 AssignedById = context.DeciderEmployeeId, AssignedAt = DateTimeOffset.UtcNow,
             }, ct);
             await _membership.UpsertMembershipAsync(request.TenantId, task.ProjectId, task.ObjectiveId, requester.Id, ct);
