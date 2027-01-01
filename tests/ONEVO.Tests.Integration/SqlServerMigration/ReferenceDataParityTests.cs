@@ -223,6 +223,7 @@ public sealed class ReferenceDataParityTests(SqlServerFixture fixture, ITestOutp
         "onboarding_position_approval_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
         "onboarding_seat_increase_requested", // NotificationTemplateSeeder (bell items for Inbox approvals)
         "employee_work_schedule_changed", // NotificationTemplateSeeder (employee work schedule override)
+        "conversation_message_received", // NotificationTemplateSeeder (tray alerts for chat messages)
         "attendance_clock_out_entered", // NotificationTemplateSeeder (approver enters a missed clock-out)
         "worked_time_off_reviewed", // NotificationTemplateSeeder (approver decides on work during time off)
         "time_off_informed", // NotificationTemplateSeeder (colleagues told that someone is away)

@@ -91,6 +91,18 @@ Copy the trailing options (Encrypt, TrustServerCertificate, timeouts) from the V
 | `Email__AppBaseUrl`, `Email__AdminConsoleBaseUrl` | same values as the `Urls__` pair if the VM sets them |
 | `Kestrel__Certificates__Default__Path` / `__KeyPath` | do not set on App Service (TLS terminates at the front end) |
 
+## Web Push (popups while the web app is closed)
+
+Off until all three are set. Generate the pair once per environment with `npx web-push generate-vapid-keys` and keep it: a new pair stops popups for every browser until its user opens the web app again. Details: [`docs/deployment/web-push.md`](../../docs/deployment/web-push.md).
+
+| Name | Value |
+|---|---|
+| `WebPush__PublicKey` | the generated Public Key |
+| `WebPush__PrivateKey` | `<from user>`: the generated Private Key (secret; a Key Vault reference is better) |
+| `WebPush__Subject` | one team contact, `mailto:...` or `https://...` |
+
+The API must reach `fcm.googleapis.com`, `*.notify.windows.com`, `*.push.services.mozilla.com` and `*.push.apple.com` on 443.
+
 ## Portal toggles (not app settings)
 
 WebSockets On (SignalR), Always On if the tier allows, HTTPS Only On.

@@ -12,7 +12,9 @@ public sealed record TrayDeliveryDto(
     string ActionKey,
     string? RelatedEntityType,
     Guid? RelatedEntityId,
-    DateTimeOffset? ExpiresAt);
+    DateTimeOffset? ExpiresAt,
+    string SoundKey,
+    bool SoundEnabled);
 
 internal static class TrayDeliveryDevice
 {

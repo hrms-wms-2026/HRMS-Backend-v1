@@ -51,13 +51,13 @@ public class NotificationTrayPushOutboxHandlerTests
     [Fact]
     public void TrayDeliveryDto_UsesTheCamelCaseNamesTheTrayClientReads()
     {
-        var dto = new TrayDeliveryDto(Guid.NewGuid(), "work_approval_requested", "t", "m", "open_related", "work_approval_request", Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var dto = new TrayDeliveryDto(Guid.NewGuid(), "work_approval_requested", "t", "m", "open_related", "work_approval_request", Guid.NewGuid(), DateTimeOffset.UtcNow, "bell", true);
 
         // MVC default (JsonSerializerDefaults.Web); the tray mirrors these names in PendingTrayDeliveryPayload.
         var json = JsonSerializer.Serialize(new { deliveries = new[] { dto } }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var item = JsonDocument.Parse(json).RootElement.GetProperty("deliveries")[0];
 
         item.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
-            "deliveryId", "eventKey", "title", "message", "actionKey", "relatedEntityType", "relatedEntityId", "expiresAt");
+            "deliveryId", "eventKey", "title", "message", "actionKey", "relatedEntityType", "relatedEntityId", "expiresAt", "soundKey", "soundEnabled");
     }
 }

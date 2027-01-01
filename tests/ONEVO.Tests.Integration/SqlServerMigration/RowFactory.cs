@@ -73,7 +73,7 @@ public static class RowFactory
     private static object Dummy(Column column) => column.Type switch
     {
         "uniqueidentifier" => Guid.NewGuid(),
-        "nvarchar" => Text(column.Length),
+        "nvarchar" or "varchar" => Text(column.Length),
         "bit" => false,
         "int" or "smallint" or "tinyint" => 1,
         "bigint" => 1L,

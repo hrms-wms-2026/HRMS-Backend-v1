@@ -2,15 +2,19 @@ using ONEVO.Domain.Features.SharedPlatform.Notifications.Entities;
 
 namespace ONEVO.Application.Features.SharedPlatform.Notifications.Helpers;
 
-/// <summary>API spelling of channels: <c>in_app</c>, <c>email</c>, <c>tray</c>.</summary>
+/// <summary>API spelling of channels: <c>in_app</c>, <c>email</c>, <c>tray</c>, <c>web_push</c>.</summary>
 public static class NotificationChannelNames
 {
     public const string InApp = "in_app";
     public const string Email = "email";
     public const string Tray = "tray";
+    public const string WebPush = "web_push";
 
     private static readonly (NotificationChannels Channel, string Name)[] Map =
-        [(NotificationChannels.InApp, InApp), (NotificationChannels.Email, Email), (NotificationChannels.Tray, Tray)];
+    [
+        (NotificationChannels.InApp, InApp), (NotificationChannels.Email, Email),
+        (NotificationChannels.Tray, Tray), (NotificationChannels.WebPush, WebPush)
+    ];
 
     public static IReadOnlyList<string> ToNames(NotificationChannels channels)
         => Map.Where(m => channels.HasFlag(m.Channel)).Select(m => m.Name).ToList();

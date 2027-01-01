@@ -4,6 +4,7 @@ using ONEVO.Application.Common.RepositoryInterfaces;
 using ONEVO.Application.Common.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.Tenancy.RepositoryInterfaces;
 using ONEVO.Application.Features.Monitoring.CheckIn.ServiceInterfaces;
+using ONEVO.Application.Features.SharedPlatform.Notifications.RepositoryInterfaces;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Tray.Commands.AckTrayDelivery;
 using ONEVO.Application.Features.SharedPlatform.Notifications.Tray.Queries.GetPendingTrayDeliveries;
 using ONEVO.Domain.Features.InfrastructureModule.Entities;
@@ -22,6 +23,7 @@ public class TrayDeliveryHandlerTests
     private readonly Mock<ITenantContextSwitcher> _switcher = new();
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<IDateTimeProvider> _clock = new();
+    private readonly Mock<IUserNotificationPreferenceRepository> _preferences = new();
     private readonly Guid _tenant = Guid.NewGuid();
     private readonly Guid _user = Guid.NewGuid();
 
@@ -49,7 +51,7 @@ public class TrayDeliveryHandlerTests
         return d;
     }
 
-    private GetPendingTrayDeliveriesQueryHandler Pending() => new(_deliveries, _device.Object, _tenants.Object, _switcher.Object, _clock.Object);
+    private GetPendingTrayDeliveriesQueryHandler Pending() => new(_deliveries, _device.Object, _tenants.Object, _switcher.Object, _clock.Object, _preferences.Object);
     private AckTrayDeliveryCommandHandler Ack() => new(_deliveries, _device.Object, _tenants.Object, _switcher.Object, _uow.Object, _clock.Object);
 
     [Fact]
@@ -69,6 +71,30 @@ public class TrayDeliveryHandlerTests
         item.Title.Should().Be("Approval needed");
         item.ActionKey.Should().Be("open_related");
         _switcher.Verify(s => s.SwitchToTenantAsync(It.Is<TenantRegistryEntry>(t => t.TenantId == _tenant), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Pending_CarriesTheUsersSound_AndTheDefaultWhenNoneIsSaved()
+    {
+        Tray();
+
+        var unsaved = (await Pending().Handle(new GetPendingTrayDeliveriesQuery(), default)).Value!.Single();
+        (unsaved.SoundKey, unsaved.SoundEnabled).Should().Be(("default", true));
+
+        _preferences.Setup(p => p.GetAsync(_tenant, _user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserNotificationPreference { TenantId = _tenant, UserId = _user, SoundKey = "bell", SoundEnabled = false });
+        var saved = (await Pending().Handle(new GetPendingTrayDeliveriesQuery(), default)).Value!.Single();
+        (saved.SoundKey, saved.SoundEnabled).Should().Be(("bell", false));
+    }
+
+    [Fact]
+    public async Task Pending_IsEmpty_WhenTheUserTurnedPopupsOffInTheMeantime()
+    {
+        Tray();
+        _preferences.Setup(p => p.GetAsync(_tenant, _user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserNotificationPreference { TenantId = _tenant, UserId = _user, DesktopEnabled = false });
+
+        (await Pending().Handle(new GetPendingTrayDeliveriesQuery(), default)).Value.Should().BeEmpty();
     }
 
     [Fact]

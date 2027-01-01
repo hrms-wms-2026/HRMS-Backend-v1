@@ -119,7 +119,10 @@ public class ConfigurationStartupValidator : IHostedService
             ("Urls:AppBaseUrl", "tenant app base URL (used in invite/reset links)", true),
             ("Urls:AdminConsoleBaseUrl", "admin console base URL", true),
             ("Urls:WebhookBaseUrl", "public webhook callback base URL", false),
-            ("Email:FromAddress", "default From: address", true)
+            ("Email:FromAddress", "default From: address", true),
+            ("WebPush:PublicKey", "VAPID public key for popups while the web app is closed", false),
+            ("WebPush:PrivateKey", "VAPID private key", false),
+            ("WebPush:Subject", "VAPID contact, mailto: or https:", false)
         };
 
         // Provider registrations, credentials, and provider SELECTION are intentionally
@@ -158,6 +161,10 @@ public class ConfigurationStartupValidator : IHostedService
         }
 
         WarnIfDefaultConnectionUsesSuperuserRoleName();
+
+        var webPush = _configuration.GetSection(WebPushOptions.SectionName).Get<WebPushOptions>();
+        if (webPush is { IsComplete: false } && !IsMissingOrPlaceholder(webPush.PublicKey))
+            _logger.LogWarning("[CONFIG] The WebPush settings are incomplete or malformed, so Web Push is off. See docs/deployment/web-push.md.");
 
         return Task.CompletedTask;
     }

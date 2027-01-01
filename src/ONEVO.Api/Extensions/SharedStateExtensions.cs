@@ -49,7 +49,7 @@ public static class SharedStateExtensions
         });
 
         services.AddSingleton<ISharedPresenceStore, RedisPresenceStore>();
-        services.AddHostedService<ONEVO.Api.Hubs.TrayPresenceRefresher>();
+        services.AddHostedService<ONEVO.Api.Hubs.HubPresenceRefresher>();
         health.AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
     }
 

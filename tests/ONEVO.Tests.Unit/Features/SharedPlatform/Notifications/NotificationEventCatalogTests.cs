@@ -76,7 +76,7 @@ public class NotificationEventCatalogTests
         var definition = NotificationEventCatalog.Get(key);
 
         definition.OrchestratorOwned.Should().BeTrue();
-        definition.DefaultChannels.Should().Be(NotificationChannels.InApp);
+        definition.DefaultChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray | NotificationChannels.WebPush);
         definition.Hidden.Should().BeFalse();
     }
 
@@ -146,14 +146,41 @@ public class NotificationEventCatalogTests
     }
 
     [Fact]
-    public void FirstSliceEvent_SupportsAllThreeChannels_WithExistingInAppDefault()
+    public void FirstSliceEvent_SupportsEveryChannel_AllButEmailByDefault()
     {
         var e = NotificationEventCatalog.Get(NotificationEventCatalog.FirstSliceEventKey);
 
         e.Module.Should().Be("work_management");
         e.OrchestratorOwned.Should().BeTrue();
-        e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray);
-        e.DefaultChannels.Should().Be(NotificationChannels.InApp);
+        e.SupportedChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Email | NotificationChannels.Tray | NotificationChannels.WebPush);
+        e.DefaultChannels.Should().Be(NotificationChannels.InApp | NotificationChannels.Tray | NotificationChannels.WebPush);
+    }
+
+    [Theory]
+    [InlineData("leave_request_next_approval_required", true)]
+    [InlineData("attendance_correction_request_created", true)]
+    [InlineData("work_project_member_invited", true)]
+    [InlineData("conversation_member_added", true)]
+    [InlineData("calendar_event_participant_added", true)]
+    [InlineData("conversation_mentioned", false)] // the chat message itself alerts the tray
+    [InlineData("work_activity_recorded", false)]
+    [InlineData("leave_request_approved", false)]
+    public void RequestsAndInvitations_PopUpOnTheTrayByDefault_TheRestDoNot(string key, bool tray)
+    {
+        NotificationEventCatalog.Get(key).DefaultChannels.HasFlag(NotificationChannels.Tray).Should().Be(tray);
+        NotificationEventCatalog.Get(key).DefaultChannels.HasFlag(NotificationChannels.WebPush).Should().Be(tray);
+    }
+
+    [Fact]
+    public void ChatMessages_ArePopupsOnly_AndExpireSoon()
+    {
+        var e = NotificationEventCatalog.Get(NotificationEventCatalog.ConversationMessageReceivedEventKey);
+
+        e.SupportedChannels.Should().Be(NotificationChannels.Tray | NotificationChannels.WebPush);
+        e.DefaultChannels.Should().Be(NotificationChannels.Tray | NotificationChannels.WebPush);
+        e.OrchestratorOwned.Should().BeTrue();
+        e.Hidden.Should().BeFalse();
+        e.PopupLifetime.Should().BeLessThan(TimeSpan.FromHours(1));
     }
 
     [Fact]

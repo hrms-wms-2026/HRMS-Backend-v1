@@ -65,6 +65,7 @@ Not checked at start-up. Defaults come from `appsettings.json`.
 | `ConnectionStrings__MigrationConnection` | yes | `crownus_migrator` login. Only the migration step needs it (task 09), not the running API |
 | `Jwt__Secret`, `Jwt__TenantIssuer`, `Jwt__TenantAudience` | secret yes | MFA challenge and device tokens; a warning is logged when missing |
 | `Email__FromName`, `Email__ReplyToEmail` | no | Default `CROWNUS` |
+| `WebPush__PublicKey`, `WebPush__PrivateKey`, `WebPush__Subject` | private key yes | Popups while the web app is closed. Off until all three are set. See [web-push.md](web-push.md) |
 | `PlatformBootstrap__SuperAdminEmail`, `PlatformBootstrap__SuperAdminFullName` | no | First platform admin |
 | `PlatformBootstrap__AllowPasswordBootstrap` + `DevAdmin__Password` | password yes | Only for a fresh database's first admin. Remove both right after the first sign-in |
 | `TrayReleases__IngestToken` | yes | Lets the tray build pipeline publish releases |

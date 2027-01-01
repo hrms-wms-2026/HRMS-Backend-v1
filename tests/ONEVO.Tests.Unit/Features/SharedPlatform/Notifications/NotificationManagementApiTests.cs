@@ -258,8 +258,8 @@ public class NotificationManagementApiTests
         var result = await handler.Handle(new GetNotificationSettingsQuery(), default);
 
         var setting = result.Value!.Single(s => s.EventKey == Event);
-        setting.EnabledChannels.Should().Equal(NotificationChannelNames.InApp);
-        setting.SupportedChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Email, NotificationChannelNames.Tray);
+        setting.EnabledChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Tray, NotificationChannelNames.WebPush);
+        setting.SupportedChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Email, NotificationChannelNames.Tray, NotificationChannelNames.WebPush);
         setting.Configurable.Should().BeTrue();
         // Events nothing sends any more are hidden; the legacy monitoring tray alerts are listed but locked.
         result.Value!.Should().NotContain(s => s.EventKey == "work_task_creation_request_created");
@@ -382,7 +382,7 @@ public class NotificationManagementApiTests
 
         _rules.Rules.Should().BeEmpty();
         result.Value!.IsOverridden.Should().BeFalse();
-        result.Value.EnabledChannels.Should().Equal(NotificationChannelNames.InApp);
+        result.Value.EnabledChannels.Should().Equal(NotificationChannelNames.InApp, NotificationChannelNames.Tray, NotificationChannelNames.WebPush);
     }
 
     [Fact]

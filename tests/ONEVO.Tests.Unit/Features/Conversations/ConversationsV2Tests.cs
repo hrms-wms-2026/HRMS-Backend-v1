@@ -12,6 +12,7 @@ using ONEVO.Application.Features.Conversations.Commands.PostConversationMessage;
 using ONEVO.Application.Features.Conversations.Commands.ReactToConversationMessage;
 using ONEVO.Application.Features.Conversations.Commands.RemoveConversationParticipant;
 using ONEVO.Application.Features.Conversations.Contracts;
+using ONEVO.Application.Features.Conversations.OutboxHandlers;
 using ONEVO.Application.Features.Conversations.DTOs;
 using ONEVO.Application.Features.Conversations.Queries.GetConversationAttachment;
 using ONEVO.Application.Features.Conversations.Queries.ListConversationMessages;
@@ -555,6 +556,20 @@ public class ConversationsV2Tests
             Calls.Add((subject, actorEmployeeId, activity));
             return Task.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task Posting_queues_an_alert_for_everyone_but_the_author()
+    {
+        await OpenAs(Subject);
+
+        var posted = (await PostAs(Subject)).Value!;
+
+        _outbox.Verify(x => x.EnqueueAsync(
+            OutboxMessageTypes.ConversationMessageNotification,
+            It.Is<ConversationMessageNotificationPayload>(p => p.MessageId == posted.Id && p.ActorName == "Sam"
+                && p.RecipientEmployeeIds.SequenceEqual(new[] { Approver })),
+            TenantId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ---- Replies ---------------------------------------------------------------------------------
