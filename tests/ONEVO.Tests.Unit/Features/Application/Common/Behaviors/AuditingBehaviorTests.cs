@@ -359,7 +359,7 @@ public class AuditingBehaviorTests
         }
 
         public Task<(IReadOnlyList<AuditLog> Items, int Total)> ListByTenantIdAsync(
-            Guid tenantId, int page, int pageSize, CancellationToken ct = default)
+            Guid tenantId, AuditLogFilter filter, int page, int pageSize, CancellationToken ct = default)
             => Task.FromResult<(IReadOnlyList<AuditLog>, int)>((Rows, Rows.Count));
     }
 }

@@ -7088,7 +7088,7 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.ToTable("platform_auth_events", null, t =>
                         {
-                            t.HasCheckConstraint("ck_platform_auth_events_event_type", "event_type IN ('login_succeeded', 'login_failed', 'session_revoked', 'logout_succeeded', 'admin_password_reset_requested', 'admin_password_reset_completed', 'platform_manager_invited', 'platform_manager_invite_accepted', 'mfa_reset')");
+                            t.HasCheckConstraint("ck_platform_auth_events_event_type", "event_type IN ('login_succeeded', 'login_failed', 'login_mfa_pending', 'mfa_failed', 'session_revoked', 'logout_succeeded', 'admin_password_reset_requested', 'admin_password_reset_completed', 'platform_manager_invited', 'platform_manager_invite_accepted', 'mfa_reset')");
 
                             t.HasCheckConstraint("ck_platform_auth_events_metadata_json_json", "ISJSON([metadata_json]) = 1");
                         });
