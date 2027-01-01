@@ -1,5 +1,9 @@
 namespace ONEVO.Application.Features.DevPlatform.Tenancy.DTOs.Responses;
 
+/// <summary>
+/// One row of a tenant's audit log for a platform admin. The recorded before and after values are left out on
+/// purpose: they hold the tenant's own content (task and meeting text, for example).
+/// </summary>
 public sealed record TenantAuditLogEntryResponse(
     Guid Id,
     Guid? UserId,
@@ -8,6 +12,7 @@ public sealed record TenantAuditLogEntryResponse(
     string ResourceType,
     Guid? ResourceId,
     string? IpAddress,
+    Guid? CorrelationId,
     DateTimeOffset CreatedAt);
 
 public sealed record TenantAuditLogListResponse(

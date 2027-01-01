@@ -74,6 +74,10 @@ public sealed class AdminGoogleLoginSecurityTests
         result.Value.ExpiresAt.Should().BeNull();
         _tokens.Verify(value => value.GenerateCsrfToken(), Times.Never);
         user.LastLoginAt.Should().BeNull();
+        _authEvents.Verify(value => value.AddAsync(
+            It.Is<PlatformAuthEvent>(e => e.EventType == PlatformAuthEvent.LoginMfaPending), It.IsAny<CancellationToken>()), Times.Once);
+        _authEvents.Verify(value => value.AddAsync(
+            It.Is<PlatformAuthEvent>(e => e.EventType == PlatformAuthEvent.LoginSucceeded), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

@@ -8,7 +8,14 @@ public interface IAuditLogRepository
 
     Task<(IReadOnlyList<AuditLog> Items, int Total)> ListByTenantIdAsync(
         Guid tenantId,
+        AuditLogFilter filter,
         int page,
         int pageSize,
         CancellationToken ct = default);
 }
+
+/// <param name="Search">Part of the action, the resource type, the user's e-mail or the IP address; or a whole user or resource id.</param>
+public sealed record AuditLogFilter(
+    string? Search = null,
+    DateTimeOffset? From = null,
+    DateTimeOffset? To = null);

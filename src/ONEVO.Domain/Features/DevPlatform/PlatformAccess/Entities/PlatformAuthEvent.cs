@@ -9,6 +9,10 @@ public class PlatformAuthEvent
 {
     public const string LoginSucceeded = "login_succeeded";
     public const string LoginFailed = "login_failed";
+
+    /// <summary>First factor (password or Google) accepted, MFA code still owed. Not a sign-in.</summary>
+    public const string LoginMfaPending = "login_mfa_pending";
+    public const string MfaFailed = "mfa_failed";
     public const string SessionRevoked = "session_revoked";
     public const string LogoutSucceeded = "logout_succeeded";
     public const string AdminPasswordResetRequested = "admin_password_reset_requested";

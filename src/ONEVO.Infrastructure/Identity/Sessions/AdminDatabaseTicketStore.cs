@@ -278,7 +278,9 @@ public sealed class AdminDatabaseTicketStore : ITicketStore
             {
                 Id = Guid.NewGuid(),
                 UserId = session.AccountId,
-                EventType = PlatformAuthEvent.SessionRevoked,
+                // The cookie handler removes a ticket on sign-out. An admin revoking someone else's
+                // session goes through RevokePlatformUserSession and the admin action log.
+                EventType = PlatformAuthEvent.LogoutSucceeded,
                 SourceIp = httpContext?.Connection.RemoteIpAddress?.ToString(),
                 UserAgent = httpContext?.Request.Headers.UserAgent.ToString(),
                 MetadataJson = $"{{\"session_id\":\"{session.Id}\"}}",

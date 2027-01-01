@@ -98,6 +98,7 @@ internal static class IdentityRegistration
 
         // Legal acceptance and versioning
         services.AddScoped<ILegalDocumentVersionRepository, EfLegalDocumentVersionRepository>();
+        services.AddScoped<IComplianceEvidenceRepository, EfComplianceEvidenceRepository>();
         services.AddScoped<ILegalAcceptanceRepository, EfLegalAcceptanceRepository>();
         services.AddScoped<ILegalAcceptanceChecker, LegalAcceptanceChecker>();
         services.AddScoped<ILegalAcceptanceSubmissionService, LegalAcceptanceSubmissionService>();

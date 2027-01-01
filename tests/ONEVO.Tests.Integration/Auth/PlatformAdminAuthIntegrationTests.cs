@@ -144,6 +144,10 @@ public class PlatformAdminAuthIntegrationTests : IAsyncLifetime
     [InlineData("GET", "/admin/v1/tenants")]
     [InlineData("GET", "/admin/v1/platform-access/users")]
     [InlineData("GET", "/admin/v1/platform-access/auth-events")]
+    [InlineData("GET", "/admin/v1/audit-logs/sign-in-events")]
+    [InlineData("POST", "/admin/v1/audit-logs/export")]
+    [InlineData("GET", "/admin/v1/compliance/acceptances")]
+    [InlineData("POST", "/admin/v1/compliance/monitoring-consents/export")]
     [InlineData("POST", "/admin/v1/tenants")]
     public async Task NotEnrolledAdmin_IsForbiddenFromAdminRoutes_WithEnrollmentReason(string method, string path)
     {
@@ -210,6 +214,35 @@ public class PlatformAdminAuthIntegrationTests : IAsyncLifetime
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("mfa_required").GetBoolean().Should().BeTrue();
         body.GetProperty("mfa_enrollment_required").GetBoolean().Should().BeFalse();
+
+        // The one login_succeeded is the enrollment sign-in above; this step is not a sign-in yet.
+        using var scope = _factory.Services.CreateScope();
+        var events = await GetDb(scope).PlatformAuthEvents.Select(e => e.EventType).ToListAsync();
+        events.Count(e => e == "login_succeeded").Should().Be(1);
+        events.Should().ContainSingle(e => e == "login_mfa_pending");
+    }
+
+    [Fact]
+    public async Task EnrolledAdmin_WrongMfaCode_IsRejected_AndWritesMfaFailed()
+    {
+        await LoginAsync(); // enrolls the admin
+
+        var login = await _client.PostAsJsonAsync(
+            "/admin/v1/auth/login", new { email = AdminEmail, password = AdminPassword });
+        var challenge = login.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("admin_mfa=")).Split(';')[0];
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/admin/v1/auth/mfa/verify")
+        {
+            Content = JsonContent.Create(new { code = "000000" })
+        };
+        request.Headers.Add("Cookie", challenge);
+        var verify = await _client.SendAsync(request);
+
+        verify.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var scope = _factory.Services.CreateScope();
+        var db = GetDb(scope);
+        var user = await db.PlatformUsers.SingleAsync(u => u.Email == AdminEmail);
+        (await db.PlatformAuthEvents.SingleAsync(e => e.EventType == "mfa_failed")).UserId.Should().Be(user.Id);
     }
 
     [Fact]
@@ -383,9 +416,9 @@ public class PlatformAdminAuthIntegrationTests : IAsyncLifetime
             var session = await db.PlatformUserSessions.SingleAsync();
             session.RevokedAt.Should().NotBeNull();
 
-            var revokedEvent = await db.PlatformAuthEvents
-                .SingleAsync(e => e.EventType == "session_revoked");
-            revokedEvent.UserId.Should().Be(session.AccountId);
+            var logoutEvent = await db.PlatformAuthEvents
+                .SingleAsync(e => e.EventType == "logout_succeeded");
+            logoutEvent.UserId.Should().Be(session.AccountId);
         }
 
         // The revoked session must no longer authenticate.
