@@ -267,6 +267,15 @@ public class ApplicationDbContext : DbContext
     public DbSet<OnboardingDraft> OnboardingDrafts => Set<OnboardingDraft>();
     public DbSet<BulkOnboardingBatch> BulkOnboardingBatches => Set<BulkOnboardingBatch>();
     public DbSet<BulkOnboardingBatchRow> BulkOnboardingBatchRows => Set<BulkOnboardingBatchRow>();
+    public DbSet<BulkOnboardingRevision> BulkOnboardingRevisions => Set<BulkOnboardingRevision>();
+    public DbSet<BulkOnboardingRevisionRow> BulkOnboardingRevisionRows => Set<BulkOnboardingRevisionRow>();
+    public DbSet<BulkOnboardingOrgProposal> BulkOnboardingOrgProposals => Set<BulkOnboardingOrgProposal>();
+    public DbSet<BulkOnboardingFieldDecision> BulkOnboardingFieldDecisions => Set<BulkOnboardingFieldDecision>();
+    public DbSet<BulkOnboardingPlan> BulkOnboardingPlans => Set<BulkOnboardingPlan>();
+    public DbSet<BulkOnboardingJob> BulkOnboardingJobs => Set<BulkOnboardingJob>();
+    public DbSet<BulkOnboardingAction> BulkOnboardingActions => Set<BulkOnboardingAction>();
+    public DbSet<BulkOnboardingMappingTemplate> BulkOnboardingMappingTemplates => Set<BulkOnboardingMappingTemplate>();
+    public DbSet<BulkOnboardingEvent> BulkOnboardingEvents => Set<BulkOnboardingEvent>();
     public DbSet<ChecklistTemplate> ChecklistTemplates => Set<ChecklistTemplate>();
     public DbSet<EmployeeChecklistTask> EmployeeChecklistTasks => Set<EmployeeChecklistTask>();
     public DbSet<AccessGrantRequest> AccessGrantRequests => Set<AccessGrantRequest>();

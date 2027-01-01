@@ -27,7 +27,7 @@ public static class LeaveBalanceAuditCsvBuilder
     }
 
     // Quotes a field only when it contains a comma, quote, or newline - minimal CSV escaping,
-    // extended beyond GetBulkOnboardingTemplateQueryHandler.BuildCsv()'s precedent (which never
+    // extended beyond the bulk onboarding template's precedent (which never
     // needed it, its fields are controlled labels) since Reason/EmployeeName are free text.
     private static string Csv(string value) =>
         value.Contains(',') || value.Contains('"') || value.Contains('\n')

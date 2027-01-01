@@ -12,7 +12,6 @@ using ONEVO.Application.Features.CoreHr.OnboardingDraft.OutboxHandlers;
 using ONEVO.Application.Features.DevPlatform.Billing.OutboxHandlers;
 using ONEVO.Application.Features.OrgStructure.OutboxHandlers;
 using ONEVO.Application.Features.Leave.Approval.OutboxHandlers;
-using ONEVO.Application.Features.CoreHr.BulkOnboarding.Queries.GetBulkOnboardingTemplate;
 using ONEVO.Application.Features.SharedPlatform.TenantIntegrations.Helpers;
 using ONEVO.Application.Features.WorkManagement.Common.OutboxHandlers;
 
@@ -145,7 +144,6 @@ public static class DependencyInjection
         services.AddScoped<IOutboxMessageHandler, ONEVO.Application.Features.Calendar.OutboxHandlers.CalendarMeetingCancelOutboxHandler>();
         services.AddScoped<IOutboxMessageHandler, ONEVO.Application.Features.WorkManagement.Meetings.OutboxHandlers.MeetingLinkProvisionOutboxHandler>();
         services.AddScoped<IOutboxMessageHandler, ONEVO.Application.Features.Calendar.OutboxHandlers.CalendarOutlookPushOutboxHandler>();
-        services.AddScoped<GetBulkOnboardingTemplateQueryHandler>();
 
         services.AddScoped<
             ONEVO.Application.Features.CoreHr.EmployeeAuthority.ServiceInterfaces.IEmployeeAuthorityResolver,

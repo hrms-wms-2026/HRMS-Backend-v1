@@ -104,6 +104,10 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "leave_task_covers", "leave_task_cover_tasks",
         // 20261229134958_AddTimeOffPolicyApprovers
         "leave_policy_version_approvers",
+        // 20261231161027_AddBulkOnboardingRuns
+        "bulk_onboarding_events", "bulk_onboarding_field_decisions", "bulk_onboarding_mapping_templates",
+        "bulk_onboarding_org_proposals", "bulk_onboarding_plans", "bulk_onboarding_revisions",
+        "bulk_onboarding_jobs", "bulk_onboarding_revision_rows", "bulk_onboarding_actions",
     ];
 
     // Columns added to existing tables by migrations after the SQL Server baseline, as "table.column".
@@ -120,6 +124,18 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "employee_work_schedules.shift_id",
         // 20261230084038_AddTimeOffTaskCover
         "leave_requests.no_cover_reason",
+        // 20261231161027_AddBulkOnboardingRuns
+        "onboarding_drafts.imported_profile_encrypted", "bulk_onboarding_batches.archived_at",
+        "bulk_onboarding_batches.archived_by_id", "bulk_onboarding_batches.current_revision_number",
+        "bulk_onboarding_batches.current_step", "bulk_onboarding_batches.edit_version",
+        "bulk_onboarding_batches.last_activity_at", "bulk_onboarding_batches.onboarded_count",
+        "bulk_onboarding_batches.run_number", "bulk_onboarding_batches.run_status",
+        "bulk_onboarding_batches.unresolved_count", "bulk_onboarding_batches.updated_employee_count",
+        "bulk_onboarding_batch_rows.display_name", "bulk_onboarding_batch_rows.employee_id",
+        "bulk_onboarding_batch_rows.employee_number", "bulk_onboarding_batch_rows.employee_updated_at",
+        "bulk_onboarding_batch_rows.latest_revision_number", "bulk_onboarding_batch_rows.onboarded_at",
+        "bulk_onboarding_batch_rows.record_status", "bulk_onboarding_batch_rows.update_status",
+        "bulk_onboarding_batch_rows.work_email",
     ];
 
     [Fact]

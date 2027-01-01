@@ -142,6 +142,7 @@ See `finished/SUMMARY.md` for the full file-by-file list, grouped by date folder
 | Employee Overview — Work & Delivery (Plan 3A, backend) | `finished/2026-09-30/2026-09-30-employee-overview-work-delivery-backend.md` | finished |  |
 | Needs Attention Drill-down — Backend Implementation Plan | `finished/2026-10-01/2026-10-01-needs-attention-drilldown-backend.md` | finished |  |
 | Customizable Grid Dashboard (My Work + My Team) Implementation Plan | `finished/2026-10-20/2026-10-20-customizable-dashboard.md` | finished |  |
+| Bulk Onboarding Workspace Implementation Plan (backend and web) | `finished/2027-01-01/2026-12-31-bulk-onboarding-workspace.md` | finished |  |
 
 ## 2026-10-28 status correction
 

@@ -58,6 +58,9 @@ public class EfEmployeeProfileRepository : IEmployeeProfileRepository
         => await _db.EmployeeBankDetails
             .FirstOrDefaultAsync(b => b.TenantId == tenantId && b.EmployeeId == employeeId && b.IsPrimary, ct);
 
+    public async Task AddAddressAsync(EmployeeAddress address, CancellationToken ct = default)
+        => await _db.EmployeeAddresses.AddAsync(address, ct);
+
     public async Task AddBankDetailAsync(EmployeeBankDetail bankDetail, CancellationToken ct = default)
         => await _db.EmployeeBankDetails.AddAsync(bankDetail, ct);
 

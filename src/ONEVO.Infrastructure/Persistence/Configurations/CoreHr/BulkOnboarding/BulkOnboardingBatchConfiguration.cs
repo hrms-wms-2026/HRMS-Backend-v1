@@ -23,7 +23,12 @@ public class BulkOnboardingBatchConfiguration : IEntityTypeConfiguration<BulkOnb
         builder.Property(b => b.OriginalFileName).HasMaxLength(255).IsRequired();
         builder.Property(b => b.Status).HasMaxLength(30).IsRequired();
 
+        builder.Property(b => b.RunStatus).HasMaxLength(30).IsRequired();
+        builder.Property(b => b.CurrentStep).HasMaxLength(20).IsRequired();
+
         builder.HasIndex(b => new { b.TenantId, b.Status });
+        builder.HasIndex(b => new { b.TenantId, b.RunNumber }).IsUnique().HasFilter("run_number IS NOT NULL");
+        builder.HasIndex(b => new { b.TenantId, b.LegalEntityId, b.ArchivedAt, b.LastActivityAt });
 
         builder.HasOne<ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity>()
             .WithMany().HasForeignKey(b => b.LegalEntityId).OnDelete(DeleteBehavior.Restrict);

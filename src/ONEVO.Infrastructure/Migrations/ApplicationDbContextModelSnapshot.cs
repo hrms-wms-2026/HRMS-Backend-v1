@@ -3328,12 +3328,146 @@ namespace ONEVO.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("action_type");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int")
+                        .HasColumnName("attempt_count");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("EmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("employee_id");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("message");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("proposal_id");
+
+                    b.Property<Guid?>("RecordId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("record_id");
+
+                    b.Property<string>("ResultCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("result_code");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_actions");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_actions_created_by_id");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_bulk_onboarding_actions_employee_id");
+
+                    b.HasIndex("ProposalId")
+                        .HasDatabaseName("ix_bulk_onboarding_actions_proposal_id");
+
+                    b.HasIndex("RecordId")
+                        .HasDatabaseName("ix_bulk_onboarding_actions_record_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_actions_tenant_id");
+
+                    b.HasIndex("BatchId", "RecordId")
+                        .HasDatabaseName("ix_bulk_onboarding_actions_batch_id_record_id");
+
+                    b.HasIndex("JobId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_actions_job_id_sequence");
+
+                    b.ToTable("bulk_onboarding_actions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_actions_action_type", "action_type IN ('publish_org_change', 'create_employee', 'update_employee')");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_actions_status", "status IN ('queued', 'processing', 'succeeded', 'failed', 'waiting_for_seat', 'waiting_for_position_approval', 'waiting_for_dependency', 'needs_review')");
+                        });
+                });
+
             modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("archived_at");
+
+                    b.Property<Guid?>("ArchivedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("archived_by_id");
 
                     b.Property<string>("ColumnMappingJson")
                         .HasColumnType("nvarchar(max)")
@@ -3356,6 +3490,16 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("created_by_user_id");
 
+                    b.Property<int>("CurrentRevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("current_revision_number");
+
+                    b.Property<string>("CurrentStep")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("current_step");
+
                     b.Property<Guid?>("DefaultChecklistTemplateId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("default_checklist_template_id");
@@ -3373,6 +3517,10 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("deleted_at");
 
+                    b.Property<int>("EditVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("edit_version");
+
                     b.Property<int?>("InvalidRows")
                         .HasColumnType("int")
                         .HasColumnName("invalid_rows");
@@ -3381,9 +3529,17 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("is_deleted");
 
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("last_activity_at");
+
                     b.Property<Guid>("LegalEntityId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("legal_entity_id");
+
+                    b.Property<int>("OnboardedCount")
+                        .HasColumnType("int")
+                        .HasColumnName("onboarded_count");
 
                     b.Property<string>("OriginalFileName")
                         .IsRequired()
@@ -3395,6 +3551,16 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("resolution_state_json")
                         .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<int?>("RunNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("run_number");
+
+                    b.Property<string>("RunStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("run_status");
 
                     b.Property<string>("SelectedDraftIdsJson")
                         .HasColumnType("nvarchar(max)")
@@ -3415,9 +3581,17 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("total_rows");
 
+                    b.Property<int>("UnresolvedCount")
+                        .HasColumnType("int")
+                        .HasColumnName("unresolved_count");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("updated_at");
+
+                    b.Property<int>("UpdatedEmployeeCount")
+                        .HasColumnType("int")
+                        .HasColumnName("updated_employee_count");
 
                     b.Property<int?>("ValidRows")
                         .HasColumnType("int")
@@ -3432,6 +3606,9 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_bulk_onboarding_batches");
+
+                    b.HasIndex("ArchivedById")
+                        .HasDatabaseName("ix_bulk_onboarding_batches_archived_by_id");
 
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_bulk_onboarding_batches_created_by_id");
@@ -3448,14 +3625,26 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("LegalEntityId")
                         .HasDatabaseName("ix_bulk_onboarding_batches_legal_entity_id");
 
+                    b.HasIndex("TenantId", "RunNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_batches_tenant_id_run_number")
+                        .HasFilter("run_number IS NOT NULL");
+
                     b.HasIndex("TenantId", "Status")
                         .HasDatabaseName("ix_bulk_onboarding_batches_tenant_id_status");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ArchivedAt", "LastActivityAt")
+                        .HasDatabaseName("ix_bulk_onboarding_batches_tenant_id_legal_entity_id_archived_at_last_activity_at");
 
                     b.ToTable("bulk_onboarding_batches", null, t =>
                         {
                             t.HasCheckConstraint("ck_bulk_onboarding_batches_column_mapping_json_json", "ISJSON([column_mapping_json]) = 1");
 
+                            t.HasCheckConstraint("ck_bulk_onboarding_batches_current_step", "current_step IN ('upload', 'map', 'validate', 'hierarchy', 'finalize')");
+
                             t.HasCheckConstraint("ck_bulk_onboarding_batches_resolution_state_json_json", "ISJSON([resolution_state_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_batches_run_status", "run_status IN ('draft', 'in_review', 'processing', 'completed', 'partially_completed', 'failed')");
 
                             t.HasCheckConstraint("ck_bulk_onboarding_batches_selected_draft_ids_json_json", "ISJSON([selected_draft_ids_json]) = 1");
 
@@ -3486,6 +3675,24 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("deleted_at");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(210)
+                        .HasColumnType("nvarchar(210)")
+                        .HasColumnName("display_name");
+
+                    b.Property<Guid?>("EmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("EmployeeNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("employee_number");
+
+                    b.Property<DateTimeOffset?>("EmployeeUpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("employee_updated_at");
+
                     b.Property<string>("ErrorMessage")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("error_message");
@@ -3493,6 +3700,14 @@ namespace ONEVO.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit")
                         .HasColumnName("is_deleted");
+
+                    b.Property<int>("LatestRevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("latest_revision_number");
+
+                    b.Property<DateTimeOffset?>("OnboardedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("onboarded_at");
 
                     b.Property<Guid?>("OnboardingDraftId")
                         .HasColumnType("uniqueidentifier")
@@ -3503,6 +3718,12 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("raw_data_json")
                         .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<string>("RecordStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("record_status");
 
                     b.Property<Guid?>("ResolvedDepartmentId")
                         .HasColumnType("uniqueidentifier")
@@ -3538,9 +3759,20 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("tenant_id");
 
+                    b.Property<string>("UpdateStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("update_status");
+
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("updated_at");
+
+                    b.Property<string>("WorkEmail")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)")
+                        .HasColumnName("work_email");
 
                     b.Property<byte[]>("xmin")
                         .IsConcurrencyToken()
@@ -3557,6 +3789,9 @@ namespace ONEVO.Infrastructure.Migrations
 
                     b.HasIndex("CreatedById")
                         .HasDatabaseName("ix_bulk_onboarding_batch_rows_created_by_id");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_bulk_onboarding_batch_rows_employee_id");
 
                     b.HasIndex("OnboardingDraftId")
                         .HasDatabaseName("ix_bulk_onboarding_batch_rows_onboarding_draft_id");
@@ -3576,6 +3811,9 @@ namespace ONEVO.Infrastructure.Migrations
                     b.HasIndex("ResolvedWorkModeId")
                         .HasDatabaseName("ix_bulk_onboarding_batch_rows_resolved_work_mode_id");
 
+                    b.HasIndex("TenantId", "RecordStatus")
+                        .HasDatabaseName("ix_bulk_onboarding_batch_rows_tenant_id_record_status");
+
                     b.HasIndex("TenantId", "Status")
                         .HasDatabaseName("ix_bulk_onboarding_batch_rows_tenant_id_status");
 
@@ -3587,7 +3825,911 @@ namespace ONEVO.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_bulk_onboarding_batch_rows_raw_data_json_json", "ISJSON([raw_data_json]) = 1");
 
+                            t.HasCheckConstraint("ck_bulk_onboarding_batch_rows_record_status", "record_status IN ('unresolved', 'ready', 'existing', 'queued', 'processing', 'onboarded', 'waiting_for_seat', 'waiting_for_position_approval', 'waiting_for_dependency', 'failed')");
+
                             t.HasCheckConstraint("ck_bulk_onboarding_batch_rows_status", "status IN ('pending_mapping', 'valid', 'invalid', 'draft_created', 'draft_failed', 'finalized', 'waiting_for_seat', 'waiting_for_position_approval', 'finalize_failed')");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_batch_rows_update_status", "update_status IN ('none', 'identical', 'needs_review', 'approved', 'kept', 'queued', 'processing', 'updated', 'failed')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("event_type");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid?>("RecordId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("record_id");
+
+                    b.Property<int?>("RevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("revision_number");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_events");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_bulk_onboarding_events_actor_user_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_events_created_by_id");
+
+                    b.HasIndex("RecordId")
+                        .HasDatabaseName("ix_bulk_onboarding_events_record_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_events_tenant_id");
+
+                    b.HasIndex("BatchId", "CreatedAt")
+                        .HasDatabaseName("ix_bulk_onboarding_events_batch_id_created_at");
+
+                    b.ToTable("bulk_onboarding_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_events_event_type", "event_type IN ('uploaded', 'source_changed', 'validated', 'edited', 'linked', 'decided', 'org_change_staged', 'org_change_removed', 'revision_uploaded', 'confirmed', 'processed', 'downloaded', 'archived', 'restored')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingFieldDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<string>("Choice")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("choice");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<string>("CurrentValueHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("current_value_hash");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("employee_id");
+
+                    b.Property<string>("FieldKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("field_key");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("ProposedValueHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("proposed_value_hash");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("record_id");
+
+                    b.Property<DateTimeOffset>("ReviewedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid>("ReviewedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("reviewed_by_id");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("revision_number");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("ValueSource")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("value_source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_field_decisions");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_bulk_onboarding_field_decisions_batch_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_field_decisions_created_by_id");
+
+                    b.HasIndex("EmployeeId")
+                        .HasDatabaseName("ix_bulk_onboarding_field_decisions_employee_id");
+
+                    b.HasIndex("ReviewedById")
+                        .HasDatabaseName("ix_bulk_onboarding_field_decisions_reviewed_by_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_field_decisions_tenant_id");
+
+                    b.HasIndex("RecordId", "FieldKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_field_decisions_record_id_field_key")
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.ToTable("bulk_onboarding_field_decisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_field_decisions_choice", "choice IN ('keep_current', 'apply_proposal')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("plan_id");
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("requested_by_id");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("revision_number");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.Property<byte[]>("xmin")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_jobs");
+
+                    b.HasIndex("BatchId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_bulk_onboarding_jobs_one_active_per_batch")
+                        .HasFilter("status IN ('queued', 'processing')");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_jobs_created_by_id");
+
+                    b.HasIndex("PlanId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_jobs_plan_id");
+
+                    b.HasIndex("RequestedById")
+                        .HasDatabaseName("ix_bulk_onboarding_jobs_requested_by_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_jobs_tenant_id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_bulk_onboarding_jobs_status_created_at");
+
+                    b.ToTable("bulk_onboarding_jobs", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_jobs_status", "status IN ('queued', 'processing', 'completed')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingMappingTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("MappingJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("mapping_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OptionsJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("options_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_mapping_templates");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_mapping_templates_created_by_id");
+
+                    b.HasIndex("LegalEntityId")
+                        .HasDatabaseName("ix_bulk_onboarding_mapping_templates_legal_entity_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_mapping_templates_tenant_id_legal_entity_id_name")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("bulk_onboarding_mapping_templates", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_mapping_templates_mapping_json_json", "ISJSON([mapping_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_mapping_templates_options_json_json", "ISJSON([options_json]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingOrgProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("BaselineCapacity")
+                        .HasColumnType("int")
+                        .HasColumnName("baseline_capacity");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<int?>("Capacity")
+                        .HasColumnType("int")
+                        .HasColumnName("capacity");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("department_id");
+
+                    b.Property<Guid?>("DepartmentProposalId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("department_proposal_id");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("error_message");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("ParentDepartmentId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("parent_department_id");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("position_id");
+
+                    b.Property<string>("ProposalType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("proposal_type");
+
+                    b.Property<Guid?>("PublishedId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("published_id");
+
+                    b.Property<Guid?>("ReportsToPositionId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("reports_to_position_id");
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("requested_by_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_org_proposals");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_created_by_id");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_department_id");
+
+                    b.HasIndex("DepartmentProposalId")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_department_proposal_id");
+
+                    b.HasIndex("ParentDepartmentId")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_parent_department_id");
+
+                    b.HasIndex("PositionId")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_position_id");
+
+                    b.HasIndex("ReportsToPositionId")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_reports_to_position_id");
+
+                    b.HasIndex("RequestedById")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_requested_by_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_tenant_id");
+
+                    b.HasIndex("BatchId", "Status")
+                        .HasDatabaseName("ix_bulk_onboarding_org_proposals_batch_id_status");
+
+                    b.ToTable("bulk_onboarding_org_proposals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_org_proposals_proposal_type", "proposal_type IN ('create_department', 'create_position', 'increase_capacity')");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_org_proposals_status", "status IN ('staged', 'published', 'failed', 'removed')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<string>("CreateRecordIdsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("create_record_ids_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int>("EditVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("edit_version");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("expires_at");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("ProposalIdsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("proposal_ids_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("requested_by_id");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("revision_number");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("UpdateRecordIdsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("update_record_ids_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_plans");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_bulk_onboarding_plans_batch_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_plans_created_by_id");
+
+                    b.HasIndex("RequestedById")
+                        .HasDatabaseName("ix_bulk_onboarding_plans_requested_by_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_plans_tenant_id");
+
+                    b.ToTable("bulk_onboarding_plans", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_plans_create_record_ids_json_json", "ISJSON([create_record_ids_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_plans_proposal_ids_json_json", "ISJSON([proposal_ids_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_plans_update_record_ids_json_json", "ISJSON([update_record_ids_json]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<string>("ChecksumSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("checksum_sha256");
+
+                    b.Property<string>("ColumnsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("columns_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<int>("CreatedEmployeeCount")
+                        .HasColumnType("int")
+                        .HasColumnName("created_employee_count");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("DetectDifferences")
+                        .HasColumnType("bit")
+                        .HasColumnName("detect_differences");
+
+                    b.Property<int>("DifferenceCount")
+                        .HasColumnType("int")
+                        .HasColumnName("difference_count");
+
+                    b.Property<string>("FileFormat")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("file_format");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid?>("FileRecordId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("file_record_id");
+
+                    b.Property<int>("FileRowCount")
+                        .HasColumnType("int")
+                        .HasColumnName("file_row_count");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<int>("HeaderRowNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("header_row_number");
+
+                    b.Property<int>("IdenticalCount")
+                        .HasColumnType("int")
+                        .HasColumnName("identical_count");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("MappingJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("mapping_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<string>("OptionsJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("options_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<int>("ReadyNewCount")
+                        .HasColumnType("int")
+                        .HasColumnName("ready_new_count");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("revision_number");
+
+                    b.Property<string>("SheetName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("sheet_name");
+
+                    b.Property<string>("SheetNamesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("sheet_names_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("UnresolvedCount")
+                        .HasColumnType("int")
+                        .HasColumnName("unresolved_count");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("UpdatedEmployeeCount")
+                        .HasColumnType("int")
+                        .HasColumnName("updated_employee_count");
+
+                    b.Property<string>("UploadMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("upload_mode");
+
+                    b.Property<Guid>("UploadedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("uploaded_by_id");
+
+                    b.Property<byte[]>("xmin")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_revisions");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_revisions_created_by_id");
+
+                    b.HasIndex("FileRecordId")
+                        .HasDatabaseName("ix_bulk_onboarding_revisions_file_record_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_revisions_tenant_id");
+
+                    b.HasIndex("UploadedById")
+                        .HasDatabaseName("ix_bulk_onboarding_revisions_uploaded_by_id");
+
+                    b.HasIndex("BatchId", "RevisionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_revisions_batch_id_revision_number");
+
+                    b.ToTable("bulk_onboarding_revisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_revisions_columns_json_json", "ISJSON([columns_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_revisions_mapping_json_json", "ISJSON([mapping_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_revisions_options_json_json", "ISJSON([options_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_revisions_sheet_names_json_json", "ISJSON([sheet_names_json]) = 1");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_revisions_status", "status IN ('uploaded', 'mapped', 'validated', 'frozen')");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_revisions_upload_mode", "upload_mode IN ('initial', 'full_roster', 'unresolved_only', 'other')");
+                        });
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingRevisionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<string>("CellsEncrypted")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("cells_encrypted");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("classification");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DifferencesEncrypted")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("differences_encrypted");
+
+                    b.Property<string>("EditsEncrypted")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("edits_encrypted");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("IssuesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("issues_json")
+                        .HasAnnotation("Crownus:JsonColumn", true);
+
+                    b.Property<bool>("LinkReviewRequired")
+                        .HasColumnType("bit")
+                        .HasColumnName("link_review_required");
+
+                    b.Property<Guid?>("RecordId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("record_id");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("revision_id");
+
+                    b.Property<int>("RowNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("row_number");
+
+                    b.Property<int>("SheetRowNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("sheet_row_number");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("ValuesEncrypted")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("values_encrypted");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bulk_onboarding_revision_rows");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_bulk_onboarding_revision_rows_batch_id");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_bulk_onboarding_revision_rows_created_by_id");
+
+                    b.HasIndex("RecordId")
+                        .HasDatabaseName("ix_bulk_onboarding_revision_rows_record_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_bulk_onboarding_revision_rows_tenant_id");
+
+                    b.HasIndex("RevisionId", "RowNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bulk_onboarding_revision_rows_revision_id_row_number");
+
+                    b.ToTable("bulk_onboarding_revision_rows", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_bulk_onboarding_revision_rows_classification", "classification IN ('pending', 'ready_new', 'identical', 'differences', 'unresolved')");
+
+                            t.HasCheckConstraint("ck_bulk_onboarding_revision_rows_issues_json_json", "ISJSON([issues_json]) = 1");
                         });
                 });
 
@@ -4572,6 +5714,10 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("first_name");
+
+                    b.Property<string>("ImportedProfileEncrypted")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("imported_profile_encrypted");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit")
@@ -20356,8 +21502,62 @@ namespace ONEVO.Infrastructure.Migrations
                         .HasConstraintName("fk_access_grant_requests_users_user_id");
                 });
 
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingAction", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_actions_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_actions_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_actions_employees_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_actions_bulk_onboarding_jobs_job_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingOrgProposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_actions_bulk_onboarding_org_proposals_proposal_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatchRow", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_actions_bulk_onboarding_batch_rows_record_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_actions_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", b =>
                 {
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ArchivedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_batches_users_archived_by_id");
+
                     b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedById")
@@ -20413,6 +21613,12 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.ClientNoAction)
                         .HasConstraintName("fk_bulk_onboarding_batch_rows_users_created_by_id");
 
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_batch_rows_employees_employee_id");
+
                     b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.OnboardingDraft", null)
                         .WithMany()
                         .HasForeignKey("OnboardingDraftId")
@@ -20455,6 +21661,308 @@ namespace ONEVO.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_bulk_onboarding_batch_rows_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingEvent", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_events_users_actor_user_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_events_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_events_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatchRow", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_events_bulk_onboarding_batch_rows_record_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_events_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingFieldDecision", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_field_decisions_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_field_decisions_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_field_decisions_employees_employee_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatchRow", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_field_decisions_bulk_onboarding_batch_rows_record_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_field_decisions_users_reviewed_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_field_decisions_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingJob", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_jobs_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_jobs_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_jobs_bulk_onboarding_plans_plan_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_jobs_users_requested_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_jobs_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingMappingTemplate", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_mapping_templates_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.OrgStructure.Entities.LegalEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LegalEntityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_mapping_templates_legal_entities_legal_entity_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_mapping_templates_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingOrgProposal", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.OrgStructure.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_departments_department_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingOrgProposal", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_bulk_onboarding_org_proposals_department_proposal_id");
+
+                    b.HasOne("ONEVO.Domain.Features.OrgStructure.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("ParentDepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_departments_parent_department_id");
+
+                    b.HasOne("ONEVO.Domain.Features.OrgStructure.Entities.Position", null)
+                        .WithMany()
+                        .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_positions_position_id");
+
+                    b.HasOne("ONEVO.Domain.Features.OrgStructure.Entities.Position", null)
+                        .WithMany()
+                        .HasForeignKey("ReportsToPositionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_positions_reports_to_position_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_users_requested_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_org_proposals_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingPlan", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_plans_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_plans_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_plans_users_requested_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_plans_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingRevision", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_revisions_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_revisions_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.Storage.File.Entities.FileRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FileRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_revisions_file_records_file_record_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_revisions_tenants_tenant_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_revisions_users_uploaded_by_id");
+                });
+
+            modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingRevisionRow", b =>
+                {
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_revision_rows_bulk_onboarding_batches_batch_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .HasConstraintName("fk_bulk_onboarding_revision_rows_users_created_by_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingBatchRow", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bulk_onboarding_revision_rows_bulk_onboarding_batch_rows_record_id");
+
+                    b.HasOne("ONEVO.Domain.Features.CoreHr.Entities.BulkOnboardingRevision", null)
+                        .WithMany()
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_revision_rows_bulk_onboarding_revisions_revision_id");
+
+                    b.HasOne("ONEVO.Domain.Features.InfrastructureModule.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_bulk_onboarding_revision_rows_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("ONEVO.Domain.Features.CoreHr.Entities.ChecklistTemplate", b =>

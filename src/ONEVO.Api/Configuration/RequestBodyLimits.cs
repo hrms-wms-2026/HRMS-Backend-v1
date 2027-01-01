@@ -17,7 +17,7 @@ public static class RequestBodyLimits
     /// <summary>Project create with an optional 5 MiB logo and an optional 5 MiB banner.</summary>
     public const long ProjectCreateWithImages = 11 * MiB;
 
-    /// <summary>Bulk onboarding CSV/XLSX. At most 200 rows (CsvBatchParser.MaxRows), so 5 MiB is generous.</summary>
+    /// <summary>Bulk onboarding CSV/XLSX. At most 200 rows (BulkImportLimits.MaxRows), so 5 MiB is generous.</summary>
     public const long BulkOnboardingFile = 6 * MiB;
     public const long BulkOnboardingFileMaxBytes = 5 * MiB;
 
