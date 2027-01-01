@@ -212,8 +212,11 @@ public sealed class BulkImportJobRecorder(IBulkImportRepository repository, Bulk
         int Done(string type) => actions.Count(a => a.ActionType == type && a.Status == BulkOnboardingActionStatus.Succeeded);
         var open = actions.Count(a => a.Status != BulkOnboardingActionStatus.Succeeded);
         runs.Log(run, BulkOnboardingEventType.Processed,
-            $"Onboarded {Done(BulkOnboardingActionType.CreateEmployee)} people, updated {Done(BulkOnboardingActionType.UpdateEmployee)} employees and published {Done(BulkOnboardingActionType.PublishOrgChange)} organization changes."
-            + (open > 0 ? $" {open} did not finish." : string.Empty));
+            (BulkImportSummary.Sentence(
+                ("onboarded", Done(BulkOnboardingActionType.CreateEmployee), "employee"),
+                ("updated", Done(BulkOnboardingActionType.UpdateEmployee), "employee"),
+                ("published", Done(BulkOnboardingActionType.PublishOrgChange), "organization change")) ?? "Nothing could be applied")
+            + "." + (open > 0 ? $" {open} did not finish." : string.Empty));
         await repository.SaveChangesAsync(ct);
     }
 }

@@ -162,7 +162,7 @@ public sealed class DecideBulkImportDifferencesCommandHandler(
 
         var people = request.Decisions.Select(d => d.RecordId).Distinct().Count();
         var applied = request.Decisions.Count(d => d.Choice == BulkOnboardingDecisionChoice.ApplyProposal);
-        runs.Log(run, BulkOnboardingEventType.Decided, $"Reviewed {request.Decisions.Count} changes for {people} existing {(people == 1 ? "employee" : "employees")}: {applied} accepted, {request.Decisions.Count - applied} kept.");
+        runs.Log(run, BulkOnboardingEventType.Decided, $"Reviewed {BulkImportSummary.Count(request.Decisions.Count, "change")} for {BulkImportSummary.Count(people, "existing employee")}: {applied} accepted, {request.Decisions.Count - applied} kept.");
         runs.Touch(run);
         await runs.EvaluateAsync(state, ct);
         await repository.SaveChangesAsync(ct);

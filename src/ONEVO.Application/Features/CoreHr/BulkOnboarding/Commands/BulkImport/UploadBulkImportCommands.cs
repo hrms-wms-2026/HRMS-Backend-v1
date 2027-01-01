@@ -54,7 +54,7 @@ public sealed class UploadBulkImportCommandHandler(
             repository.Add(record);
             repository.Add(row);
         }
-        runs.Log(run, BulkOnboardingEventType.Uploaded, $"Uploaded {revision.FileName} with {rows.Count} employees.");
+        runs.Log(run, BulkOnboardingEventType.Uploaded, $"Uploaded {revision.FileName} with {BulkImportSummary.Count(rows.Count, "employee")}.");
 
         // Two people can start an import at the same moment and pick the same number: the unique index decides.
         for (var attempt = 1; ; attempt++)
@@ -117,7 +117,7 @@ public sealed class UploadBulkImportRevisionCommandHandler(
         run.CurrentRevisionNumber = revision.RevisionNumber;
         run.CurrentStep = BulkOnboardingStep.Map;
         runs.Touch(run);
-        runs.Log(run, BulkOnboardingEventType.RevisionUploaded, $"Uploaded {revision.FileName} with {rows.Count} employees as revision {revision.RevisionNumber}.");
+        runs.Log(run, BulkOnboardingEventType.RevisionUploaded, $"Uploaded {revision.FileName} with {BulkImportSummary.Count(rows.Count, "employee")} as revision {revision.RevisionNumber}.");
         await repository.SaveChangesAsync(ct);
         await files.KeepOriginalAsync(revision, upload, ct);
 

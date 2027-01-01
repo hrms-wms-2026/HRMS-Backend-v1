@@ -82,7 +82,7 @@ public sealed class BulkImportMappingService(
         run.CurrentStep = BulkOnboardingStep.Validate;
         runs.Touch(run);
         await runs.LoadAsync(run, ct);
-        runs.Log(run, BulkOnboardingEventType.Validated, $"Checked {rows.Count} employees with {mapping.Count(m => m.FieldKey is not null)} connected columns.");
+        runs.Log(run, BulkOnboardingEventType.Validated, $"Checked {BulkImportSummary.Count(rows.Count, "employee")} with {BulkImportSummary.Count(mapping.Count(m => m.FieldKey is not null), "connected column")}.");
         await repository.SaveChangesAsync(ct);
     }
 }

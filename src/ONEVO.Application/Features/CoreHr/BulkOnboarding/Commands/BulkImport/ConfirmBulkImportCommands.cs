@@ -165,7 +165,10 @@ public sealed class FinalizeBulkImportCommandHandler(
         run.CurrentStep = BulkOnboardingStep.Finalize;
         run.UnresolvedCount = state.Records.Count(BulkImportRunService.IsOutstanding);
         runs.Touch(run);
-        runs.Log(run, BulkOnboardingEventType.Confirmed, $"Confirmed {selection.Creates.Count} new employees, {selection.Updates.Count} employee updates and {selection.OrgChanges.Count} organization changes.");
+        runs.Log(run, BulkOnboardingEventType.Confirmed, BulkImportSummary.Sentence(
+            ("confirmed", selection.Creates.Count, "new employee"),
+            (selection.Creates.Count > 0 ? "" : "confirmed", selection.Updates.Count, "employee update"),
+            (selection.Creates.Count + selection.Updates.Count > 0 ? "" : "confirmed", selection.OrgChanges.Count, "organization change")) + ".");
         try
         {
             await repository.SaveChangesAsync(ct);
