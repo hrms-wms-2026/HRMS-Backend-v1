@@ -94,6 +94,8 @@ public sealed class SchemaParityTests(SqlServerFixture fixture)
         "leave_blackout_periods",
         // 20261209074241_AddEmployeeWorkSchedules
         "employee_work_schedules",
+        // 20261121144123_AddMonitoringSettings
+        "monitoring_settings",
         // 20261221094227_AddClockInRequired
         "clock_in_exemptions",
         // 20261223081741_AddShifts
