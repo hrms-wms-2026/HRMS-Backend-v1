@@ -272,6 +272,7 @@ public sealed class AdminLoginCommandHandlerTests
         var sessionResponse = result.Value!.ToSessionResponse();
         sessionResponse.MfaRequired.Should().BeTrue();
         sessionResponse.Email.Should().BeEmpty();
+        _writtenEvents.Should().ContainSingle(value => value.EventType == PlatformAuthEvent.LoginMfaPending);
     }
 
     [Fact]

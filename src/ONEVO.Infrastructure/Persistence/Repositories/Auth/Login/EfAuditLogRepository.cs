@@ -20,14 +20,37 @@ public sealed class EfAuditLogRepository : IAuditLogRepository
     }
 
     public async Task<(IReadOnlyList<AuditLog> Items, int Total)> ListByTenantIdAsync(
-        Guid tenantId, int page, int pageSize, CancellationToken ct = default)
+        Guid tenantId, AuditLogFilter filter, int page, int pageSize, CancellationToken ct = default)
     {
-        var query = _db.AuditLogs
-            .Where(a => a.TenantId == tenantId)
-            .OrderByDescending(a => a.CreatedAt);
+        var query = _db.AuditLogs.AsNoTracking().Where(a => a.TenantId == tenantId);
+
+        if (filter.From is { } from)
+            query = query.Where(a => a.CreatedAt >= from);
+        if (filter.To is { } to)
+            query = query.Where(a => a.CreatedAt <= to);
+        if (filter.Search is { } search)
+        {
+            if (Guid.TryParse(search, out var id))
+            {
+                query = query.Where(a => a.UserId == id || a.ResourceId == id);
+            }
+            else
+            {
+                // The database compares text case-sensitively, so both sides are lowered.
+                var term = search.ToLowerInvariant();
+                query = query.Where(a =>
+                    a.Action.ToLower().Contains(term)
+                    || a.ResourceType.ToLower().Contains(term)
+                    || (a.IpAddress != null && a.IpAddress.ToLower().Contains(term))
+                    || _db.Users.Any(u =>
+                        u.Id == a.UserId && u.TenantId == tenantId && !u.IsDeleted && u.Email.ToLower().Contains(term)));
+            }
+        }
 
         var total = await query.CountAsync(ct);
         var items = await query
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenByDescending(a => a.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);

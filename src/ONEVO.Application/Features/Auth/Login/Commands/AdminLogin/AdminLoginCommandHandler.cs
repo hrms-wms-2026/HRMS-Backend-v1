@@ -151,10 +151,10 @@ public sealed class AdminLoginCommandHandler
         if (user.MfaStatus == PlatformUser.MfaEnrolled)
         {
             await WriteAuthEventAsync(
-                PlatformAuthEvent.LoginSucceeded,
+                PlatformAuthEvent.LoginMfaPending,
                 user.Id,
                 request,
-                new { method = "password", mfa_pending = true },
+                new { method = "password" },
                 ct);
 
             var mfaChallenge = await _mfaChallenges.CreateAsync(user.Id, MfaChallengeLifetime, ct);

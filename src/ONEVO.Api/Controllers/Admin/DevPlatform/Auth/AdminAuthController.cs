@@ -212,7 +212,10 @@ public sealed class AdminAuthController : ControllerBase
         if (!Request.Cookies.TryGetValue("admin_mfa", out var challenge) || string.IsNullOrWhiteSpace(challenge))
             return Problem("MFA challenge is missing or expired.", statusCode: 401);
 
-        var result = await _mediator.Send(new VerifyAdminMfaCommand(challenge, request.Code), ct);
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var ua = Request.Headers.UserAgent.ToString();
+
+        var result = await _mediator.Send(new VerifyAdminMfaCommand(challenge, request.Code, ip, ua), ct);
         if (!result.IsSuccess)
             return Problem(result.Error, statusCode: result.StatusCode ?? 401);
 

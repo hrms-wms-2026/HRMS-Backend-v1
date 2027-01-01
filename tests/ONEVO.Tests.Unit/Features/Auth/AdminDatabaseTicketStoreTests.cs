@@ -314,7 +314,7 @@ public class AdminDatabaseTicketStoreTests
     }
 
     [Fact]
-    public async Task RemoveAsync_RevokesSession_AndWritesSessionRevokedAuthEvent()
+    public async Task RemoveAsync_RevokesSession_AndWritesLogoutSucceededAuthEvent()
     {
         var accountId = Guid.NewGuid();
         var session = new PlatformUserSession
@@ -338,7 +338,7 @@ public class AdminDatabaseTicketStoreTests
         await _uow.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
 
         Assert.NotNull(capturedEvent);
-        Assert.Equal(PlatformAuthEvent.SessionRevoked, capturedEvent!.EventType);
+        Assert.Equal(PlatformAuthEvent.LogoutSucceeded, capturedEvent!.EventType);
         Assert.Equal(accountId, capturedEvent.UserId);
         // Metadata must never contain secrets or raw tokens.
         Assert.DoesNotContain("some-raw-key", capturedEvent.MetadataJson ?? string.Empty);

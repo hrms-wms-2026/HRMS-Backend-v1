@@ -134,8 +134,8 @@ public sealed class AdminGoogleLoginCommandHandler
 
         if (mfaEnrolled)
         {
-            await WriteAuthEventAsync(PlatformAuthEvent.LoginSucceeded, user.Id, request,
-                new { method = "google", mfa_pending = true, google_link_pending = linkCandidate }, ct);
+            await WriteAuthEventAsync(PlatformAuthEvent.LoginMfaPending, user.Id, request,
+                new { method = "google", google_link_pending = linkCandidate }, ct);
 
             var challenge = linkCandidate
                 ? await _mfaChallenges.CreateForGoogleLinkAsync(user.Id, payload.Subject, MfaChallengeLifetime, ct)

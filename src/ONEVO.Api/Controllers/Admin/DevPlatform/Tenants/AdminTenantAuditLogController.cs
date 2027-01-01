@@ -22,9 +22,12 @@ public sealed class AdminTenantAuditLogController : ControllerBase
         Guid tenantId,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 25,
+        [FromQuery] string? search = null,
+        [FromQuery] DateTimeOffset? from = null,
+        [FromQuery] DateTimeOffset? to = null,
         CancellationToken ct = default)
     {
-        var result = await _mediator.Send(new ListTenantAuditLogQuery(tenantId, page, pageSize), ct);
+        var result = await _mediator.Send(new ListTenantAuditLogQuery(tenantId, page, pageSize, search, from, to), ct);
         return result.IsSuccess
             ? Ok(result.Value)
             : Problem(result.Error, statusCode: result.StatusCode ?? 400);
