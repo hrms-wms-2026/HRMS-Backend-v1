@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MediatR;
 using ONEVO.Application.Common.Models;
 using ONEVO.Application.Common.Models.Auth;
@@ -7,6 +8,7 @@ using ONEVO.Application.Features.Auth.Login.DTOs.Responses;
 using ONEVO.Application.Features.Auth.Login.ServiceInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.RepositoryInterfaces;
 using ONEVO.Application.Features.DevPlatform.PlatformAccess.ServiceInterfaces;
+using ONEVO.Domain.Features.DevPlatform.PlatformAccess.Entities;
 
 namespace ONEVO.Application.Features.Auth.Login.Commands.AdminMfaVerify;
 
@@ -27,6 +29,7 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
     private readonly ITotpService _totpService;
     private readonly ISecureTokenGenerator _tokens;
     private readonly IPlatformPermissionResolver _permissionResolver;
+    private readonly IPlatformAuthEventRepository _authEvents;
     private readonly IDateTimeProvider _clock;
     private readonly IUnitOfWork _uow;
 
@@ -37,6 +40,7 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
         ITotpService totpService,
         ISecureTokenGenerator tokens,
         IPlatformPermissionResolver permissionResolver,
+        IPlatformAuthEventRepository authEvents,
         IDateTimeProvider clock,
         IUnitOfWork uow)
     {
@@ -46,6 +50,7 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
         _totpService = totpService;
         _tokens = tokens;
         _permissionResolver = permissionResolver;
+        _authEvents = authEvents;
         _clock = clock;
         _uow = uow;
     }
@@ -64,6 +69,8 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
         if (!_totpService.Verify(secret, request.Code))
         {
             await _mfaChallenges.RegisterFailedAttemptAsync(request.Challenge, MaximumFailedAttempts, ct);
+            await AddAuthEventAsync(PlatformAuthEvent.MfaFailed, user.Id, request, new { reason = "invalid_code" }, ct);
+            await _uow.SaveChangesAsync(ct);
             return Result<AdminLoginResultDto>.Failure("Invalid MFA code.", 401);
         }
 
@@ -73,7 +80,12 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
 
         var profile = await _permissionResolver.ResolveActiveUserAsync(user.Id, ct);
         if (profile is null)
+        {
+            await AddAuthEventAsync(
+                PlatformAuthEvent.LoginFailed, user.Id, request, new { reason = "account_unavailable", method = "mfa" }, ct);
+            await _uow.SaveChangesAsync(ct);
             return Result<AdminLoginResultDto>.Failure("This account is not active.", 403);
+        }
 
         // A Google sign-in that matched this user by email is linked only now, after the second
         // factor proved the Google identity belongs to this admin. An existing link is never replaced.
@@ -82,6 +94,8 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
 
         user.LastLoginAt = _clock.UtcNow;
         _platformUsers.UpdateUser(user);
+        // The sign-in is complete only here; the first factor wrote LoginMfaPending.
+        await AddAuthEventAsync(PlatformAuthEvent.LoginSucceeded, user.Id, request, new { method = "mfa" }, ct);
         await _uow.SaveChangesAsync(ct);
 
         var rawCsrfToken = _tokens.GenerateCsrfToken();
@@ -96,4 +110,17 @@ public sealed class VerifyAdminMfaCommandHandler : IRequestHandler<VerifyAdminMf
             PlatformRole: profile.RoleNames.Count > 0 ? profile.RoleNames[0] : string.Empty,
             Permissions: profile.PermissionCodes.ToList()));
     }
+
+    private Task AddAuthEventAsync(
+        string eventType, Guid userId, VerifyAdminMfaCommand request, object metadata, CancellationToken ct) =>
+        _authEvents.AddAsync(new PlatformAuthEvent
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            EventType = eventType,
+            SourceIp = request.IpAddress,
+            UserAgent = request.UserAgent,
+            MetadataJson = JsonSerializer.Serialize(metadata),
+            CreatedAt = _clock.UtcNow
+        }, ct);
 }

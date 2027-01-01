@@ -53,8 +53,8 @@ public class ListTenantAuditLogQueryHandlerTests
         };
         _auditLogs.Setup(a => a.ListByTenantIdAsync(TenantId, 1, 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<AuditLog> { entry }, 1));
-        _users.Setup(u => u.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = userId, Email = "jane@acme.test" });
+        _users.Setup(u => u.GetByIdsAsync(It.Is<IReadOnlyCollection<Guid>>(ids => ids.Contains(userId)), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new User { Id = userId, Email = "jane@acme.test" }]);
 
         var sut = BuildSut();
         var result = await sut.Handle(new ListTenantAuditLogQuery(TenantId, 1, 25), CancellationToken.None);
@@ -84,10 +84,67 @@ public class ListTenantAuditLogQueryHandlerTests
         _auditLogs.Setup(a => a.ListByTenantIdAsync(TenantId, 1, 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<AuditLog> { entry }, 1));
 
+        _users.Setup(u => u.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
         var sut = BuildSut();
         var result = await sut.Handle(new ListTenantAuditLogQuery(TenantId, 1, 25), CancellationToken.None);
 
         result.Value!.Items[0].UserEmail.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(0, 25, 1, 25)]
+    [InlineData(-1, 25, 1, 25)]
+    [InlineData(1, 0, 1, 1)]
+    [InlineData(1, -5, 1, 1)]
+    [InlineData(1, 100000, 1, 100)]
+    [InlineData(int.MaxValue, 100, int.MaxValue / 100, 100)]
+    public async Task Handle_ClampsPageAndPageSize(int page, int pageSize, int expectedPage, int expectedPageSize)
+    {
+        ArrangeEntries([]);
+
+        var result = await BuildSut().Handle(
+            new ListTenantAuditLogQuery(TenantId, page, pageSize), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.Page.Should().Be(expectedPage);
+        result.Value.PageSize.Should().Be(expectedPageSize);
+        _auditLogs.Verify(a => a.ListByTenantIdAsync(
+            TenantId, expectedPage, expectedPageSize, It.IsAny<CancellationToken>()), Times.Once);
+        ((long)(expectedPage - 1) * expectedPageSize).Should().BeLessThanOrEqualTo(int.MaxValue);
+    }
+
+    [Fact]
+    public async Task Handle_ManyEntries_LooksUpUsersInOneCall()
+    {
+        var jane = Guid.NewGuid();
+        var omar = Guid.NewGuid();
+        ArrangeEntries(Enumerable.Range(0, 20).Select(i => new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            TenantId = TenantId,
+            UserId = i % 2 == 0 ? jane : omar,
+            Action = "a",
+            ResourceType = "tenant",
+        }).ToList());
+
+        var result = await BuildSut().Handle(new ListTenantAuditLogQuery(TenantId, 1, 25), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _users.Verify(u => u.GetByIdsAsync(
+            It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 2), It.IsAny<CancellationToken>()), Times.Once);
         _users.Verify(u => u.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private void ArrangeEntries(List<AuditLog> entries)
+    {
+        _tenants.Setup(t => t.GetByIdAsync(TenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Tenant { Id = TenantId, Name = "Acme", Slug = "acme" });
+        _auditLogs.Setup(a => a.ListByTenantIdAsync(
+                TenantId, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((entries, entries.Count));
+        _users.Setup(u => u.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
     }
 }
